@@ -174,5 +174,55 @@ console.log('[진행: 두 사람의 기록 합치기]');
   ok('엉뚱한 기록이 와도 죽지 않는다', R.replay(seed, 'x', [null, 3, { t: 'no' }]).phase === 'place' && R.replay(seed, [{ t: [[1.5, 'a']] }], [{ call: 0 }]).phase === 'place');
 }
 
+console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
+{
+  // 6칸이 안 되면 짝 말에 이어지지 않는다 (7×7, 벽 없음)
+  R.setBoard(7, 0);
+  let st = R.mkState(R.genBoard(1));
+  ok('벽을 없음으로 하면 막힌 칸이 하나도 없다', R.genBoard(1).length === 0 && st.at.every(v => v === -1) && st.at.length === 49);
+  R.put(st, 0, 0); R.put(st, 2, 0);                       // 같은 색 말이 0번과 2번 칸(한 칸 건너)
+  let pf = { p: {}, x: {} }, r;
+  r = R.pfStep(st, pf, 0, 0); pf = r.pf; r = R.pfStep(st, pf, 0, 1); pf = r.pf;
+  r = R.pfStep(st, pf, 0, 2);
+  ok('3칸짜리 길로는 짝 말에 이을 수 없다 (막힘: short)', r.err === 'short' && pf.p[0].length === 2);
+  // 0 → 7 → 14 → 15 → 16 → 9 → 2 : 7칸
+  pf = { p: {}, x: {} };
+  for (const c of [0, 7, 14, 15]) pf = R.pfStep(st, pf, 0, c).pf;
+  { // 0 → 7 → 8 → 1 까지 4칸을 간 뒤 짝(2번 칸)에 이으면 5칸이라 막힌다
+    let q = { p: {}, x: {} };
+    for (const c of [0, 7, 8, 1]) q = R.pfStep(st, q, 0, c).pf;
+    ok('4칸까지 간 뒤 짝에 이으면 5칸이라 막힌다', q.p[0].length === 4 && R.pfStep(st, q, 0, 2).err === 'short');
+  }
+  for (const c of [16, 9]) pf = R.pfStep(st, pf, 0, c).pf;
+  r = R.pfStep(st, pf, 0, 2);
+  ok('돌아서 6칸 이상이 되면 짝 말에 이어진다', !r.err && r.kind === 'done' && r.pf.p[0].length === 7 && R.checkProof(st, r.pf).ok);
+  // 딱 6칸: 0 → 7 → 8 → 9 → 10 → 3 은 짝이 3번 칸일 때
+  st = R.mkState([]); R.put(st, 0, 1); R.put(st, 3, 1); pf = { p: {}, x: {} };
+  for (const c of [0, 7, 8, 9, 10]) pf = R.pfStep(st, pf, 1, c).pf;
+  r = R.pfStep(st, pf, 1, 3);
+  ok('딱 6칸이면 이어진다', !r.err && r.pf.p[1].length === 6 && R.checkProof(st, r.pf).ok);
+
+  // 8×8 판
+  R.setBoard(8, 4);
+  const b8 = R.genBoard(77);
+  st = R.mkState(b8);
+  ok('8×8 판은 64칸이고 벽 4개가 판 안에 놓인다', R.size() === 8 && st.at.length === 64 && b8.length === 4 && b8.every(c => c >= 0 && c < 64) && R.boardOk(b8));
+  ok('8×8 판에서는 63번 칸까지 놓을 수 있고 64번은 판 밖이다', R.canPlace(st, b8.includes(63) ? 62 : 63, 0) && !R.canPlace(st, 64, 0));
+  ok('8×8 판의 이웃 계산: 7번과 8번 칸은 줄이 달라 이웃이 아니고, 0번과 8번은 위아래 이웃이다', !R.adj(7, 8) && R.adj(0, 8) && R.adj(62, 63));
+  R.setBoard(7, 4);
+  ok('7×7 판에서는 6번과 7번이 줄이 달라 이웃이 아니고, 0번과 7번이 위아래 이웃이다', !R.adj(6, 7) && R.adj(0, 7));
+  ok('판 크기가 달라도 같은 씨앗값의 판이 서로 섞이지 않는다', (() => { R.setBoard(7, 4); const a = JSON.stringify(R.genBoard(77)); R.setBoard(8, 4); const b = JSON.stringify(R.genBoard(77)); R.setBoard(7, 4); return a === JSON.stringify(R.genBoard(77)) && a !== b; })());
+  // 벽 개수
+  let okAll = true;
+  for (const n of [7, 8]) for (const nb of [0, 2, 4, 6, 8, 10]) { R.setBoard(n, nb); for (let sd = 1; sd <= 60; sd++) { const b = R.genBoard(sd); if (b.length > nb || (nb && !b.length) || b.some(c => c >= n * n) || !R.boardOk(b)) okAll = false; } }
+  ok('벽 0~10개, 7×7과 8×8 모두에서 판이 만들어진다 (빈 칸은 한 덩어리, 막다른 칸 없음)', okAll);
+  R.setBoard(8, 0);
+  const d8 = R.replay(5, [], [], { n: 8, nb: 0 });
+  ok('방 설정(8×8, 벽 없음)을 넘기면 그 크기의 판으로 진행된다', d8.phase === 'place' && d8.st.at.length === 64 && d8.st.at.every(v => v === -1));
+  const d7 = R.replay(5, [], [], { n: 7, nb: 4 });
+  ok('설정을 다시 7×7·벽 4개로 넘기면 예전과 같은 판이 나온다', d7.st.at.length === 49 && d7.st.at.filter(v => v === -2).length === 4);
+  R.setBoard(7, 4);
+}
+
 console.log(`\n색길잇기 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

@@ -39,7 +39,7 @@ module.exports = async function (h) {
   ok('색길잇기 방을 만들면 대기 화면이 나오고 키패드·설정은 숨겨진다', /색길잇기 방을 만들었어요/.test(await txt(H, '#board')) && await hasCls(H, 'link') && !(await shown(H, '#pad')) && !(await shown(H, '.set')));
   await W.goto(base); await toList(W, '색관전');
   const row1 = await rowUntil(W, code, /색길잇기/, 30000).catch(() => '');
-  ok('대기방 목록에 색길잇기 방이 보인다 (1/2명, 차례마다 3분, 방장 가람, 대기 중)', /색길잇기 · 1\/2명 · 차례마다 3분 · 방장 가람/.test(row1) && /대기 중/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
+  ok('대기방 목록에 색길잇기 방이 보인다 (1/2명, 판 7×7 · 벽 4개, 차례마다 3분, 방장 가람, 대기 중)', /색길잇기 · 1\/2명 · 판 7×7 · 벽 4개 · 차례마다 3분 · 방장 가람/.test(row1) && /대기 중/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
   await G.goto(base); await toList(G, '나래');
   await rowUntil(G, code, /색길잇기/, 30000);
   await click(G, `[data-act="lj"][data-code="${code}"]`);
@@ -226,4 +226,49 @@ module.exports = async function (h) {
   await until(N, '#msg', /방장이 나가서 방이 사라졌어요/, 30000);
   ok('시작 전에 방장이 나가면 방이 사라지고 대기방 목록으로 돌아간다', !!(await N.$('.list')) && !(await hasCls(N, 'link')));
   await H.close(); await G.close(); await W.close(); await N.close();
+
+  { // 이름이 앞의 검사와 겹치지 않게 따로 묶는다
+  console.log('\n[색길잇기: 8×8 판 · 벽 없음 · 6칸 미만은 잇지 못함]');
+  const P = await mk('큰판', phone); await P.evaluateOnNewDocument(() => { window.__lkSeed = 99; });
+  await P.goto(base);
+  await toList(P, '큰판');
+  await click(P, '[data-act="lmake"]');
+  await P.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
+  await click(P, '[data-mk="kind"][data-v="link"]');
+  ok('색길잇기 방을 만들 때 판 크기(7×7, 8×8)와 벽 개수(없음~10개)를 고를 수 있다', (await P.$$eval('[data-mk="bn"]', cs => cs.map(c => c.textContent).join(' '))) === '7×7 8×8' && (await P.$$eval('[data-mk="nb"]', cs => cs.map(c => c.textContent).join(' '))) === '없음 2개 4개 6개 8개 10개' && await shown(P, '#mkBn') && await shown(P, '#mkNb'));
+  await click(P, '[data-mk="kind"][data-v="online"]');
+  ok('다른 게임 종류에서는 판 크기·벽 개수 칸이 보이지 않는다', !(await shown(P, '#mkBn')) && !(await shown(P, '#mkNb')));
+  await click(P, '[data-mk="kind"][data-v="link"]'); await click(P, '[data-mk="bn"][data-v="8"]'); await click(P, '[data-mk="nb"][data-v="0"]');
+  await click(P, '[data-act="mkgo"]');
+  const pc = await codeOf(P);
+  ok('방장 화면에 고른 판 설정이 나온다 (판 8×8 · 벽 없음)', /판 8×8 · 벽 없음/.test(await until(P, '#board', /판 8×8/, 20000)));
+  const Q = await mk('작은손', phone); await toList(Q, '작은손');
+  const prow = await rowUntil(Q, pc, /1\/2명/);
+  ok('대기방 목록에도 판 크기와 벽 개수가 나온다', /색길잇기/.test(prow) && /판 8×8 · 벽 없음/.test(prow), prow.replace(/\s+/g, ' ').slice(0, 90));
+  await click(Q, `.rm[data-code="${pc}"] [data-act="lj"]`);
+  await until(P, '#board', /두 사람이 모두 입장/, 30000);
+  ok('들어온 사람 화면에도 같은 판 설정이 나온다', /판 8×8 · 벽 없음/.test(await until(Q, '#board', /판 8×8/, 20000)));
+  await lk(P, 'go');
+  const p0 = await phase(P, /place/); await phase(Q, /place/);
+  ok('8×8 · 벽 없음으로 시작하면 두 화면 모두 64칸이고 막힌 칸이 없다', (await grid(P)).length === 64 && (await grid(Q)).length === 64 && (await blocked(P)).length === 0 && (await blocked(Q)).length === 0 && (await P.$eval('#lkGrid', e => e.dataset.n)) === '8');
+  // 같은 색 말을 0번과 2번 칸에 놓고(한 칸 건너), 불가능을 선언해 증명 단계로 간다
+  const F1 = p0.mover === 'A' ? P : Q, F2 = F1 === P ? Q : P;
+  await until(F1, '#who', /내 차례 · 말 1개/, 20000);
+  await place(F1, [[0, 0]]);
+  await until(F2, '#who', /내 차례 · 말 2개/, 20000);
+  await place(F2, [[2, 0], [63, 1]]);
+  await until(F1, '#who', /내 차례 · 말 2개/, 20000);
+  ok('8×8 판의 마지막 칸(64번째)에도 말을 놓을 수 있다', (await grid(F1))[63] === '1' && (await grid(F1))[2] === '0');
+  await twice(F1, 'call');
+  await phase(F2, /prove/); await until(F2, '#who', /증명하세요/, 20000);
+  // 0 → 1 → 2 로 바로 이으려 하면 3칸이라 막힌다
+  await ptap(F2, 0); await ptap(F2, 1); await ptap(F2, 2);
+  ok('짝 말이 바로 옆이어도 6칸이 안 되면 이어지지 않는다 (선은 2칸에서 멈추고 안내가 나온다)', await lineN(F2, 0) === 2 && /6칸 이상이어야 이을 수 있어요/.test(await txt(F2, '#msg')) && !/이음/.test(await chip(F2, 0)), await chip(F2, 0));
+  // 0 → 8 → 16 → 17 → 18 → 10 → 2 로 돌아가면 7칸이라 이어진다 (8×8 판의 칸 번호)
+  await lk(F2, 'clr');
+  await drag(F2, [0, 8, 16, 17, 18, 10, 2]);
+  ok('돌아서 6칸 이상으로 이으면 이어진다 (7칸)', await lineUntil(F2, 0, 7) && /ok/.test(await chip(F2, 0)), await chip(F2, 0));
+  ok('상대 화면에도 같은 선이 보인다', await lineUntil(F1, 0, 7));
+  await P.close(); await Q.close();
+  }
 };

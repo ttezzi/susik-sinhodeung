@@ -449,7 +449,7 @@ function renderList(){
   const rooms=bdRooms();
   const rows=rooms.map(r=>{
     const full=r.n>=r.max,can=r.st==='wait'&&!full;
-    const desc=r.kind==='link'?`색길잇기 · ${r.n}/${r.max}명 · 차례마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:`${r.kind==='online'?'둘이하기':'여러 명이 하기'} · ${r.n}/${r.max}명 · ${LENS.includes(r.L)?r.L:'?'}칸 · ${LV[r.lv]?r.lv:'?'}단계 · 단계마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`;
+    const desc=r.kind==='link'?`색길잇기 · ${r.n}/${r.max}명 · 판 ${r.L===8?8:7}×${r.L===8?8:7} · 벽 ${r.lv>0&&r.lv<=12?r.lv+'개':'없음'} · 차례마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:`${r.kind==='online'?'둘이하기':'여러 명이 하기'} · ${r.n}/${r.max}명 · ${LENS.includes(r.L)?r.L:'?'}칸 · ${LV[r.lv]?r.lv:'?'}단계 · 단계마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`;
     return `<div class="rm" data-code="${r.code}"><div class="rmt"><b>${r.ph?'<em>잠금</em>':''}${esc(r.rn)}</b><span>${desc}</span><i class="st ${r.st}${full?' full':''}">${r.st==='play'?'게임 중 · 관전만 할 수 있어요':full?'가득 참 · 관전만 할 수 있어요':'대기 중'}</i></div><div class="rmb">${can?`<button type="button" class="go sm" data-act="lj" data-code="${r.code}">입장</button>`:''}<button type="button" class="ghost" data-act="lw" data-code="${r.code}">관전</button></div></div>`;
   }).join('');
   const body=!BD.R?'<small class="empty">방 목록을 불러오는 중…</small>':(rows||'<small class="empty">대기 중인 방이 없어요. 방을 만들어 보세요.</small>');
@@ -484,13 +484,15 @@ function pwOk(){
   const r=pend;pend=null;listJoin(r,r.ph);
 }
 /* 방 만들기: 종류·인원·단계별 시간·비밀번호를 고른다. 방 이름은 자동으로 붙는다 */
-let mk={kind:'online',max:4,lim:3};
+let mk={kind:'online',max:4,lim:3,bn:7,nb:4};
 function askMake(){
-  mode='name';mk={kind:'online',max:4,lim:3};say('');
+  mode='name';mk={kind:'online',max:4,lim:3,bn:7,nb:4};say('');
   const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
   paint('',`<div class="curtain"><p class="invite">방 만들기</p>
     <div class="pick"><b>게임 종류</b><span class="srow">${chips('kind',['solo','online','race','link'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기',link:'색길잇기'})[v])}</span></div>
     <div class="pick" id="mkMax" hidden><b>인원 (다 차지 않아도 2명부터 시작할 수 있어요)</b><span class="srow">${chips('max',[2,3,4,5,6,7,8],v=>v+'명')}</span></div>
+    <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8],v=>v+'×'+v)}</span></div>
+    <div class="pick" id="mkNb" hidden><b>벽 (막힌 칸) 개수</b><span class="srow">${chips('nb',[0,2,4,6,8,10],v=>v?v+'개':'없음')}</span></div>
     <div class="pick" id="mkLim"><b>단계별 시간</b><span class="srow">${chips('lim',LIMS,v=>v+'분')}</span></div>
     <div class="pick" id="mkPw"><b>비밀번호 (선택 · 숫자 4자리)</b><input id="pwIn" class="namein code4" maxlength="4" inputmode="numeric" placeholder="없으면 비워 두세요" autocomplete="off"></div>
     <small id="mkTip">방 이름은 자동으로 붙어요. 관전은 비밀번호 없이도 할 수 있어요.</small>
@@ -499,7 +501,7 @@ function askMake(){
 function mkPick(b){
   const id=b.dataset.mk,v=id==='kind'?b.dataset.v:+b.dataset.v;mk[id]=v;
   document.querySelectorAll(`[data-mk="${id}"]`).forEach(c=>c.classList.toggle('on',c===b));
-  $('mkMax').hidden=mk.kind!=='race';$('mkLim').hidden=mk.kind==='solo';$('mkPw').hidden=mk.kind==='solo';$('mkTip').hidden=mk.kind==='solo';
+  $('mkMax').hidden=mk.kind!=='race';$('mkBn').hidden=mk.kind!=='link';$('mkNb').hidden=mk.kind!=='link';$('mkLim').hidden=mk.kind==='solo';$('mkPw').hidden=mk.kind==='solo';$('mkTip').hidden=mk.kind==='solo';
 }
 function mkGo(){
   if(mk.kind==='solo'){mode='solo';newGame();return}
@@ -507,7 +509,7 @@ function mkGo(){
   if(pw&&!/^\d{4}$/.test(pw)){say('비밀번호는 숫자 4자리로 적어 주세요','bad');return}
   say('');
   const code=newCode(),ph=pw?hashPw(code,pw):'',rn=randName();
-  if(mk.kind==='link')SSDLink.start('A',code,{made:true,lim:mk.lim,rn,ph});
+  if(mk.kind==='link')SSDLink.start('A',code,{made:true,lim:mk.lim,rn,ph,bn:mk.bn,nb:mk.nb});
   else if(mk.kind==='online')startOnline('A',code,{made:true,lim:mk.lim,rn,ph});
   else{rcReset();RC.limit=mk.lim;RC.max=mk.max;RC.rn=rn;RC.ph=ph;startRace(code,false,true)}
 }

@@ -75,6 +75,8 @@ function ok(name, cond, detail) {
     await click(pg, `[data-mk="kind"][data-v="${o.kind}"]`);
     if (o.max) await click(pg, `[data-mk="max"][data-v="${o.max}"]`);
     if (o.lim) await click(pg, `[data-mk="lim"][data-v="${o.lim}"]`);
+    if (o.bn) await click(pg, `[data-mk="bn"][data-v="${o.bn}"]`);
+    if (o.nb !== undefined) await click(pg, `[data-mk="nb"][data-v="${o.nb}"]`);
     if (o.pw) await setVal(pg, '#pwIn', o.pw);
     await click(pg, '[data-act="mkgo"]');
   };
