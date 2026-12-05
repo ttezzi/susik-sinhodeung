@@ -223,6 +223,11 @@
         sendAll();
         return Promise.resolve();
       },
+      // 내가 올린 상태를 지운다(방 목록에서 내 방을 내릴 때)
+      clear: function () {
+        mine = null;
+        clients.forEach(function (c) { if (c.connected) c.publish(myTopic, '', { qos: 1, retain: true }); });
+      },
       onPeers: function (cb) {
         var l = { cb: cb };
         listeners.push(l);

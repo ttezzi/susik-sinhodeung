@@ -144,6 +144,20 @@ details li{margin:5px 0}
 .dot{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:5px}
 @media (min-width:720px){body.home .wrap{max-width:860px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{grid-template-columns:1fr;text-align:center;padding:26px 16px}.card .no{grid-row:auto;border-right:0;border-bottom:1px solid var(--line);padding:0 0 12px;margin-bottom:8px}}
 .cards{display:grid;gap:12px}
+[hidden]{display:none!important}
+.go.big{min-height:72px;font-size:24px;justify-self:center;padding:0 44px;margin:10px 0 6px}
+.go.sm{min-height:44px;padding:0 18px;font-size:16px}
+.list{place-items:stretch;align-content:start;min-height:320px}
+.list>.invite,.list>small{text-align:center}
+.rm{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;text-align:left;padding:12px;border:1px solid var(--line);border-radius:6px;background:#0f0f15}
+.rmt{display:grid;gap:3px}
+.rmt b{font:900 18px/1.3 var(--serif);color:var(--gold2)}
+.rmt span{color:var(--sub);font-size:13px}
+.rmt .st{font-style:normal;font-size:12px;font-weight:700;color:var(--g)}
+.rmt .st.play,.rmt .st.full{color:var(--sub)}
+.rmt em{font-style:normal;font-size:11px;font-weight:700;color:#17130a;background:var(--gold);border-radius:3px;padding:1px 6px;margin-right:6px;vertical-align:2px}
+.rmb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.empty{padding:26px 0}
 </style>
 </head>
 <body class="home">
@@ -155,13 +169,9 @@ details li{margin:5px 0}
   <button type="button" class="homebtn" id="homeBtn">처음으로</button>
 </header>
 
-<section class="hm" id="home" aria-label="게임 고르기">
-  <p class="lead">숨은 수식을 신호의 색으로 읽어 내세요<small>먼저 어떻게 할지 골라 주세요</small></p>
-  <div class="cards">
-    <button type="button" class="card" data-mode="solo"><i class="no">I</i><b>혼자하기</b><span>컴퓨터가 낸 수식을 6번 안에 맞혀요</span></button>
-    <button type="button" class="card" data-mode="online"><i class="no">II</i><b>2명 게임방</b><span>방을 만들거나 들어가서 서로의 수식을 맞혀요</span></button>
-    <button type="button" class="card" data-mode="race"><i class="no">III</i><b>3명 이상 게임방</b><span>여럿이 같은 수식을 풀어요. 적은 횟수, 짧은 시간이 우승</span></button>
-  </div>
+<section class="hm" id="home" aria-label="시작">
+  <p class="lead">숨은 수식을 신호의 색으로 읽어 내세요<small>게임 아이디를 적고 대기방에 들어가거나 방을 만들어요</small></p>
+  <button type="button" class="go big" id="enterBtn">게임방 입장</button>
 </section>
 
 <section class="set" aria-label="설정">
@@ -195,12 +205,15 @@ details li{margin:5px 0}
     <li>곱셈·나눗셈을 덧셈·뺄셈보다 먼저 계산해요. (2+3×4=14)</li>
     <li>초록으로 맞힌 칸은 다음 줄에 <b>자동으로 채워져요</b>. 바꾸고 싶으면 그 칸을 눌러 다시 넣으면 돼요.</li>
     <li><b>혼자하기</b>: 칸수와 레벨을 고르고 ‘게임 시작’을 누르면 시작해요. 시작하면 설정은 사라지고, 그만두려면 ‘처음으로’를 눌러요.</li>
-    <li><b>게임방</b>: 한 사람이 이름과 단계별 시간(3~5분)을 정해 게임방을 만들면 QR과 방 코드가 나와요. 다른 사람은 QR을 찍거나 방 코드를 넣고, 이름을 정한 뒤 들어와요. 모두 들어오면 방을 만든 사람이 칸수와 레벨을 정하고 시작해요. 게임 중에는 설정이 보이지 않아요.</li>
+    <li><b>게임방 입장</b>: 게임 아이디를 적으면 대기방 목록이 나와요. 들어갈 방을 고르거나, 없으면 방을 만들어요. 방을 만들 때 혼자하기·둘이하기·여러 명이 하기 가운데 고르고, 여러 명은 인원(2~8명)과 단계별 시간(3~5분), 필요하면 비밀번호(숫자 4자리)를 정해요. 방 이름은 자동으로 붙어요.</li>
+    <li>둘이하기 방에 두 사람이 차면, 또 여러 명 방이 가득 차면 더 들어갈 수 없고 <b>관전만</b> 할 수 있어요. 게임 중인 방도 관전만 돼요. 관전은 비밀번호 없이 할 수 있어요.</li>
+    <li><b>방에서 나가면</b>: 둘이하기는 게임 중에 나간 사람이 져요(연결만 끊긴 경우에는 3분 안에 돌아오면 이어져요). 여러 명이 하기는 누가 나가도 남은 사람끼리 계속하고, 방장이 나가면 먼저 들어온 사람이 방장을 이어받아요.</li>
+    <li>모두 들어오면 방장이 칸수와 레벨을 정하고 시작해요. 게임 중에는 설정이 보이지 않아요.</li>
     <li><b>단계별 시간</b>: 수식 정하기와 추측 한 번마다 정해진 시간이 있고, 남은 시간이 게이지로 보여요. 시간이 끝나면 수식은 컴퓨터가 정해 주고, 추측은 그 단계를 넘긴 것으로 쳐요(기회 한 번 사용).</li>
-    <li>2명 게임방에서는 <b>한 단계의 결과가 두 번째 사람이 추측을 마쳤을 때 함께 열려요.</b> 먼저 낸 사람도 그때까지는 색을 볼 수 없고, 관전 화면에서도 숫자와 색이 가려져 있어요.</li>
-    <li><b>2명 게임방</b>: 초대 QR을 친구가 찍어 들어와요. 각자 수식을 정하고 번갈아 맞혀요. 내 수식은 내 폰에만 있어요. 먼저 모두 초록이면 승리, 같은 차례에 둘 다 맞히면 무승부예요.</li>
-    <li><b>3명 이상 게임방</b>: 2명 이상이 모이면 컴퓨터가 딜러가 되어 같은 수식을 내요. <b>가장 적은 횟수</b>로 푼 사람이 우승이고, 횟수가 같으면 <b>시간을 적게 쓴</b> 사람이 이겨요. 한 명이 먼저 풀어도 모두 끝날 때까지 이어져요.</li>
-    <li><b>관전 화면</b>: ‘관전 링크 복사’로 받은 주소를 큰 화면에서 열어요. 2명 게임방는 두 사람의 추측이 함께 보이고, 빨리풀기는 남은 시간만 보이다가 우승자가 정해지면 풀이 과정과 정답, 순위가 나와요. 빨리풀기 관전 화면에서는 <b>시간을 멈췄다가 다시 시작</b>할 수 있어요.</li>
+    <li>둘이하기에서는 <b>한 단계의 결과가 두 번째 사람이 추측을 마쳤을 때 함께 열려요.</b> 먼저 낸 사람도 그때까지는 색을 볼 수 없고, 관전 화면에서도 숫자와 색이 가려져 있어요.</li>
+    <li><b>둘이하기</b>: 초대 QR을 친구가 찍어 들어와요. 각자 수식을 정하고 번갈아 맞혀요. 내 수식은 내 폰에만 있어요. 먼저 모두 초록이면 승리, 같은 차례에 둘 다 맞히면 무승부예요.</li>
+    <li><b>여러 명이 하기</b>: 2명 이상이 모이면 컴퓨터가 딜러가 되어 같은 수식을 내요. <b>가장 적은 횟수</b>로 푼 사람이 우승이고, 횟수가 같으면 <b>시간을 적게 쓴</b> 사람이 이겨요. 한 명이 먼저 풀어도 모두 끝날 때까지 이어져요.</li>
+    <li><b>관전 화면</b>: ‘관전 링크 복사’로 받은 주소를 큰 화면에서 열어요. 둘이하기는 두 사람의 추측이 함께 보이고, 빨리풀기는 남은 시간만 보이다가 우승자가 정해지면 풀이 과정과 정답, 순위가 나와요. 빨리풀기 관전 화면에서는 <b>시간을 멈췄다가 다시 시작</b>할 수 있어요.</li>
     <li>전화가 오거나 화면이 꺼져도 괜찮아요. 돌아오면 자동으로 다시 연결되어 이어져요.</li>
     <li>로그인은 필요 없어요. 인터넷에만 연결되어 있으면 돼요.</li>
     <li>키보드도 돼요: 숫자, + − * / =, ← → 칸 이동, Enter(확인), Backspace(지우기)</li>
@@ -226,8 +239,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let L=6,lv=1,mode='home',streak=0,cur=[],sel=0;
 let P=[],turn=0,phase='play',setIdx=0,passTo='play';
-const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0};
-let selLim=3,roomKind='';
+const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1};
 let myName='',afterName=null;try{myName=(localStorage.getItem('ssd-name')||'').slice(0,8)}catch(e){}
 try{const t=JSON.parse(localStorage.getItem('ssd-set')||'{}');if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;streak=t.streak||0}catch(e){}
 function save(){try{localStorage.setItem('ssd-set',JSON.stringify({L,lv,streak}))}catch(e){}}
@@ -346,62 +358,142 @@ function syncChrome(){
   const canNew=(mode==='local'&&phase==='end')||(mode==='online'&&ON.role==='A'&&!ctlPeer()&&derive().phase==='end');
   b.toggle('nonew',!canNew);
   b.toggle('haslim',mode==='online'||mode==='race');
-  b.toggle('home',mode==='home');b.toggle('naming',mode==='name');b.toggle('noset',set==='no');b.toggle('roset',set==='ro');
+  b.toggle('home',mode==='home');b.toggle('naming',mode==='name'||mode==='list');b.toggle('noset',set==='no');b.toggle('roset',set==='ro');
 }
-/* 게임방 화면: 선수가 방을 만들거나, 방 코드로 들어가거나, 관전한다 */
-function askRoom(kind){
-  roomKind=kind;selLim=3;mode='name';document.body.classList.remove('watch','race','ctl');say('');
-  const title=kind==='online'?'2명 게임방':'3명 이상 게임방';
-  const desc=kind==='online'?'서로의 수식을 번갈아 맞혀요':'같은 수식을 적은 횟수로, 빨리 풀어요';
-  const lims=LIMS.map(n=>`<button type="button" class="chip${n===selLim?' on':''}" data-sel="${n}">${n}분</button>`).join('');
-  paint('',`<div class="curtain"><p class="invite">${title}</p><small>${desc}</small>
-    <input id="nameIn" class="namein" maxlength="8" placeholder="내 이름 (8자까지)" value="${esc(myName)}" autocomplete="off">
-    <div class="pick"><b>단계별 시간</b><span class="srow" id="selLim">${lims}</span></div>
-    <button type="button" class="go" data-act="mkroom">게임방 만들기</button>
-    <div class="or">또는 만들어진 방에 들어가기</div>
-    <input id="codeIn" class="namein code4" maxlength="4" placeholder="방 코드 4자리" autocomplete="off" autocapitalize="none" spellcheck="false">
-    <div class="ctrl"><button type="button" class="ghost" data-act="joinroom">게임방 입장</button><button type="button" class="ghost" data-act="watchroom">관전하기</button></div></div>`,'','',false,{});
+/* ---------- 대기방 목록(공용 게시판) ----------
+   방장 기기가 자기 방 정보를 공용 게시판에 올리고, 목록 화면은 그것을 읽어 보여 준다. */
+const BD={R:null,joining:false,last:'',unsub:null};
+const ADJ=['빠른','조용한','용감한','똑똑한','반짝이는','느긋한','씩씩한','신나는','든든한','재빠른','푸른','붉은'];
+const ANI=['호랑이','고래','여우','부엉이','사자','수달','돌고래','매','곰','토끼','거북','늑대'];
+const randName=()=>ADJ[Math.floor(Math.random()*ADJ.length)]+' '+ANI[Math.floor(Math.random()*ANI.length)]+' 방';
+/* 비밀번호 확인용 값. 방 코드와 섞어 만든다(가벼운 잠금이며 강한 보안은 아니다) */
+function hashPw(code,pw){let h=2166136261;const t=code+':'+pw;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}
+async function bdOpen(){
+  if(BD.R||BD.joining)return;BD.joining=true;
+  try{const room=await getRoom();BD.R=await room.join('ssd-lobby');BD.last='';BD.unsub=BD.R.onPeers(()=>{if(mode==='list')renderList()})}catch(e){BD.R=null}
+  BD.joining=false;bdSync();if(mode==='list')renderList();
 }
-function roomName(){
-  const el=$('nameIn'),n=el?el.value.trim().slice(0,8):'';
-  if(!n){say('이름을 적어 주세요','bad');return ''}
-  myName=n;try{localStorage.setItem('ssd-name',n)}catch(e){}
-  return n;
+async function bdClose(){
+  const R=BD.R;BD.R=null;BD.last='';
+  try{if(BD.unsub)BD.unsub()}catch(e){}
+  if(R)try{await R.leave()}catch(e){}
 }
-function roomCode(){
-  const el=$('codeIn'),c=el?el.value.trim().toLowerCase():'';
-  if(!/^[a-z0-9]{4}$/.test(c)){say('방 코드 4자리를 적어 주세요','bad');return ''}
-  return c;
-}
-function roomAct(act){
-  const k=roomKind;
-  if(act==='mkroom'){
-    if(!roomName())return;say('');
-    if(k==='online'){ON.lim=selLim;startOnline('A',newCode(),{made:true}).then(()=>{ON.lim=selLim})}
-    else{rcReset();RC.limit=selLim;startRace(newCode(),false,true)}
-  }else if(act==='joinroom'){
-    if(!roomName())return;const c=roomCode();if(!c)return;say('');
-    if(k==='online')startOnline('B',c,{auto:true});else{rcReset();startRace(c,false,false)}
-  }else if(act==='watchroom'){
-    const c=roomCode();if(!c)return;say('');
-    if(k==='online')startOnline('S',c);else{rcReset();startRace(c,true,false)}
+/* 내가 방장인 방이 있으면 게시판에 올릴 정보 */
+function bdInfo(){
+  if(mode==='online'&&ON.R&&ON.role==='A'&&ON.made){
+    const d=derive(),o=opp();
+    return {g:'room',code:ON.code,kind:'online',rn:ON.rn,host:ON.name,n:o&&!ON.oppLeft?2:1,max:2,L,lv,lim:ON.lim,ph:ON.ph||'',st:['connecting','wait','lobby'].includes(d.phase)?'wait':'play'};
   }
+  if(mode==='race'&&RC.R&&RC.host&&!RC.view){
+    return {g:'room',code:RC.code,kind:'race',rn:RC.rn,host:RC.name,n:RC.ok.length,max:RC.max,L,lv,lim:RC.limit,ph:RC.ph||'',st:rcView().phase==='run'?'play':'wait'};
+  }
+  return null;
+}
+function bdSync(){
+  const info=bdInfo();
+  if(info){
+    if(!BD.R){bdOpen();return}
+    const js=JSON.stringify(info);
+    if(js!==BD.last){BD.last=js;BD.R.presence(info).catch(()=>{BD.last=''})}
+  }else{
+    if(BD.R&&BD.last){BD.last='';try{BD.R.clear()}catch(e){}}
+    if(BD.R&&mode!=='list'&&!BD.joining)bdClose();
+  }
+}
+function bdRooms(){
+  const m={};
+  if(BD.R)for(const p of BD.R.peers()){
+    const q=p.presence||{};
+    if(p.sameTab||q.g!=='room'||!/^[a-z0-9]{4}$/.test(q.code||''))continue;
+    if(!m[q.code]||p.updatedAt>m[q.code].at)m[q.code]={at:p.updatedAt,q};
+  }
+  return Object.keys(m).map(c=>{const q=m[c].q;return {code:c,kind:q.kind==='race'?'race':'online',rn:String(q.rn||'게임방').slice(0,14),host:String(q.host||'').slice(0,8),n:Math.max(0,Math.min(8,+q.n||0)),max:Math.max(2,Math.min(8,+q.max||2)),L:+q.L,lv:+q.lv,lim:+q.lim,ph:typeof q.ph==='string'?q.ph.slice(0,12):'',st:q.st==='play'?'play':'wait'}})
+    .sort((a,b)=>(a.st===b.st?0:a.st==='wait'?-1:1)||(a.rn<b.rn?-1:a.rn>b.rn?1:0)||(a.code<b.code?-1:1));
+}
+function showList(){
+  mode='list';document.body.classList.remove('home','watch','race','ctl');say('');
+  bdOpen();renderList();
+}
+function renderList(){
+  if(mode!=='list')return;
+  const rooms=bdRooms();
+  const rows=rooms.map(r=>{
+    const full=r.n>=r.max,can=r.st==='wait'&&!full;
+    const desc=`${r.kind==='online'?'둘이하기':'여러 명이 하기'} · ${r.n}/${r.max}명 · ${LENS.includes(r.L)?r.L:'?'}칸 · ${LV[r.lv]?r.lv:'?'}단계 · 단계마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`;
+    return `<div class="rm" data-code="${r.code}"><div class="rmt"><b>${r.ph?'<em>잠금</em>':''}${esc(r.rn)}</b><span>${desc}</span><i class="st ${r.st}${full?' full':''}">${r.st==='play'?'게임 중 · 관전만 할 수 있어요':full?'가득 참 · 관전만 할 수 있어요':'대기 중'}</i></div><div class="rmb">${can?`<button type="button" class="go sm" data-act="lj" data-code="${r.code}">입장</button>`:''}<button type="button" class="ghost" data-act="lw" data-code="${r.code}">관전</button></div></div>`;
+  }).join('');
+  const body=!BD.R?'<small class="empty">방 목록을 불러오는 중…</small>':(rows||'<small class="empty">대기 중인 방이 없어요. 방을 만들어 보세요.</small>');
+  paint('',`<div class="curtain list"><p class="invite">대기방</p><small>${esc(myName)} 님 · 들어갈 방을 고르거나 새로 만드세요</small>${body}<button type="button" class="${rooms.length?'ghost':'go'}" data-act="lmake">방 만들기</button></div>`,'','',false,{});
+}
+let pend=null; // 비밀번호를 물어보는 중인 방
+function listJoin(r,ph){
+  // 비밀번호를 묻는 동안에는 목록 연결이 닫혀 있으므로, 고른 방의 정보를 그대로 넘겨받아 쓴다
+  say('');
+  if(r.kind==='online')startOnline('B',r.code,{auto:true,ph:ph||''});
+  else{rcReset();RC.ph=ph||'';startRace(r.code,false,false)}
+}
+function listAct(act,code){
+  const r=bdRooms().find(x=>x.code===code);
+  if(act==='lmake'){askMake();return}
+  if(act==='lback'){showList();return}
+  if(!r){say('방이 사라졌어요','bad');return}
+  if(act==='lw'){say('');if(r.kind==='online')startOnline('S',code);else{rcReset();startRace(code,true,false)}return}
+  if(act==='lj'){
+    if(r.n>=r.max||r.st!=='wait'){say('지금은 관전만 할 수 있어요','bad');return}
+    if(!r.ph){listJoin(r,'');return}
+    pend=r;mode='name';
+    paint('',`<div class="curtain"><p class="invite">${esc(r.rn)}</p><small>비밀번호가 걸린 방이에요. 숫자 4자리를 넣어 주세요.</small><input id="pwIn" class="namein code4" maxlength="4" inputmode="numeric" placeholder="비밀번호" autocomplete="off"><button type="button" class="go" data-act="pwok">입장</button><button type="button" class="ghost" data-act="lback">목록으로</button></div>`,'','',false,{});
+    const el=$('pwIn');if(el)try{el.focus()}catch(e){}
+  }
+}
+function pwOk(){
+  const el=$('pwIn'),pw=el?el.value.trim():'';
+  if(!pend)return;
+  if(hashPw(pend.code,pw)!==pend.ph){say('비밀번호가 맞지 않아요','bad');return}
+  const r=pend;pend=null;listJoin(r,r.ph);
+}
+/* 방 만들기: 종류·인원·단계별 시간·비밀번호를 고른다. 방 이름은 자동으로 붙는다 */
+let mk={kind:'online',max:4,lim:3};
+function askMake(){
+  mode='name';mk={kind:'online',max:4,lim:3};say('');
+  const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
+  paint('',`<div class="curtain"><p class="invite">방 만들기</p>
+    <div class="pick"><b>게임 종류</b><span class="srow">${chips('kind',['solo','online','race'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기'})[v])}</span></div>
+    <div class="pick" id="mkMax" hidden><b>인원 (다 차지 않아도 2명부터 시작할 수 있어요)</b><span class="srow">${chips('max',[2,3,4,5,6,7,8],v=>v+'명')}</span></div>
+    <div class="pick" id="mkLim"><b>단계별 시간</b><span class="srow">${chips('lim',LIMS,v=>v+'분')}</span></div>
+    <div class="pick" id="mkPw"><b>비밀번호 (선택 · 숫자 4자리)</b><input id="pwIn" class="namein code4" maxlength="4" inputmode="numeric" placeholder="없으면 비워 두세요" autocomplete="off"></div>
+    <small id="mkTip">방 이름은 자동으로 붙어요. 관전은 비밀번호 없이도 할 수 있어요.</small>
+    <button type="button" class="go" data-act="mkgo">방 만들기</button><button type="button" class="ghost" data-act="lback">목록으로</button></div>`,'','',false,{});
+}
+function mkPick(b){
+  const id=b.dataset.mk,v=id==='kind'?b.dataset.v:+b.dataset.v;mk[id]=v;
+  document.querySelectorAll(`[data-mk="${id}"]`).forEach(c=>c.classList.toggle('on',c===b));
+  $('mkMax').hidden=mk.kind!=='race';$('mkLim').hidden=mk.kind==='solo';$('mkPw').hidden=mk.kind==='solo';$('mkTip').hidden=mk.kind==='solo';
+}
+function mkGo(){
+  if(mk.kind==='solo'){mode='solo';newGame();return}
+  const el=$('pwIn'),pw=el?el.value.trim():'';
+  if(pw&&!/^\d{4}$/.test(pw)){say('비밀번호는 숫자 4자리로 적어 주세요','bad');return}
+  say('');
+  const code=newCode(),ph=pw?hashPw(code,pw):'',rn=randName();
+  if(mk.kind==='online')startOnline('A',code,{made:true,lim:mk.lim,rn,ph});
+  else{rcReset();RC.limit=mk.lim;RC.max=mk.max;RC.rn=rn;RC.ph=ph;startRace(code,false,true)}
 }
 /* 입장하기 전에 이름을 정한다 */
 function askName(next){
   afterName=next;mode='name';document.body.classList.remove('watch','race');say('');
-  paint('',`<div class="curtain"><p class="invite">입장하기 전에<br>이름을 정해 주세요</p><input id="nameIn" class="namein" maxlength="8" placeholder="이름 (8자까지)" value="${esc(myName)}" autocomplete="off" enterkeyhint="go"><button type="button" class="go" data-act="enter">입장</button></div>`,'','',false,{});
+  paint('',`<div class="curtain"><p class="invite">게임 아이디를<br>적어 주세요</p><input id="nameIn" class="namein" maxlength="8" placeholder="게임 아이디 (8자까지)" value="${esc(myName)}" autocomplete="off" enterkeyhint="go"><button type="button" class="go" data-act="enter">입장</button></div>`,'','',false,{});
   const el=$('nameIn');if(el)try{el.focus()}catch(e){}
 }
 function enterName(){
   const el=$('nameIn'),n=el?el.value.trim().slice(0,8):'';
-  if(!n){say('이름을 적어 주세요','bad');return}
+  if(!n){say('게임 아이디를 적어 주세요','bad');return}
   myName=n;try{localStorage.setItem('ssd-name',n)}catch(e){}
   say('');const next=afterName;afterName=null;if(next)next();
 }
-async function goHome(){await leaveAll();mode='home';clearInput();say('');syncChrome()}
+async function goHome(){await leaveAll();mode='home';clearInput();say('');syncChrome();bdSync()}
 function paint(who,board,ctrl,info,inputOn,ks){
-  syncChrome();
+  syncChrome();bdSync();
   document.documentElement.style.setProperty('--L',L);
   $('who').innerHTML=who;$('who').style.display=who?'':'none';
   $('board').innerHTML=board;$('ctrl').innerHTML=ctrl;$('info').textContent=info;
@@ -413,6 +505,7 @@ function say(t,cls){const m=$('msg');m.textContent=t;m.className='msg'+(cls?' '+
 function render(lastRow){
   if(mode==='home'){syncChrome();return}
   if(mode==='name')return;
+  if(mode==='list'){renderList();return}
   if(mode==='race')return renderRace(lastRow);
   if(mode==='online')return renderOnline(lastRow);
   let who='',board='',ctrl='',info='',inputOn=false,ks={};
@@ -437,7 +530,7 @@ function render(lastRow){
   paint(who,board,ctrl,info,inputOn,ks);
 }
 function inputPhase(){
-  if(mode==='home'||mode==='name')return '';
+  if(mode==='home'||mode==='name'||mode==='list')return '';
   if(mode==='race')return rcCan(rcView())?'play':'';
   if(mode==='online'){if(ON.role==='S')return '';const d=derive();return d.phase==='set'?'set':(d.phase==='play'&&d.myTurn?'play':'')}
   return phase==='set'||phase==='play'?phase:'';
@@ -516,24 +609,38 @@ function press(k){
 const pidOf=q=>typeof q.pid==='string'?q.pid.slice(0,16):'';
 /* 처음 만난 상대에게 고정한다. 뒤늦게 같은 링크로 들어온 사람이 게임에 끼어들지 못하게 한다. */
 function opp(){
-  const o=peerOf(ON.role==='A'?'B':'A',ON.oppPid);
-  if(o){if(!ON.oppPid&&pidOf(o))ON.oppPid=pidOf(o);ON.lastOpp=o;ON.oppAway=false;return o}
+  // 방장은 비밀번호가 맞는 사람만 상대로 받는다
+  const okPw=ON.role==='A'&&ON.ph&&!ON.oppPid?(q=>q.ph===ON.ph):null;
+  const o=peerOf(ON.role==='A'?'B':'A',ON.oppPid,okPw);
+  if(o){if(!ON.oppPid&&pidOf(o))ON.oppPid=pidOf(o);ON.lastOpp=o;ON.oppAway=false;ON.awayAt=0;return o}
   // 전화가 오거나 화면이 꺼져 상대가 잠깐 사라져도, 마지막으로 본 상태로 판을 유지한다
-  if(ON.oppPid&&ON.lastOpp&&pidOf(ON.lastOpp)===ON.oppPid){ON.oppAway=true;return ON.lastOpp}
-  ON.oppAway=false;return null;
+  if(ON.oppPid&&ON.lastOpp&&pidOf(ON.lastOpp)===ON.oppPid){if(!ON.oppAway)ON.awayAt=Date.now();ON.oppAway=true;return ON.lastOpp}
+  ON.oppAway=false;ON.awayAt=0;return null;
+}
+/* 상대가 방에서 나갔다: 시작 전이면 자리를 비우고(방장이 나갔으면 방이 사라진다), 게임 중이면 나간 사람이 진다 */
+function dGone(){
+  if(ON.role==='S'||!ON.R)return;
+  const started=ON.role==='A'?ON.go===ON.epoch:ON.seenGo===ON.epoch;
+  if(started){
+    if(ON.fw!==ON.epoch&&derive().phase!=='end'){ON.fw=ON.epoch;push();render()}
+    return;
+  }
+  if(ON.role==='A'){ON.oppPid='';ON.lastOpp=null;ON.oppAway=false;ON.oppLeft=false;ON.awayAt=0;push();render()}
+  else leaveOnline().then(()=>{showList();say('방장이 나가서 방이 사라졌어요','bad')});
 }
 function roomFull(){
   if(ON.role!=='B')return false;
   const a=peerOf('A');
   return !!(a&&a.opp&&a.opp!==ON.pid);
 }
-function peerOf(want,pid){
+function peerOf(want,pid,okf){
   if(!ON.R)return null;
   let best=null;
-  for(const p of ON.R.peers()){const q=p.presence||{};if(p.sameTab||q.g!=='ssd'||q.code!==ON.code||q.role!==want)continue;if(pid&&pidOf(q)!==pid)continue;if(!best||p.updatedAt>best.updatedAt)best=p}
+  for(const p of ON.R.peers()){const q=p.presence||{};if(p.sameTab||q.g!=='ssd'||q.code!==ON.code||q.role!==want||q.left)continue;if(pid&&pidOf(q)!==pid)continue;if(okf&&!okf(q))continue;if(!best||p.updatedAt>best.updatedAt)best=p}
   return best?Object.assign({},best.presence,{_sk:best.skew||0}):null;
 }
 const strs=(a,n)=>Array.isArray(a)?a.slice(0,n).map(x=>String(x).slice(0,9)):[];
+const pids=a=>Array.isArray(a)?a.slice(0,8).map(x=>String(x).slice(0,16)).filter(Boolean):[];
 const nm=(p,role)=>{const n=p&&typeof p.name==='string'?p.name.trim().slice(0,8):'';return n||role};
 const dclock=ms=>{const t=Math.floor(Math.max(0,ms)/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
 /* 시작을 눌렀는가. 방장(A)이 기준이고, 관전 화면이 누르면 방장이 받아서 시작한다. */
@@ -555,6 +662,12 @@ function derive(){
   if(roomFull())return {phase:'full'};
   if(!o)return {phase:'wait'};
   if(!dStarted(o))return {phase:'lobby',o};
+  // 게임 중에 나간 사람은 진다(기권)
+  const fwMe=ON.fw===ON.epoch,fwOpp=o.fw===ON.epoch&&(+o.epoch||0)===ON.epoch;
+  if(fwMe||fwOpp){
+    const myG=ON.guesses,myR=strs(o.res,TRIES).slice(0,myG.length);
+    return {phase:'end',o,result:fwMe?ON.role:(ON.role==='A'?'B':'A'),forfeit:true,myG,myR,a:0,b:0};
+  }
   if(!ON.secret)return {phase:'set',o};
   if(!o.ready||(+o.epoch||0)!==ON.epoch)return {phase:'waitset',o};
   const og=strs(o.guesses,TRIES),orr=strs(o.res,TRIES);
@@ -580,10 +693,10 @@ function push(){
     return;
   }
   const d=derive();
-  const pr={g:'ssd',code:ON.code,role:ON.role,name:ON.name,made:ON.made,L,lv,lim:ON.lim,epoch:ON.epoch,go:ON.role==='A'?ON.go:null,t0:ON.t0,pid:ON.pid,opp:ON.oppPid||null,ready:!!ON.secret,guesses:ON.guesses,res:ON.res,reveal:d.phase==='end'?ON.secret:null};
+  const pr={g:'ssd',code:ON.code,role:ON.role,name:ON.name,made:ON.made,rn:ON.rn,ph:ON.ph||'',left:ON.left,fw:ON.fw,L,lv,lim:ON.lim,epoch:ON.epoch,go:ON.role==='A'?ON.go:null,t0:ON.t0,pid:ON.pid,opp:ON.oppPid||null,ready:!!ON.secret,guesses:ON.guesses,res:ON.res,reveal:d.phase==='end'?ON.secret:null};
   const js=JSON.stringify(pr);if(js===ON.last)return;ON.last=js;
   ON.R.presence(pr).catch(()=>{ON.last=''});
-  try{sessionStorage.setItem('ssd-on',JSON.stringify({code:ON.code,role:ON.role,made:ON.made,ngSeen:ON.ngSeen,lim:ON.lim,gKey:ON.gKey,gAt:ON.gAt,name:ON.name,pid:ON.pid,oppPid:ON.oppPid,epoch:ON.epoch,go:ON.go,seenGo:ON.seenGo,t0:ON.t0,tEnd:ON.tEnd,secret:ON.secret,guesses:ON.guesses,res:ON.res,L,lv}))}catch(e){}
+  try{sessionStorage.setItem('ssd-on',JSON.stringify({code:ON.code,role:ON.role,made:ON.made,rn:ON.rn,ph:ON.ph,fw:ON.fw,ngSeen:ON.ngSeen,lim:ON.lim,gKey:ON.gKey,gAt:ON.gAt,name:ON.name,pid:ON.pid,oppPid:ON.oppPid,epoch:ON.epoch,go:ON.go,seenGo:ON.seenGo,t0:ON.t0,tEnd:ON.tEnd,secret:ON.secret,guesses:ON.guesses,res:ON.res,L,lv}))}catch(e){}
 }
 function resetOnline(ep){ON.epoch=ep;ON.secret='';ON.guesses=[];ON.res=[];ON.t0=0;ON.tEnd=0;clearInput()}
 function tick(){
@@ -603,9 +716,12 @@ function tick(){
     if(ON.ngSeen<0)ON.ngSeen=ng;
     else if(ng>ON.ngSeen){ON.ngSeen=ng;resetOnline(ON.epoch+1);say('새 게임을 준비해요')}
   }
+  // 상대가 스스로 나갔는지 본다
+  if(ON.oppPid&&!ON.oppLeft&&ON.R.peers().some(p=>{const q=p.presence||{};return !p.sameTab&&q.g==='ssd'&&q.code===ON.code&&pidOf(q)===ON.oppPid&&q.left})){ON.oppLeft=true;dGone();if(mode!=='online'||!ON.R)return}
   const o=opp();
   if(o){
     const ep=+o.epoch||0;
+    if(ON.role==='B'&&typeof o.rn==='string')ON.rn=o.rn.slice(0,14);
     if(ON.role==='B'&&LENS.includes(+o.L)&&LV[+o.lv]&&(+o.L!==L||+o.lv!==lv)){L=+o.L;lv=+o.lv;resetOnline(Math.max(ep,ON.epoch));renderSettings()}
     if(ON.role==='B'&&LIMS.includes(+o.lim)&&ON.lim!==+o.lim){ON.lim=+o.lim;renderSettings()}
     if(ep>ON.epoch){resetOnline(ep);say('새 게임을 준비해요')}
@@ -622,7 +738,7 @@ function tick(){
   if(d.phase==='end'){
     if(!ON.tEnd)ON.tEnd=Date.now();
     const me=ON.role,res=d.result;
-    say(res==='draw'?'둘 다 정답! 무승부 — 재경기해요':res==='none'?'둘 다 못 맞혔어요. 무승부':res===me?'내가 이겼어요!':'상대가 먼저 맞혔어요','win');
+    say(d.forfeit?(res===me?'상대가 나가서 내가 이겼어요':'게임 중에 나가 있어서 졌어요'):res==='draw'?'둘 다 정답! 무승부 — 재경기해요':res==='none'?'둘 다 못 맞혔어요. 무승부':res===me?'내가 이겼어요!':'상대가 먼저 맞혔어요','win');
   }else if(d.phase==='play'&&d.myR.length>=d.myG.length&&/채점 중|결과가 열려요/.test($('msg').textContent))say('');
   dKey(d.phase==='play'?`p${ON.epoch}-${d.a}-${d.b}`:d.phase==='set'||d.phase==='waitset'?`s${ON.epoch}`:'');
   const mt=d.phase==='play'&&d.myTurn;
@@ -640,6 +756,10 @@ setInterval(()=>{
   if(mode!=='online')return;
   const el=$('dTime');if(el)el.textContent=dclock(dNow());
   setGauge('dGauge',dLeft());
+  if(ON.role!=='S'&&ON.R&&ON.oppAway&&ON.awayAt){
+    const started=ON.role==='A'?ON.go===ON.epoch:ON.seenGo===ON.epoch;
+    if(Date.now()-ON.awayAt>(started?AWAY_MS:20000)){ON.awayAt=0;dGone();return}
+  }
   if(ON.role==='S'||!ON.R||!ON.gAt||Date.now()-ON.gAt<limMs(ON.lim))return;
   // 단계 시간이 끝났다: 수식을 못 정했으면 컴퓨터가 정해 주고, 추측을 못 했으면 이번 차례를 넘긴다
   const d=derive();
@@ -653,7 +773,7 @@ async function getRoom(){
 async function startOnline(role,code,opt){
   if(RC.R||mode==='race')await leaveRace();
   if(ON.R)await leaveOnline();
-  if(opt){ON.ctl=!!opt.ctl;ON.made=!!opt.made;ON.auto=!!opt.auto;if(opt.made)ON.lim=selLim}
+  if(opt){ON.ctl=!!opt.ctl;ON.made=!!opt.made;ON.auto=!!opt.auto;if(opt.lim)ON.lim=opt.lim;if('rn' in opt)ON.rn=opt.rn||'';if('ph' in opt)ON.ph=opt.ph||''}
   mode='online';ON.role=role;ON.code=code;document.body.classList.remove('home');
   if(ON.lockCode!==code){ON.oppPid='';ON.lockCode=code}
   if(!ON.pid)ON.pid=newCode()+newCode()+newCode();
@@ -673,16 +793,18 @@ async function startOnline(role,code,opt){
   push();tick();
 }
 async function leaveOnline(){
+  // 선수가 스스로 나갈 때는 '나갔다'를 먼저 알린다(상대가 바로 알 수 있게)
+  if(ON.R&&ON.role!=='S'&&!ON.auto){ON.left=true;push();await new Promise(r=>setTimeout(r,300))}
   try{if(ON.unsub)ON.unsub()}catch(e){}
   try{if(ON.R&&ON.R!==ON.room&&ON.R.leave)await ON.R.leave();else if(ON.R)ON.R.presence({g:null,code:null,role:null,guesses:null,res:null,reveal:null,ready:null,epoch:null,L:null,lv:null}).catch(()=>{})}catch(e){}
   ON.R=null;ON.unsub=null;document.body.classList.remove('watch');
   ON.oppPid='';ON.lockCode='';ON.lastOpp=null;ON.oppAway=false;ON.wA=null;ON.wB=null;
-  Object.assign(ON,{name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0});
+  Object.assign(ON,{name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1});
   try{sessionStorage.removeItem('ssd-on')}catch(e){}
   if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}
 }
 function newCode(){const cs='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let i=0;i<4;i++)s+=cs[rnd(0,cs.length-1)];return s}
-function joinUrl(){return ART_URL+'#r-'+ON.code}
+function joinUrl(){return ART_URL+'#r-'+ON.code+(ON.ph?'-'+ON.ph:'')}
 function watchUrl(){return ART_URL+'#w-'+ON.code}
 function copyWatch(){navigator.clipboard.writeText(watchUrl()).then(()=>say('관전 화면 링크를 복사했어요')).catch(()=>say(watchUrl()))}
 function qrOf(text){
@@ -750,7 +872,9 @@ function renderWatch(){
     const n1=Ag.length,n2=Bg.length,aw=Ar.some(allG),bw=Br.some(allG);
     const done=n1===n2&&Ar.length===n1&&Br.length===n2;
     let st,end=false;
-    if(!a.ready||!b.ready)st='수식을 정하는 중';
+    const fa=a.fw===ep,fb=b.fw===ep;
+    if(fa||fb){end=true;st=`${esc(fa?na:nb)} 님 승리! (상대가 나감)`}
+    else if(!a.ready||!b.ready)st='수식을 정하는 중';
     else if(done&&(aw||bw||n1>=TRIES)){end=true;st=aw&&bw?'둘 다 정답! 무승부':aw?`${esc(na)} 님 승리!`:bw?`${esc(nb)} 님 승리!`:'둘 다 못 맞혔어요. 무승부'}
     else if(done)st=`${esc(na)} 님 차례`;
     else if(n1===n2+1&&Ar.length===n1)st=`${esc(nb)} 님 차례`;
@@ -770,7 +894,7 @@ function renderOnline(lastRow){
   if(ON.role==='S')return renderWatch();
   const d=derive(),me=ON.role,or=me==='A'?'B':'A',on=esc(nm(d.o,or)),other=on+' 님';
   let who='',board='',ctrl='',inputOn=false,ks={};
-  const info=`2명 게임방 · 방 ${ON.code} · ${ON.name||me}`+(ON.oppAway?' · 상대 연결이 끊겼어요(돌아오면 이어져요)':'');
+  const info=`둘이하기 · ${ON.rn||'방 '+ON.code} · ${ON.name||me}`+(ON.oppAway?' · 상대 연결이 끊겼어요(돌아오면 이어져요)':'');
   const time=`<span id="dTime">${dclock(dNow())}</span>`;
   if(d.phase==='full'){
     board=`<div class="curtain"><p>이 방은 이미 두 사람이 게임 중이에요</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-act="towatch">관전 화면 보기</button></div>`;
@@ -781,7 +905,7 @@ function renderOnline(lastRow){
       board=`<div class="curtain"><p>먼저 입장했어요</p><small>상대 선수가 들어오기를 기다리는 중…</small></div>`;
     }else if(me==='A'){
       const img=ON.qr?`<div class="qr"><img src="${ON.qr}" alt="참여 QR 코드"></div>`:'';
-      board=`<div class="curtain"><p class="invite">수식신호등에서<br>당신을 초대합니다</p>${img}<div class="code">${esc(ON.code)}</div><small>${d.phase==='connecting'?'연결 중…':'친구가 QR을 찍고 이름을 정하면 들어와요. 둘 다 들어오면 칸수와 레벨을 정해요.'}</small><button type="button" class="ghost" data-act="copy">참여 링크 복사</button><button type="button" class="ghost" data-act="copyw">관전 링크 복사</button><button type="button" class="ghost" data-act="tolocal">한 기기로 둘이 하기</button></div>`;
+      board=`<div class="curtain"><p class="invite">수식신호등에서<br>당신을 초대합니다</p>${img}<div class="code" data-code="${esc(ON.code)}">${esc(ON.rn||ON.code)}</div><small>${ON.ph?'비밀번호 방 · ':''}${d.phase==='connecting'?'연결 중…':'대기방 목록에 올라갔어요. 친구가 목록에서 고르거나 QR을 찍어 들어와요. 둘 다 들어오면 칸수와 레벨을 정해요.'}</small><button type="button" class="ghost" data-act="copy">참여 링크 복사</button><button type="button" class="ghost" data-act="copyw">관전 링크 복사</button><button type="button" class="ghost" data-act="tolocal">한 기기로 둘이 하기</button></div>`;
     }else board=`<div class="curtain"><p>방 ${esc(ON.code)}에 들어가는 중</p><small>잠시만 기다려 주세요</small></div>`;
   }else if(d.phase==='lobby'){
     const byRelay=!!ctlPeer(),iHost=me==='A'&&!byRelay;
@@ -804,7 +928,7 @@ function renderOnline(lastRow){
       inputOn=d.myTurn;
       who=(d.myTurn?`내 차례 · ${other}의 수식 맞히기`:`${other} 차례 · 기다려 주세요`)+`<small>${time} · 나 ${d.myG.length}/${TRIES}번 · 상대 ${og.length}/${TRIES}번</small>${gauge('dGauge',dLeft())}`;
     }else{
-      who=`게임 끝<small>${time} · ${other}의 수식 ${esc(o.reveal||'?')} · 내 수식 ${esc(ON.secret)}</small>`;
+      who=d.forfeit?`${d.result===me?'상대가 나가서 승리':'나가 있어서 패배'}<small>${time} · 게임 중에 방에서 나간 사람이 져요</small>`:`게임 끝<small>${time} · ${other}의 수식 ${esc(o.reveal||'?')} · 내 수식 ${esc(ON.secret)}</small>`;
     }
     board=boardRows(d.myG,d.myR,inputOn,lastRow);
     if(d.phase==='play')ctrl=`<button type="button" class="ghost" data-act="copyw">관전 링크 복사</button>`+`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
@@ -816,35 +940,38 @@ function renderOnline(lastRow){
    방장 기기가 씨앗값을 정하면 모든 기기가 그 값으로 같은 수식을 만든다.
    각자 자기 기기에서 채점하고, 걸린 시간(자기 기기 시계 기준)을 올린다.
    먼저 푼 사람이 나오면 그 판이 끝난다. */
-const RC={R:null,unsub:null,code:'',view:false,host:false,pid:'',name:'',status:'',qr:'',round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',last:'',iv:null,vRound:-1,vStart:0,cd:false,cache:{},pausedAt:0,vPause:false,pend:false,vReq:0,stepAt:0,limit:3,timeUp:false,lastPhase:''};
+const RC={R:null,unsub:null,code:'',view:false,host:false,pid:'',name:'',status:'',qr:'',round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',last:'',iv:null,vRound:-1,vStart:0,cd:false,cache:{},pausedAt:0,vPause:false,pend:false,vReq:0,stepAt:0,max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,limit:3,timeUp:false,lastPhase:''};
 const fmt=ms=>(Math.max(0,ms)/1000).toFixed(1)+'초';
 const clock=ms=>{ms=Math.max(0,ms);const t=Math.floor(ms/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'.'+Math.floor(ms%1000/100)};
 const AWAY_MS=180000;
 const rcNow=()=>RC.pausedAt||Date.now();
-function rcReset(){Object.assign(RC,{stepAt:0,lastRH:null,timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
+function rcReset(){Object.assign(RC,{max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,stepAt:0,lastRH:null,timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
 function rcRestore(t){
   if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;
   RC.pid=typeof t.pid==='string'?t.pid:'';RC.name=typeof t.name==='string'?t.name.slice(0,8):'';
   RC.round=+t.round||0;RC.seed=+t.seed||0;RC.phase=t.phase==='run'?'run':'lobby';RC.startAt=+t.startAt||0;
   RC.secret=RC.round&&RC.seed?gen(seeded(RC.seed))||'':'';
   RC.guesses=strs(t.guesses,TRIES);RC.res=RC.guesses.map(g=>g.length===L&&RC.secret?score(g,RC.secret):'r'.repeat(L));
-  RC.done=typeof t.done==='number'?t.done:null;RC.out=!!t.out;RC.skip=typeof t.skip==='number'?t.skip:-1;RC.pausedAt=+t.pausedAt||0;RC.stepAt=+t.stepAt||0;if(LIMS.includes(t.limit))RC.limit=t.limit;RC.timeUp=!!t.timeUp;
+  RC.done=typeof t.done==='number'?t.done:null;RC.out=!!t.out;RC.skip=typeof t.skip==='number'?t.skip:-1;RC.pausedAt=+t.pausedAt||0;RC.stepAt=+t.stepAt||0;RC.max=Math.max(2,Math.min(8,+t.max||8));RC.rn=typeof t.rn==='string'?t.rn:'';RC.ph=typeof t.ph==='string'?t.ph:'';RC.ok=pids(t.ok);RC.okSeen=pids(t.okSeen);RC.ht=+t.ht||1;RC.htSeen=+t.htSeen||1;if(LIMS.includes(t.limit))RC.limit=t.limit;RC.timeUp=!!t.timeUp;
   clearInput();if(RC.guesses.length)fillGreens();
 }
-function rcSelf(){return {me:true,pid:RC.pid,name:RC.name,host:RC.host,rd:RC.round,tries:RC.guesses.length,done:RC.done,out:RC.out,wait:RC.wait,gs:RC.guesses,L,lv,round:RC.round,seed:RC.seed,phase:RC.phase,t0:RC.startAt,lim:RC.limit}}
+function rcSelf(){return {me:true,pid:RC.pid,name:RC.name,host:RC.host,rd:RC.round,tries:RC.guesses.length,done:RC.done,out:RC.out,wait:RC.wait,gs:RC.guesses,L,lv,round:RC.round,seed:RC.seed,phase:RC.phase,t0:RC.startAt,lim:RC.limit,ok:RC.ok,max:RC.max,ph:RC.ph,rn:RC.rn,ht:RC.ht}}
 /* 방에 있는 참가자 전체(나 포함). 관전 화면은 참가자가 아니다. */
 function rcAll(){
   const m={};
   if(RC.R)for(const p of RC.R.peers()){
     const q=p.presence||{},id=pidOf(q);
     if(p.sameTab||q.g!=='race'||q.code!==RC.code||q.view||!id||id===RC.pid)continue;
+    // 스스로 나간 사람은 바로 뺀다(다시 들어오면 되살린다)
+    if(q.left){RC.gone[id]=1;if(RC.cache[id])RC.cache[id].at=0;continue}
+    RC.gone[id]=0;
     if(!m[id]||p.updatedAt>m[id].at)m[id]={at:p.updatedAt,q,sk:p.skew||0};
   }
-  const out=Object.keys(m).map(id=>{const q=m[id].q;return {me:false,pid:id,name:String(q.name||'선수').slice(0,8),host:!!q.host,rd:+q.rd||0,tries:Math.max(0,Math.min(TRIES,+q.tries||0)),done:typeof q.done==='number'&&q.done>=0?q.done:null,out:!!q.out,wait:!!q.wait,gs:strs(q.gs,TRIES),L:+q.L,lv:+q.lv,round:+q.round||0,seed:+q.seed||0,phase:q.phase==='run'?'run':'lobby',t0:+q.t0||0,lim:+q.lim||0,sk:m[id].sk}});
+  const out=Object.keys(m).map(id=>{const q=m[id].q;return {me:false,pid:id,name:String(q.name||'선수').slice(0,8),host:!!q.host,rd:+q.rd||0,tries:Math.max(0,Math.min(TRIES,+q.tries||0)),done:typeof q.done==='number'&&q.done>=0?q.done:null,out:!!q.out,wait:!!q.wait,gs:strs(q.gs,TRIES),L:+q.L,lv:+q.lv,round:+q.round||0,seed:+q.seed||0,phase:q.phase==='run'?'run':'lobby',t0:+q.t0||0,lim:+q.lim||0,sk:m[id].sk,ph:typeof q.ph==='string'?q.ph:'',ok:pids(q.ok),max:Math.max(2,Math.min(8,+q.max||8)),rn:typeof q.rn==='string'?q.rn.slice(0,14):'',ht:+q.ht||0}});
   // 전화·화면 꺼짐으로 잠깐 사라진 사람은 3분 동안 마지막 상태로 남겨 둔다
   const now=Date.now(),here={};
   out.forEach(p=>{here[p.pid]=1;RC.cache[p.pid]={p,at:now}});
-  Object.keys(RC.cache).forEach(id=>{const c=RC.cache[id];if(!here[id]&&now-c.at<AWAY_MS)out.push(Object.assign({},c.p,{away:true}))});
+  Object.keys(RC.cache).forEach(id=>{const c=RC.cache[id];if(!here[id]&&!RC.gone[id]&&now-c.at<AWAY_MS)out.push(Object.assign({},c.p,{away:true}))});
   if(!RC.view)out.push(rcSelf());
   return out.sort((a,b)=>a.host===b.host?(a.pid<b.pid?-1:1):(a.host?-1:1));
 }
@@ -863,9 +990,17 @@ function rcLimMs(h){
    우승은 가장 적은 횟수로 푼 사람, 횟수가 같으면 시간을 적게 쓴 사람. */
 function rcView(){
   if(!RC.R)return {phase:RC.status||'connecting',all:[]};
-  const all=rcAll(),h=RC.host?rcSelf():(all.find(p=>p.host)||rcRelayHost());
-  if(!h)return {phase:'nohost',all};
-  if(h.phase!=='run'||!h.round)return {phase:'lobby',all,h};
+  const every=rcAll();
+  // 방장이 둘로 보이면 나중에 이어받은 쪽(차수가 높은 쪽)을 따른다
+  const hs=every.filter(p=>p.host&&!p.me).sort((a,b)=>b.ht-a.ht||(a.pid<b.pid?-1:1));
+  const h=RC.host?rcSelf():(hs[0]||rcRelayHost());
+  if(!h)return {phase:'nohost',all:every,every};
+  if(!h.me&&!h.away&&!h.relay){RC.hPid=h.pid;RC.hSeenAt=Date.now();RC.okSeen=h.ok.slice();RC.htSeen=Math.max(RC.htSeen,h.ht||1);RC.hPhase=h.phase;RC.hRound=h.round;RC.hSeed=h.seed;RC.hT0=h.t0}
+  // 방장이 입장을 허가한 사람만 선수다
+  const okL=h.relay?null:(h.ok||[]);
+  const all=okL?every.filter(p=>p.host&&p.pid===h.pid||okL.includes(p.pid)):every;
+  const inMe=RC.view||RC.host||!okL||okL.includes(RC.pid);
+  if(h.phase!=='run'||!h.round)return {phase:'lobby',all,every,h,inMe};
   const players=all.filter(p=>!p.wait),inR=players.filter(p=>p.rd===h.round);
   const lim=rcLimMs(h),st=RC.view&&!RC.host?RC.vStart:(RC.wait?h.t0:RC.startAt);
   // 연결이 끊긴 사람 때문에 판이 안 끝나는 일이 없게, 모든 단계 시간을 다 써도 남는 시각에서 8초가 더 지나면 끝낸다
@@ -873,9 +1008,41 @@ function rcView(){
   const allEnd=players.length>0&&players.every(p=>p.rd===h.round&&(p.out||p.done!==null));
   if(allEnd||over){
     const rank=inR.filter(p=>p.done!==null).sort((a,b)=>a.tries-b.tries||a.done-b.done||(a.pid<b.pid?-1:1));
-    return {phase:'end',all,h,inR,lim,rank,winner:rank[0]||null};
+    return {phase:'end',all,every,h,inR,lim,rank,winner:rank[0]||null,inMe};
   }
-  return {phase:'run',all,h,inR,lim};
+  return {phase:'run',all,every,h,inR,lim,inMe};
+}
+/* 방장 일: 들어온 사람을 자리가 있고 비밀번호가 맞으면 허가하고, 나간 사람은 뺀다 */
+function rcAdmit(){
+  if(!RC.host||RC.view||!RC.R)return;
+  if(!RC.ok.includes(RC.pid))RC.ok.unshift(RC.pid);
+  const every=rcAll();
+  RC.ok=RC.ok.filter(id=>!RC.gone[id]);
+  for(const p of every){
+    if(p.me||p.away||RC.ok.includes(p.pid))continue;
+    if(RC.ok.length<RC.max&&(!RC.ph||p.ph===RC.ph))RC.ok.push(p.pid);
+  }
+}
+/* 방장이 나갔으면(또는 3분 넘게 끊겼으면) 남은 사람 중 가장 먼저 들어온 사람이 방장을 이어받는다 */
+function rcElect(){
+  if(RC.view||!RC.R||RC.left)return;
+  const every=rcAll(),others=every.filter(p=>p.host&&!p.me);
+  if(RC.host){
+    // 나보다 나중에 이어받은 방장이 있으면 내려놓는다
+    if(others.some(p=>!p.away&&(p.ht>RC.ht||(p.ht===RC.ht&&p.pid<RC.pid)))){RC.host=false;RC.qr='';rcPush();render()}
+    return;
+  }
+  if(others.length||rcRelayHost()||!RC.okSeen.length)return;
+  // 방장이 스스로 나간 것을 봤거나, 3분 넘게 방장 소식이 없을 때만 이어받는다(막 들어왔거나 새로고침한 직후에는 기다린다)
+  if(!(RC.hPid&&RC.gone[RC.hPid])&&Date.now()-RC.hSeenAt<AWAY_MS)return;
+  const here=id=>id===RC.pid||every.some(p=>p.pid===id&&!p.away);
+  const next=RC.okSeen.filter(id=>!RC.gone[id]&&here(id))[0];
+  if(next!==RC.pid)return;
+  RC.host=true;RC.ht=RC.htSeen+1;RC.ok=RC.okSeen.filter(id=>!RC.gone[id]&&here(id));
+  RC.phase=RC.hPhase;
+  if(RC.phase==='run'&&RC.round!==RC.hRound){RC.round=RC.hRound;RC.seed=RC.hSeed;RC.wait=true}
+  RC.qr=qrOf(rcJoinUrl());
+  say('방장이 나가서 내가 방장이 됐어요');rcPush();render();
 }
 function rcCan(v){return !RC.view&&!RC.pausedAt&&v.phase==='run'&&!RC.wait&&RC.round===v.h.round&&RC.done===null&&!RC.out&&!!RC.secret&&Date.now()>=RC.startAt}
 /* 관전 화면 중 하나라도 '시간 멈춤'을 눌렀는가 */
@@ -936,12 +1103,13 @@ function rcPush(){
     return;
   }
   const v=rcView(),show=v.phase==='end'; // 풀이는 판이 끝난 뒤에만 올린다(먼저 푼 사람의 답이 새지 않게)
-  const pr={g:'race',code:RC.code,pid:RC.pid,name:RC.name,host:RC.host,L,lv,round:RC.round,seed:RC.host?RC.seed:0,phase:RC.host?RC.phase:null,t0:RC.host?RC.startAt:0,lim:RC.host?RC.limit:0,rd:RC.round,tries:RC.guesses.length,done:RC.done,out:RC.out,wait:RC.wait,gs:show?RC.guesses:null};
+  const pr={g:'race',code:RC.code,pid:RC.pid,name:RC.name,host:RC.host,left:RC.left,ph:RC.ph||'',rn:RC.rn,ht:RC.host?RC.ht:0,ok:RC.host?RC.ok:null,max:RC.host?RC.max:0,L,lv,round:RC.round,seed:RC.host?RC.seed:0,phase:RC.host?RC.phase:null,t0:RC.host?RC.startAt:0,lim:RC.host?RC.limit:0,rd:RC.round,tries:RC.guesses.length,done:RC.done,out:RC.out,wait:RC.wait,gs:show?RC.guesses:null};
   const js=JSON.stringify(pr);if(js===RC.last)return;RC.last=js;
   RC.R.presence(pr).catch(()=>{RC.last=''});
-  try{sessionStorage.setItem('ssd-rc',JSON.stringify({code:RC.code,host:RC.host,pid:RC.pid,name:RC.name,round:RC.round,seed:RC.seed,phase:RC.phase,startAt:RC.startAt,guesses:RC.guesses,done:RC.done,out:RC.out,skip:RC.skip,pausedAt:RC.pausedAt,stepAt:RC.stepAt,limit:RC.limit,timeUp:RC.timeUp,L,lv}))}catch(e){}
+  try{sessionStorage.setItem('ssd-rc',JSON.stringify({code:RC.code,host:RC.host,pid:RC.pid,name:RC.name,round:RC.round,seed:RC.seed,phase:RC.phase,startAt:RC.startAt,guesses:RC.guesses,done:RC.done,out:RC.out,skip:RC.skip,pausedAt:RC.pausedAt,stepAt:RC.stepAt,limit:RC.limit,timeUp:RC.timeUp,max:RC.max,rn:RC.rn,ph:RC.ph,ok:RC.ok,okSeen:RC.okSeen,ht:RC.ht,htSeen:RC.htSeen,L,lv}))}catch(e){}
 }
 function rcTick(){
+  rcElect();rcAdmit();
   // 관전 화면에서 시작(또는 다음 문제)을 눌렀으면 방장이 받아서 시작한다
   if(RC.host&&RC.R&&!RC.pend){const v0=rcView();if(v0.phase!=='run'&&v0.all.length>=2&&RC.R.peers().some(p=>{const q=p.presence||{};return !p.sameTab&&q.g==='race'&&q.code===RC.code&&q.view&&q.req===RC.round+1}))rcHostStart()}
   if(RC.host&&RC.pend&&RC.R&&RC.R.peers().some(p=>p.sameTab&&p.presence&&p.presence.round===RC.round&&p.presence.phase==='run')){
@@ -955,6 +1123,13 @@ function rcTick(){
   if(h&&!RC.host){
     if(LENS.includes(h.L)&&LV[h.lv]&&(h.L!==L||h.lv!==lv)){L=h.L;lv=h.lv;clearInput()}
     if(LIMS.includes(h.lim))RC.limit=h.lim;
+    if(h.rn)RC.rn=h.rn;if(h.max)RC.max=h.max;
+    // 자리가 없거나 비밀번호가 다르면 선수로 들어갈 수 없다: 관전으로 바꾼다
+    if(!RC.view&&!h.away&&!h.relay&&h.ok&&!h.ok.includes(RC.pid)&&(h.ok.length>=h.max||(h.ph&&h.ph!==RC.ph))){
+      const full=h.ok.length>=h.max,code=RC.code;
+      leaveRace(true).then(()=>{rcReset();return startRace(code,true,false)}).then(()=>say(full?'방이 가득 차서 관전으로 들어왔어요':'비밀번호가 달라 관전으로 들어왔어요'));
+      return;
+    }
     if(RC.view){
       if(RC.vReq&&h.round>=RC.vReq){RC.vReq=0;say('')}
       if(h.phase==='run'&&h.round!==RC.vRound){
@@ -976,6 +1151,7 @@ function rcTimer(){
   if(RC.iv)return;
   RC.iv=setInterval(()=>{
     if(mode!=='race')return;
+    rcElect();
     const v=rcView();
     if(v.phase!==RC.lastPhase){rcSay(v);rcPush();render();return}
     if(v.phase!=='run')return;
@@ -991,7 +1167,7 @@ function rcTimer(){
     setGauge('rcGauge',RC.view?rcAllLeft(v):rcStepLeft(v));
   },100);
 }
-const rcJoinUrl=()=>ART_URL+'#g-'+RC.code,rcWatchUrl=()=>ART_URL+'#v-'+RC.code;
+const rcJoinUrl=()=>ART_URL+'#g-'+RC.code+(RC.ph?'-'+RC.ph:''),rcWatchUrl=()=>ART_URL+'#v-'+RC.code;
 async function startRace(code,view,host){
   if(mode==='online'&&ON.R)await leaveOnline();
   if(RC.R)await leaveRace(true);
@@ -1007,10 +1183,14 @@ async function startRace(code,view,host){
   let R=null;
   try{R=await room.join('ssd-'+code)}catch(e){RC.status='noroom';render();return}
   RC.R=R;RC.status='';RC.last='';
+  if(RC.host&&!RC.view&&!RC.ok.includes(RC.pid))RC.ok.unshift(RC.pid);
+  RC.hSeenAt=Date.now();RC.hPid='';
   RC.unsub=R.onPeers(rcTick);
   rcTimer();rcPush();rcTick();
 }
 async function leaveRace(keep){
+  // 선수가 스스로 나갈 때는 '나갔다'를 먼저 알린다(남은 사람이 바로 이어 갈 수 있게)
+  if(RC.R&&!RC.view&&!keep){RC.left=true;rcPush();await new Promise(r=>setTimeout(r,300))}
   try{if(RC.unsub)RC.unsub()}catch(e){}
   try{if(RC.R&&RC.R.leave)await RC.R.leave()}catch(e){}
   RC.R=null;RC.unsub=null;RC.status='';
@@ -1037,7 +1217,7 @@ function renderRace(lastRow){
   renderSettings();
   const v=rcView();let who='',board='',ctrl='',inputOn=false,ks={};
   RC.lastPhase=v.phase;
-  const info=(RC.view?'관전 화면':'3명 이상 게임방')+` · 방 ${RC.code}`+(RC.view?'':` · ${RC.name}`);
+  const info=(RC.view?'관전 화면':'여러 명이 하기')+` · ${RC.rn||'방 '+RC.code}`+(RC.view?'':` · ${RC.name}`);
   const names=l=>`<div class="pl">${l.map(p=>`<span class="pn${p.me?' me':''}${p.away?' away':''}">${esc(p.name)}${p.host?' (방장)':''}${p.away?' · 연결 끊김':''}</span>`).join('')}</div>`;
   const st=rcSt(),now=rcNow(),cd=now<st,pz=!!RC.pausedAt;RC.cd=cd;
   const lim=v.lim||rcLimMs(v.h);
@@ -1049,6 +1229,8 @@ function renderRace(lastRow){
     board=`<div class="curtain"><p>방 ${esc(RC.code)}에 연결 중…</p></div>`;
   }else if(v.phase==='nohost'){
     board=`<div class="curtain"><p>방 ${esc(RC.code)}</p><small>방을 만든 화면을 기다리는 중…</small></div>`;
+  }else if(!RC.view&&!RC.host&&v.h&&!v.inMe){
+    board=`<div class="curtain"><p>입장을 확인하는 중…</p><small>방장 기기가 자리를 확인하고 있어요</small></div>`;
   }else if(v.phase==='lobby'){
     if(RC.view){
 const n=v.all.length;
@@ -1058,8 +1240,8 @@ const n=v.all.length;
       }else board=`<div class="curtain"><p>선수를 모으는 중</p><div class="bigt">${n}명</div>${names(v.all)}<small>${L}칸 · ${lv}단계 · 단계마다 ${RC.limit}분 · 시작하면 시간만 보여요</small>${n>=2?'<button type="button" class="go" data-act="rcreq">시작</button>':'<small>2명 이상 모이면 여기서 시작할 수 있어요</small>'}</div>`;
     }else{
       const n=v.all.length;
-      const img=RC.host&&RC.qr?`<div class="qr"><img src="${RC.qr}" alt="참여 QR 코드"></div><div class="code">${esc(RC.code)}</div>`:'';
-      const tip=RC.host?(n<2?'2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요':`${n}명이 모였어요. 위에서 칸수·레벨·시간을 정하세요. 시작은 여기서 누르거나 관전 화면에서 눌러요`):(v.h&&v.h.relay?'관전 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요':'방장이나 관전 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요');
+      const img=RC.host&&RC.qr?`<div class="qr"><img src="${RC.qr}" alt="참여 QR 코드"></div><div class="code" data-code="${esc(RC.code)}">${esc(RC.rn||RC.code)}</div>`:(RC.rn?`<div class="code" data-code="${esc(RC.code)}">${esc(RC.rn)}</div>`:'');
+      const tip=RC.host?(n<2?`대기방 목록에 올라갔어요 (${n}/${RC.max}명). 2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요`:`${n}/${RC.max}명이 모였어요. 위에서 칸수·레벨·시간을 정하세요. 다 차지 않아도 시작할 수 있어요`):(v.h&&v.h.relay?'관전 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요':'방장이나 관전 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요');
       const btn=RC.host?`<button type="button" class="go" data-act="rcstart"${n<2?' disabled':''}>시작</button>`:'';
       const links=RC.host?`<button type="button" class="ghost" data-act="rccopy">참여 링크 복사</button><button type="button" class="ghost" data-act="rccopyw">관전 링크 복사</button>`:'';
       board=`<div class="curtain"><p class="invite">${RC.host?'수식신호등에서<br>당신을 초대합니다':'초대받은 방에 들어왔어요'}</p>${img}<small>${rule}</small>${names(v.all)}<small>${tip}</small>${btn}${links}</div>`;
@@ -1107,27 +1289,22 @@ const n=v.all.length;
 }
 
 /* ---------- 이벤트 ---------- */
-$('home').addEventListener('click',async e=>{
-  const b=e.target.closest('[data-mode]');if(!b)return;const m=b.dataset.mode;
-  clearInput();say('');
-  if(m==='online'||m==='race'){await leaveAll();askRoom(m);return}
-  await leaveAll();
-  mode=m;newGame();
-});
+$('enterBtn').addEventListener('click',async()=>{await leaveAll();clearInput();say('');askName(showList)});
 $('homeBtn').addEventListener('click',goHome);
 $('lenChips').addEventListener('click',e=>{const b=e.target.closest('[data-len]');if(!b||b.disabled)return;L=+b.dataset.len;if(LV[lv].min&&L<LV[lv].min)lv=3;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
 $('lvChips').addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b||b.disabled)return;lv=+b.dataset.lv;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
 $('limChips').addEventListener('click',e=>{const b=e.target.closest('[data-lim]');if(!b||b.disabled)return;if(mode==='race'){RC.limit=+b.dataset.lim;rcSettings()}else if(mode==='online'&&ON.role==='A'){ON.lim=+b.dataset.lim;renderSettings();push();render()}});
 $('pad').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b&&!b.disabled)press(b.dataset.k)});
 $('board').addEventListener('click',e=>{
-  // 게임방 만들기 화면의 단계별 시간 고르기
-  const sl=e.target.closest('[data-sel]');if(sl){selLim=+sl.dataset.sel;document.querySelectorAll('#selLim .chip').forEach(c=>c.classList.toggle('on',c===sl));return}
+  const mkb=e.target.closest('[data-mk]');if(mkb){mkPick(mkb);return}
   const c=e.target.closest('[data-cell]');if(c){sel=+c.dataset.cell;render();return}
   const a=e.target.closest('[data-act]');if(!a)return;
   if(rcAct(a.dataset.act))return;
   if(a.dataset.act==='enter'){enterName();return}
   if(a.dataset.act==='sstart'){soloStart();return}
-  if(a.dataset.act==='mkroom'||a.dataset.act==='joinroom'||a.dataset.act==='watchroom'){roomAct(a.dataset.act);return}
+  if(['lj','lw','lmake','lback'].includes(a.dataset.act)){listAct(a.dataset.act,a.dataset.code||'');return}
+  if(a.dataset.act==='mkgo'){mkGo();return}
+  if(a.dataset.act==='pwok'){pwOk();return}
   if(a.dataset.act==='wnew'){if(ON.role==='S'&&ON.ctl){ON.ng+=1;ON.wReq=-1;push();say('새 게임을 준비해요')}return}
   if(a.dataset.act==='dstart'){dStart();return}
   if(a.dataset.act==='wstart'){const p=peerOf('A');if(ON.role==='S'&&p){ON.wReq=+p.epoch||0;push();say('시작 신호를 보냈어요')}return}
@@ -1144,7 +1321,7 @@ $('ctrl').addEventListener('pointerdown',e=>{if(e.target.id!=='peek')return;e.pr
 $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDefault()});
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{const v=$('peekv');if(v)v.textContent=''}));
 document.addEventListener('keydown',e=>{
-  if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();if(e.target.id==='codeIn')roomAct('joinroom');else if($('codeIn'))roomAct('mkroom');else enterName()}return}
+  if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const map={'-':'−','*':'×','x':'×','X':'×','/':'÷','ArrowLeft':'left','ArrowRight':'right'};
   const k=map[e.key]||e.key;
@@ -1153,12 +1330,13 @@ document.addEventListener('keydown',e=>{
   else if(KEYS.includes(k)||k==='left'||k==='right'){e.preventDefault();press(k)}
 });
 function fromHash(){
-  const g=/^#([gv])-([a-z0-9]{4,8})$/.exec(location.hash||'');
+  const g=/^#([gv])-([a-z0-9]{4,8})(?:-([a-z0-9]{1,12}))?$/.exec(location.hash||'');
   if(g){
     const view=g[1]==='v',code=g[2];
     if(mode==='race'&&RC.code===code&&RC.view===view&&(RC.R||RC.status==='connecting'))return true;
     let host=false;rcReset();RC.name='';
     try{const t=JSON.parse(sessionStorage.getItem('ssd-rc')||'null');if(t&&t.code===code&&!!t.view===view){rcRestore(t);host=!!t.host}}catch(e){}
+    if(!view&&!RC.ph)RC.ph=g[3]||'';
     if(view||RC.name)startRace(code,view,host);else askName(()=>startRace(code,false,false));
     return true;
   }
@@ -1169,15 +1347,15 @@ function fromHash(){
     try{const t=JSON.parse(sessionStorage.getItem('ssd-on')||'null');if(t&&t.code===w[1]&&t.role==='S'&&t.ctl){opt={ctl:true};if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;ON.wReq=typeof t.wReq==='number'?t.wReq:-1;ON.ng=+t.ng||0}}catch(e){}
     startOnline('S',w[1],opt);return true;
   }
-  const m=/^#r-([a-z0-9]{4,8})$/.exec(location.hash||'');
+  const m=/^#r-([a-z0-9]{4,8})(?:-([a-z0-9]{1,12}))?$/.exec(location.hash||'');
   if(!m)return false;
   let role='B';ON.name='';
   try{const s=JSON.parse(sessionStorage.getItem('ssd-on')||'null');if(s&&s.code===m[1]){role=s.role;restore(s)}}catch(e){}
   if(mode==='online'&&ON.code===m[1]&&ON.R)return true;
-  if(ON.name)startOnline(role,m[1]);else askName(()=>startOnline('B',m[1],{auto:true}));
+  if(ON.name)startOnline(role,m[1]);else askName(()=>startOnline('B',m[1],{auto:true,ph:m[2]||''}));
   return true;
 }
-function restore(s){if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv}
+function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv}
 window.addEventListener('hashchange',fromHash);
 clearInput();
 if(!fromHash()){

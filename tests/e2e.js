@@ -1,4 +1,4 @@
-/* 자동 검증: 처음 화면·규칙, 2명 게임방 + 관전 화면, 3명 이상 게임방(컴퓨터 딜러) + 관전 화면.
+/* 자동 검증: 게임방 입장·대기방 목록·방 만들기, 둘이하기 + 관전, 여러 명이 하기(컴퓨터 딜러) + 관전.
    사용: npm test            (이 폴더를 임시 서버로 띄워 검사)
          npm test -- <주소>  (올라가 있는 주소를 검사)
    브라우저를 선수·관전별로 따로 띄워 실제로 한 판씩 진행하고,
@@ -59,9 +59,29 @@ function ok(name, cond, detail) {
   // 입장 전 이름 정하기 화면에서 이름을 넣고 입장한다
   // 게임방 화면에서 이름을 넣고 방을 만든다 / 방 코드로 들어간다 / 관전한다
   const setVal = (pg, sel, v) => pg.$eval(sel, (e, v) => { e.value = v; }, v);
-  const mkRoom = async (pg, name, lim) => { await pg.waitForSelector('#codeIn', { timeout: 20000 }); await setVal(pg, '#nameIn', name); if (lim) await click(pg, `#selLim [data-sel="${lim}"]`); await click(pg, '[data-act="mkroom"]'); };
-  const joinRoom = async (pg, name, code) => { await pg.waitForSelector('#codeIn', { timeout: 20000 }); await setVal(pg, '#nameIn', name); await setVal(pg, '#codeIn', code); await click(pg, '[data-act="joinroom"]'); };
-  const watchRoom = async (pg, code) => { await pg.waitForSelector('#codeIn', { timeout: 20000 }); await setVal(pg, '#codeIn', code); await click(pg, '[data-act="watchroom"]'); };
+  // 게임방 입장 → 게임 아이디 → 대기방 목록
+  const toList = async (pg, name) => {
+    if (!/^http/.test(pg.url())) await pg.goto(base);
+    await click(pg, '#enterBtn');
+    await pg.waitForSelector('#nameIn', { timeout: 20000 });
+    await setVal(pg, '#nameIn', name); await click(pg, '[data-act="enter"]');
+    await pg.waitForSelector('.list', { timeout: 20000 });
+  };
+  // 방 만들기: 종류(solo/online/race), 인원, 단계별 시간, 비밀번호
+  const makeRoom = async (pg, name, o) => {
+    await toList(pg, name);
+    await click(pg, '[data-act="lmake"]');
+    await pg.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
+    await click(pg, `[data-mk="kind"][data-v="${o.kind}"]`);
+    if (o.max) await click(pg, `[data-mk="max"][data-v="${o.max}"]`);
+    if (o.lim) await click(pg, `[data-mk="lim"][data-v="${o.lim}"]`);
+    if (o.pw) await setVal(pg, '#pwIn', o.pw);
+    await click(pg, '[data-act="mkgo"]');
+  };
+  const rowOf = code => `.rm[data-code="${code}"]`;
+  const rowTxt = async (pg, code, ms = 20000) => { await pg.waitForSelector(rowOf(code), { timeout: ms }); return txt(pg, rowOf(code)); };
+  const rowUntil = async (pg, code, re, ms = 20000) => { const t0 = Date.now(); for (;;) { const s = await txt(pg, rowOf(code)); if (re.test(s)) return s; if (Date.now() - t0 > ms) throw new Error(`시간 초과: 방 ${code} 줄에서 ${re} 를 기다림. 실제: "${s}"`); await sleep(200); } };
+  const codeOf = async pg => { await pg.waitForSelector('.code[data-code]', { timeout: 20000 }); return pg.$eval('.code[data-code]', e => e.dataset.code); };
   const gaugeOf = pg => pg.$eval('.gauge i', e => parseFloat(e.style.width)).catch(() => -1);
   const enter = async (pg, name) => {
     await pg.waitForSelector('#nameIn', { timeout: 20000 });
@@ -71,9 +91,26 @@ function ok(name, cond, detail) {
 
   console.log('\n[처음 화면 · 혼자하기 · 규칙]');
   const S = await mk('혼자', phone); await S.goto(base);
-  ok('처음 화면에 세 가지 선택이 나오고 게임판·설정은 숨겨져 있다', (await S.$$eval('#home .card b', bs => bs.map(b => b.textContent).join('|'))) === '혼자하기|2명 게임방|3명 이상 게임방' && (await S.$$eval('#home .card', cs => cs.every(c => c.getClientRects().length > 0 && c.offsetHeight > 40))) && !(await shown(S, '.box')) && !(await shown(S, '.set')));
-
-  await click(S, '.card[data-mode="solo"]');
+  ok('처음 화면에 "게임방 입장"이 나오고 게임판·설정은 숨겨져 있다', /게임방 입장/.test(await txt(S, '#enterBtn')) && await shown(S, '#enterBtn') && !(await shown(S, '.box')) && !(await shown(S, '.set')));
+  await click(S, '#enterBtn');
+  await S.waitForSelector('#nameIn', { timeout: 20000 });
+  ok('게임방 입장을 누르면 게임 아이디부터 적는다', /게임 아이디/.test(await txt(S, '.curtain p')));
+  await click(S, '[data-act="enter"]');
+  ok('게임 아이디를 비워 두면 들어갈 수 없다', /게임 아이디를 적어 주세요/.test(await txt(S, '#msg')) && await shown(S, '#nameIn'));
+  await setVal(S, '#nameIn', '혼자'); await click(S, '[data-act="enter"]');
+  await S.waitForSelector('.list', { timeout: 20000 });
+  await until(S, '.list', /방 만들기/);
+  ok('게임 아이디를 적으면 대기방 목록과 "방 만들기"가 나온다', /대기방/.test(await txt(S, '.list .invite')) && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));
+  await click(S, '[data-act="lmake"]');
+  await S.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
+  ok('방을 만들 때 혼자하기·둘이하기·여러 명이 하기 가운데 고른다', (await S.$$eval('[data-mk="kind"]', cs => cs.map(c => c.textContent).join('|'))) === '혼자하기|둘이하기|여러 명이 하기');
+  await click(S, '[data-mk="kind"][data-v="race"]');
+  ok('여러 명이 하기를 고르면 인원(2~8명)·단계별 시간(3~5분)·비밀번호를 정할 수 있다', (await S.$$eval('[data-mk="max"]', cs => cs.map(c => c.textContent).join(' '))) === '2명 3명 4명 5명 6명 7명 8명' && await shown(S, '#mkMax') && (await S.$$eval('[data-mk="lim"]', cs => cs.map(c => c.textContent).join(' '))) === '3분 4분 5분' && await shown(S, '#pwIn'));
+  await setVal(S, '#pwIn', '12'); await click(S, '[data-act="mkgo"]');
+  ok('비밀번호는 숫자 4자리가 아니면 방을 만들 수 없다', /숫자 4자리/.test(await txt(S, '#msg')) && !!(await S.$('[data-act="mkgo"]')));
+  await click(S, '[data-mk="kind"][data-v="solo"]');
+  ok('혼자하기를 고르면 인원·시간·비밀번호 칸이 사라진다', !(await shown(S, '#mkMax')) && !(await shown(S, '#mkLim')) && !(await shown(S, '#pwIn')));
+  await click(S, '[data-act="mkgo"]');
   ok('혼자하기를 고르면 칸수·레벨 설정과 "게임 시작" 버튼이 나오고, 아직 입력은 할 수 없다', await shown(S, '#lenChips') && await shown(S, '#lvChips') && /게임 시작/.test(await txt(S, '[data-act="sstart"]')) && !(await padOn(S)) && !(await shown(S, '#home')));
   await click(S, '#lenChips [data-len="5"]'); await click(S, '#lenChips [data-len="6"]'); await click(S, '#lvChips [data-lv="2"]'); await click(S, '#lvChips [data-lv="1"]');
   ok('칸수·레벨을 바꿔도 "게임 시작"을 누르기 전에는 시작되지 않는다', !!(await S.$('[data-act="sstart"]')) && (await S.$$('#board .t')).length === 0);
@@ -90,16 +127,8 @@ function ok(name, cond, detail) {
   await S.waitForFunction(() => document.body.classList.contains('home'), { timeout: 5000 }).catch(() => {});
   ok('"처음으로"를 누르면 처음 화면으로 돌아간다', await hasCls(S, 'home') && await shown(S, '#home'));
   // 내가 정하는 수식에는 규칙이 그대로 적용된다 (한 기기로 둘이 하기에서 확인)
-  await click(S, '.card[data-mode="online"]');
-  await S.waitForSelector('#codeIn', { timeout: 20000 });
-  ok('2명 게임방을 고르면 이름·단계별 시간·게임방 만들기와, 방 코드로 입장·관전하기가 나온다', /2명 게임방/.test(await txt(S, '.curtain .invite')) && await shown(S, '#nameIn') && (await S.$$eval('#selLim .chip', cs => cs.map(c => c.textContent).join(' '))) === '3분 4분 5분' && /게임방 만들기/.test(await txt(S, '[data-act="mkroom"]')) && /게임방 입장/.test(await txt(S, '[data-act="joinroom"]')) && /관전하기/.test(await txt(S, '[data-act="watchroom"]')));
-
-  await click(S, '[data-act="mkroom"]');
-  ok('이름을 비워 두면 게임방을 만들 수 없다', /이름을 적어 주세요/.test(await txt(S, '#msg')) && await shown(S, '#nameIn'));
-  await click(S, '[data-act="watchroom"]');
-  ok('방 코드를 비워 두면 입장도 관전도 할 수 없다', /방 코드 4자리/.test(await txt(S, '#msg')) && await shown(S, '#codeIn'));
-  await mkRoom(S, '혼자');
-  await until(S, '.curtain small', /친구가 QR을 찍고/);
+  await makeRoom(S, '혼자', { kind: 'online' });
+  await until(S, '.curtain small', /QR을 찍어 들어와요/);
   await click(S, '[data-act="tolocal"]');
   await until(S, '#who', /수식을 몰래 정하세요/);
   await click(S, '#lenChips [data-len="7"]');
@@ -111,14 +140,14 @@ function ok(name, cond, detail) {
   ok('내가 정하는 수식에 연산 기호가 없으면(1234=56) 안 된다', /연산 기호가 하나는/.test(await txt(S, '#msg')));
   await S.close();
 
-  console.log('\n[2명 게임방]');
+  console.log('\n[둘이하기]');
   // 1. 이름 → 초대 → 둘 다 입장 → 설정 → 관전 화면에서 시작
   const A = await mk('가람', phone); await A.goto(base);
-  await click(A, '.card[data-mode="online"]');
-  await mkRoom(A, '가람', 4);
-  const code = await until(A, '.code', /^[a-z0-9]{4}$/);
+  await makeRoom(A, '가람', { kind: 'online', lim: 4 });
+  const code = await codeOf(A);
+  ok('방 이름이 자동으로 붙는다 (한글 두 단어 + 방)', /^\S+ \S+ 방$/.test(await txt(A, '.code')), await txt(A, '.code'));
   ok('방장 화면에 방 코드와 QR이 나온다', await A.$eval('.qr img', e => e.src.startsWith('data:image')).catch(() => false), '방 ' + code);
-  await until(A, '.curtain small', /친구가 QR을 찍고/);
+  await until(A, '.curtain small', /QR을 찍어 들어와요/);
   ok('초대 화면에 "수식신호등에서 당신을 초대합니다"가 나오고, 초대 전에는 설정이 숨겨져 있다', /수식신호등에서\s*당신을 초대합니다/.test(await txt(A, '.curtain .invite')) && !(await shown(A, '.set')));
 
   const W = await mk('중계', tv); await W.goto(base + '#w-' + code);
@@ -275,13 +304,11 @@ function ok(name, cond, detail) {
   ok('같은 차례에 둘 다 맞히면 무승부', /무승부/.test(await until(A, '#msg', /무승부|이겼|맞혔/)) && /무승부/.test(await until(B, '#msg', /무승부|이겼|맞혔/)));
   for (const p of [A, B, W]) await p.close();
 
-  console.log('\n[3명 이상 게임방 · 컴퓨터가 딜러]');
+  console.log('\n[여러 명이 하기 · 컴퓨터가 딜러]');
   // 8. 이름 → 초대 → 설정
   const H = await mk('지우', phone); await H.goto(base);
-  await click(H, '.card[data-mode="race"]');
-  ok('3명 이상 게임방도 이름과 단계별 시간을 정해 방을 만든다', await H.waitForSelector('#codeIn', { timeout: 20000 }).then(() => true).catch(() => false) && /3명 이상 게임방/.test(await txt(H, '.curtain .invite')));
-  await mkRoom(H, '지우');
-  const rc = await until(H, '.code', /^[a-z0-9]{4}$/);
+  await makeRoom(H, '지우', { kind: 'race', max: 8 });
+  const rc = await codeOf(H);
   await until(H, '.curtain', /2명 이상 모이면/);
   ok('혼자서는 시작할 수 없고, 초대 전에는 설정이 숨겨져 있다', await H.$eval('[data-act="rcstart"]', b => b.disabled) && !(await shown(H, '.set')) && /수식신호등에서\s*당신을 초대합니다/.test(await txt(H, '.curtain .invite')) && /지우 \(방장\)/.test(await txt(H, '.pl')), '방 ' + rc);
   const V = await mk('중계2', tv); await V.goto(base + '#v-' + rc);
@@ -375,7 +402,7 @@ function ok(name, cond, detail) {
   // 13. 단계 시간이 끝나면 그 단계를 넘긴다 (검사에서는 단계 시간을 4초로 줄인다)
   for (const p of [H, M, V, Late]) await p.evaluate(() => { window.__ssdLimitMs = 4000; });
   await click(V, '[data-act="rcreq"]');
-  await until(Late, '#who', /적은 횟수로/);
+  await until(Late, '#who', /적은 횟수로/); await until(H, '#who', /적은 횟수로/);
   ok('관전 화면의 "다음 문제"로도 다음 판이 시작되고, 늦게 온 사람도 함께 푼다', await padOn(Late) && await padOn(H));
   const sec3 = await H.evaluate(() => window.__secret);
   await until(H, '#msg', /이번 단계를 넘겼어요/, 20000);
@@ -386,56 +413,115 @@ function ok(name, cond, detail) {
   ok('아무도 못 풀면 관전 화면에 정답만 나온다', (await until(V, '.curtain p', /아무도 못 맞혔어요/, 30000)) && (await txt(V, '.box .code')) === sec3);
   for (const p of [H, M, V, Late]) await p.close();
 
-  console.log('\n[방 코드로 입장·관전 / 단계 시간]');
-  // 14. 2명 게임방: 한 사람이 만들고, 다른 사람은 방 코드로 입장, 관전도 방 코드로
-  const X1 = await mk('하나', phone); await X1.goto(base);
-  await click(X1, '.card[data-mode="online"]'); await mkRoom(X1, '하나', 3);
-  const xc = await until(X1, '.code', /^[a-z0-9]{4}$/);
-  const X2 = await mk('두리', phone); await X2.goto(base);
-  await click(X2, '.card[data-mode="online"]'); await joinRoom(X2, '두리', xc.toUpperCase());
+  console.log('\n[대기방 목록 · 비밀번호 · 둘이하기 방이 차면 관전만 · 나가면 패배]');
+  // 14. 비밀번호 방을 만들고, 목록에서 고르고, 방이 차면 관전만
+  const X1 = await mk('하나', phone);
+  await makeRoom(X1, '하나', { kind: 'online', lim: 3, pw: '1234' });
+  const xc = await codeOf(X1);
+  const xname = await txt(X1, '.code');
+  const X2 = await mk('두리', phone); await toList(X2, '두리');
+  const row1 = await rowUntil(X2, xc, /1\/2명/);
+  ok('만든 방이 다른 사람의 대기방 목록에 방 이름·종류·인원·잠금 표시와 함께 뜬다', row1.includes(xname) && /둘이하기/.test(row1) && /1\/2명/.test(row1) && /잠금/.test(row1) && /대기 중/.test(row1) && /방장 하나/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
+  await click(X2, `${rowOf(xc)} [data-act="lj"]`);
+  await X2.waitForSelector('#pwIn', { timeout: 20000 });
+  await setVal(X2, '#pwIn', '0000'); await click(X2, '[data-act="pwok"]');
+  ok('비밀번호가 틀리면 들어갈 수 없다', /비밀번호가 맞지 않아요/.test(await txt(X2, '#msg')) && await shown(X2, '#pwIn'));
+  await setVal(X2, '#pwIn', '1234'); await click(X2, '[data-act="pwok"]');
   await until(X1, '.curtain p', /두 사람이 모두 입장했어요/); await until(X2, '.curtain p', /두 사람이 모두 입장했어요/);
-  ok('방 코드를 넣어(대문자로 넣어도) 게임방에 입장할 수 있다', /하나 \(방장\)두리/.test(await txt(X1, '.pl')), '방 ' + xc);
-  const X3 = await mk('관전', tv); await X3.goto(base);
-  await click(X3, '.card[data-mode="online"]'); await watchRoom(X3, xc);
+  ok('비밀번호가 맞으면 목록에서 고른 방에 들어간다', /하나 \(방장\)두리/.test(await txt(X1, '.pl')));
+  const X3 = await mk('세찌', tv); await toList(X3, '세찌');
+  const row2 = await rowUntil(X3, xc, /2\/2명/);
+  ok('둘이하기 방에 두 명이 차면 목록에 "가득 참"으로 나오고 입장 버튼 없이 관전만 있다', /가득 참/.test(row2) && !(await X3.$(`${rowOf(xc)} [data-act="lj"]`)) && !!(await X3.$(`${rowOf(xc)} [data-act="lw"]`)), row2.replace(/\s+/g, ' ').slice(0, 90));
+  await click(X3, `${rowOf(xc)} [data-act="lw"]`);
   await until(X3, '.curtain p', /두 사람이 모두 입장했어요/);
-  ok('방 코드를 넣어 이름 없이 관전할 수 있다', /관전 화면/.test(await txt(X3, '#info')) && !(await shown(X3, '#pad')) && /#w-/.test(X3.url()));
+  ok('비밀번호 방도 관전은 비밀번호 없이 들어간다', /관전 화면/.test(await txt(X3, '#info')) && !(await shown(X3, '#pad')));
+  const X4 = await mk('네찌', phone); await X4.goto(base + '#r-' + xc); await enter(X4, '네찌');
+  ok('가득 찬 둘이하기 방에 주소로 들어와도 선수가 될 수 없고 관전만 권한다', /이미 두 사람이 게임 중/.test(await until(X4, '.curtain p', /이미 두 사람/)) && !!(await X4.$('[data-act="towatch"]')));
+  await X4.close();
+
+  // 15. 단계 시간이 끝났을 때 (검사에서는 4초로 줄인다)
   for (const p of [X1, X2, X3]) await p.evaluate(() => { window.__ssdLimitMs = 4000; });
   await click(X1, '[data-act="dstart"]');
   await until(X1, '#who', /내 수식을 정하세요/);
+  const X5 = await mk('다섯', phone); await toList(X5, '다섯');
+  const row3 = await rowUntil(X5, xc, /게임 중/);
+  ok('게임이 시작된 방은 목록에 "게임 중"으로 나오고 관전만 할 수 있다', !(await X5.$(`${rowOf(xc)} [data-act="lj"]`)) && !!(await X5.$(`${rowOf(xc)} [data-act="lw"]`)), row3.replace(/\s+/g, ' ').slice(0, 90));
+  await X5.close();
   await until(X1, '#who', /내 차례/, 30000); await until(X2, '#who', /하나 님 차례/, 30000);
   ok('수식을 정하는 시간이 끝나면 컴퓨터가 수식을 정해 주고 게임이 이어진다', await padOn(X1) && !(await padOn(X2)));
   await until(X2, '#who', /내 차례/, 30000);
   await X1.waitForFunction(() => document.querySelectorAll('#row0 .t.r').length === 6, { timeout: 30000 });
-  const pass1 = (await rowsOf(X1, '#board'))[0];
-  ok('추측 시간이 끝나면 그 차례는 빈 줄(?)로 넘어가고 상대 차례가 된다', pass1 === '?r ?r ?r ?r ?r ?r' && /시간이 끝나 이번 차례를 넘겼어요|^$/.test(await txt(X1, '#msg')), pass1);
+  ok('추측 시간이 끝나면 그 차례는 빈 줄(?)로 넘어가고 상대 차례가 된다', (await rowsOf(X1, '#board'))[0] === '?r ?r ?r ?r ?r ?r');
   await X3.waitForFunction(() => document.querySelectorAll('.wp:nth-child(1) .t.r').length >= 6, { timeout: 30000 });
   ok('관전 화면에도 넘긴 차례가 (두 사람이 그 단계를 마친 뒤) 보인다', (await rowsOf(X3, '.wp:nth-child(1)'))[0] === '?r ?r ?r ?r ?r ?r');
+
+  // 16. 둘이하기: 게임 중에 나간 사람이 진다
+  for (const p of [X1, X2, X3]) await p.evaluate(() => { window.__ssdLimitMs = 600000; });
+  await click(X2, '#homeBtn');
+  const fm = await until(X1, '#msg', /상대가 나가서 내가 이겼어요/, 20000).catch(() => '');
+  ok('게임 중에 한 사람이 "처음으로"로 나가면 남은 사람이 바로 이긴다', !!fm && /상대가 나가서 승리/.test(await txt(X1, '#who')) && !(await padOn(X1)), await txt(X1, '#who'));
+  ok('관전 화면에도 남은 사람의 승리와 "상대가 나감"이 나온다', /하나 님 승리! \(상대가 나감\)/.test(await until(X3, '#who', /승리/, 20000).catch(() => '')), await txt(X3, '#who'));
+  ok('나간 사람은 처음 화면으로 돌아간다', await hasCls(X2, 'home'));
   for (const p of [X1, X2, X3]) await p.close();
 
-  // 15. 3명 이상 게임방: 방 코드로 입장·관전, 세 명이 함께
-  const Y1 = await mk('소라', phone); await Y1.goto(base);
-  await click(Y1, '.card[data-mode="race"]'); await mkRoom(Y1, '소라', 5);
-  const yc = await until(Y1, '.code', /^[a-z0-9]{4}$/);
-  const Y2 = await mk('마루', phone); await Y2.goto(base);
-  await click(Y2, '.card[data-mode="race"]'); await joinRoom(Y2, '마루', yc);
-  const Y3 = await mk('보리', phone); await Y3.goto(base + '#g-' + yc); await enter(Y3, '보리');
-  const Y4 = await mk('관전2', tv); await Y4.goto(base);
-  await click(Y4, '.card[data-mode="race"]'); await watchRoom(Y4, yc);
-  await until(Y1, '.pl', /마루/); await until(Y1, '.pl', /보리/); await until(Y4, '.bigt', /^3명$/);
-  ok('세 명이 QR 주소와 방 코드로 들어오고, 방 코드로 관전할 수 있다', (await Y1.$$('.pl .pn')).length === 3 && /단계마다 5분/.test(await txt(Y4, '.curtain')) && /#v-/.test(Y4.url()));
+  // 17. 둘이하기: 시작 전에 방장이 나가면 방이 사라진다
+  const Z1 = await mk('방장', phone); await makeRoom(Z1, '방장', { kind: 'online' });
+  const zc = await codeOf(Z1);
+  const Z2 = await mk('손님', phone); await toList(Z2, '손님');
+  await rowUntil(Z2, zc, /1\/2명/); await click(Z2, `${rowOf(zc)} [data-act="lj"]`);
+  await until(Z2, '.curtain p', /두 사람이 모두 입장했어요/);
+  const Z3 = await mk('구경', phone); await toList(Z3, '구경'); await rowUntil(Z3, zc, /2\/2명/);
+  await click(Z1, '#homeBtn');
+  await until(Z2, '#msg', /방장이 나가서 방이 사라졌어요/, 20000);
+  ok('시작 전에 방장이 나가면 방이 사라지고 손님은 대기방 목록으로 돌아간다 (승패 없음)', !!(await Z2.$('.list')));
+  await Z3.waitForFunction(c => !document.querySelector(`.rm[data-code="${c}"]`), { timeout: 30000 }, zc);
+  ok('사라진 방은 다른 사람의 대기방 목록에서도 없어진다', true);
+  for (const p of [Z1, Z2, Z3]) await p.close();
 
+  console.log('\n[여러 명이 하기 · 인원 제한 · 방장 넘기기]');
+  // 18. 3명 방: 목록 입장 + QR 주소 입장, 가득 차면 관전으로
+  const Y1 = await mk('소라', phone); await makeRoom(Y1, '소라', { kind: 'race', max: 3, lim: 5 });
+  const yc = await codeOf(Y1);
+  const Y2 = await mk('마루', phone); await toList(Y2, '마루');
+  const yrow = await rowUntil(Y2, yc, /1\/3명/);
+  ok('여러 명 방이 목록에 인원(1/3명)·단계별 시간과 함께 뜬다', /여러 명이 하기/.test(yrow) && /단계마다 5분/.test(yrow) && !/잠금/.test(yrow), yrow.replace(/\s+/g, ' ').slice(0, 90));
+  await click(Y2, `${rowOf(yc)} [data-act="lj"]`);
+  await until(Y1, '.pl', /마루/);
+  const Y3 = await mk('보리', phone); await Y3.goto(base + '#g-' + yc); await enter(Y3, '보리');
+  await until(Y1, '.pl', /보리/);
+  ok('세 명이 모이면 방장 화면에 3/3명으로 나온다 (다 안 차도 2명부터 시작 가능)', (await Y1.$$('.pl .pn')).length === 3 && /3\/3명/.test(await txt(Y1, '.curtain')) && !(await Y1.$eval('[data-act="rcstart"]', b => b.disabled)));
+  const Y4 = await mk('넷째', tv); await Y4.goto(base + '#g-' + yc); await enter(Y4, '넷째');
+  const ym = await until(Y4, '#msg', /가득 차서 관전으로/, 30000).catch(() => '');
+  const yb = await until(Y4, '.bigt', /^3명$/, 20000).catch(() => '');
+  ok('가득 찬 방에 네 번째 사람이 들어오면 선수가 되지 못하고 관전으로 바뀐다', !!ym && /관전 화면/.test(await txt(Y4, '#info')) && yb === '3명' && (await Y1.$$('.pl .pn')).length === 3, ym + ' / 관전 화면 인원: ' + (yb || await txt(Y4, '.box')).slice(0, 60));
+  const Y5 = await mk('목록', phone); await toList(Y5, '목록');
+  const yrow2 = await rowUntil(Y5, yc, /3\/3명/);
+  ok('가득 찬 여러 명 방도 목록에서 관전만 할 수 있다', /가득 참/.test(yrow2) && !(await Y5.$(`${rowOf(yc)} [data-act="lj"]`)) && !!(await Y5.$(`${rowOf(yc)} [data-act="lw"]`)));
+  await Y5.close();
+
+  // 19. 시작 → 방장이 나가도 남은 사람끼리 계속, 먼저 들어온 사람이 방장을 이어받는다
   await click(Y1, '[data-act="rcstart"]');
   await until(Y1, '#who', /적은 횟수로/); await until(Y2, '#who', /적은 횟수로/); await until(Y3, '#who', /적은 횟수로/); await until(Y4, '.curtain p', /진행 시간/);
-  const ys = await Y1.evaluate(() => window.__secret);
-  ok('세 명이 같은 수식으로 동시에 시작한다', ys && ys === await Y2.evaluate(() => window.__secret) && ys === await Y3.evaluate(() => window.__secret) && await padOn(Y3));
-
+  const ys = await Y2.evaluate(() => window.__secret);
+  ok('세 명이 같은 수식으로 동시에 시작한다', ys && ys === await Y1.evaluate(() => window.__secret) && ys === await Y3.evaluate(() => window.__secret) && await padOn(Y3));
   const yw = cands.find(g => g !== ys);
-  await type(Y3, ys);                                   // 보리: 1번
-  await type(Y1, yw); await type(Y1, ys);               // 소라: 2번
-  await type(Y2, yw); await type(Y2, yw); await type(Y2, ys);   // 마루: 3번
-  await until(Y4, '#who', /보리 우승!1번 만에/);
+  await type(Y3, ys);                                   // 보리: 1번 만에 풂
+  await until(Y3, '#who', /풀었어요! 1번/);
+  await click(Y1, '#homeBtn');                          // 방장 소라가 게임 중에 나감
+  const hm2 = await until(Y2, '#msg', /내가 방장이 됐어요/, 30000).catch(() => '');
+  ok('방장이 나가면 먼저 들어온 마루가 방장을 이어받는다', !!hm2, hm2);
+  ok('방장이 나가도 남은 사람은 계속 풀 수 있다', await padOn(Y2) && /2명 도전 중/.test(await until(Y2, '#who', /2명 도전 중/, 20000).catch(() => '')));
+  await type(Y2, yw); await type(Y2, ys);               // 마루: 2번 만에 풂
+  await until(Y4, '#who', /보리 우승!1번 만에/, 30000);
   const yr = await txt(Y4, '.box .pl');
-  ok('세 명 순위가 적은 횟수 순으로 나온다 (보리 1번, 소라 2번, 마루 3번)', /2위 소라 · 2번 · [\d.]+초3위 마루 · 3번/.test(yr), yr);
+  ok('나간 사람을 빼고 판이 끝난다 (보리 1번 우승, 마루 2위, 소라는 순위에 없음)', /2위 마루 · 2번/.test(yr) && !/소라/.test(yr), yr);
+  ok('새 방장에게 "다음 문제" 버튼이 생긴다', !!(await Y2.$('[data-act="rcnext"]')) && !(await Y3.$('[data-act="rcnext"]')));
+  await click(Y2, '[data-act="rcnext"]');
+  await until(Y3, '#who', /적은 횟수로/, 30000); await until(Y2, '#who', /적은 횟수로/, 30000);
+  ok('새 방장이 다음 문제를 내면 남은 사람들이 이어서 한다', (await rowsOf(Y3, '#board')).length === 0 && await padOn(Y3) && /2명 도전 중/.test(await txt(Y3, '#who')));
+  const Y6 = await mk('목록2', phone); await toList(Y6, '목록2');
+  const yrow3 = await rowUntil(Y6, yc, /방장 마루/, 30000).catch(() => '');
+  ok('대기방 목록의 방장 이름과 인원도 바뀐다 (방장 마루, 2/3명)', /방장 마루/.test(yrow3) && /2\/3명/.test(yrow3), yrow3.replace(/\s+/g, ' ').slice(0, 90));
 
   ok('브라우저 오류가 없다', errs.length === 0, errs.join(' | '));
   await br.close(); if (srv) srv.close();

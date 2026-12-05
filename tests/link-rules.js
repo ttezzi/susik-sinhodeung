@@ -1,0 +1,178 @@
+/* 색길잇기 규칙 검사. 브라우저 없이 node 만으로 돈다: node tests/link-rules.js */
+const R = require('../link.js').rules;
+
+let pass = 0, fail = 0;
+function ok(name, cond) { if (cond) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name); } }
+const cell = (r, c) => r * 7 + c;
+/* 막힌 칸이 없는 판에 말을 놓아 만든다: stones = [[칸, 색], ...] */
+function board(stones, blk) { const st = R.mkState(blk || []); stones.forEach(([c, k]) => R.put(st, c, k)); return st; }
+const row = (r, a, b) => { const o = []; for (let c = a; a <= b ? c <= b : c >= b; c += a <= b ? 1 : -1) o.push(cell(r, c)); return o; };
+
+console.log('[판 만들기]');
+{
+  const a = R.genBoard(12345), b = R.genBoard(12345);
+  ok('같은 씨앗값이면 같은 막힌 칸이 나온다', JSON.stringify(a) === JSON.stringify(b));
+  let all = true, differ = false;
+  for (let s = 1; s <= 300; s++) {
+    const g = R.genBoard(s * 7919);
+    if (g.length !== 4 || new Set(g).size !== 4 || !R.boardOk(g)) all = false;
+    if (JSON.stringify(g) !== JSON.stringify(a)) differ = true;
+  }
+  ok('씨앗 300개 모두 막힌 칸 4개, 빈 칸은 한 덩어리이고 막다른 칸이 없다', all);
+  ok('씨앗값이 다르면 판이 달라진다', differ);
+  ok('라운드마다 판 씨앗이 다르다', R.roundSeed(5, 0) !== R.roundSeed(5, 1));
+  ok('구석을 가두는 배치는 걸러진다', !R.boardOk([cell(0, 1), cell(1, 0), 20, 30]));
+}
+
+console.log('[말 놓기]');
+{
+  const st = board([[0, 3], [1, 3], [2, 5]], [10]);
+  ok('빈 칸에 놓을 수 있다', R.canPlace(st, 5, 0));
+  ok('말이 있는 칸에는 못 놓는다', !R.canPlace(st, 0, 0));
+  ok('막힌 칸에는 못 놓는다', !R.canPlace(st, 10, 0));
+  ok('같은 색 세 번째 말은 못 놓는다', !R.canPlace(st, 5, 3));
+  ok('판 밖이나 없는 색은 못 놓는다', !R.canPlace(st, 49, 0) && !R.canPlace(st, 5, 14) && !R.canPlace(st, 1.5, 0));
+  const e = R.mkState([]);
+  ok('판의 첫 차례는 1개', R.needOf(e, 0) === 1 && R.turnOk(e, [0, 0], 1) && !R.turnOk(e, [0, 0, 1, 1], 1));
+  ok('그 뒤로는 2개', R.needOf(e, 1) === 2 && R.turnOk(e, [0, 0, 1, 1], 2) && !R.turnOk(e, [0, 0], 2));
+  ok('한 차례에 같은 색 두 개는 안 된다', !R.turnOk(e, [0, 0, 1, 0], 2));
+  ok('한 차례에 같은 칸 두 번은 안 된다', !R.turnOk(e, [0, 0, 0, 1], 2));
+  const f = R.mkState([]); for (let k = 0; k < 13; k++) { R.put(f, k * 2, k); R.put(f, k * 2 + 1, k); } R.put(f, 40, 13);
+  ok('남은 색이 하나면 1개만 놓는다', R.needOf(f, 5) === 1);
+  R.put(f, 41, 13);
+  ok('말을 다 놓았으면 놓을 것이 없다', R.needOf(f, 6) === 0);
+}
+
+console.log('[길 검사]');
+{
+  const st = board([[cell(0, 0), 0], [cell(0, 5), 0]]);
+  ok('6칸 직선은 통과', R.checkProof(st, { p: { 0: row(0, 0, 5) }, x: {} }).ok);
+  const st5 = board([[cell(0, 0), 0], [cell(0, 4), 0]]);
+  const r5 = R.checkProof(st5, { p: { 0: row(0, 0, 4) }, x: {} });
+  ok('5칸은 거부(이어졌지만 짧다)', !r5.ok && r5.per[0].done && r5.per[0].why === 'short');
+  const detour = [cell(0, 0), cell(1, 0), cell(1, 1), cell(1, 2), cell(1, 3), cell(1, 4), cell(0, 4)];
+  ok('돌아가서 6칸 이상이면 통과', R.checkProof(st5, { p: { 0: detour }, x: {} }).ok);
+  ok('대각선으로 건너뛴 길은 거부', !R.checkProof(st, { p: { 0: [cell(0, 0), cell(1, 1), cell(1, 2), cell(1, 3), cell(1, 4), cell(0, 5)] }, x: {} }).ok);
+  ok('줄 끝에서 다음 줄 처음으로 넘어가는 길은 거부', !R.adj(cell(0, 6), cell(1, 0)));
+  const stB = board([[cell(0, 0), 0], [cell(0, 5), 0]], [cell(0, 3)]);
+  ok('막힌 칸을 지나는 길은 거부', !R.checkProof(stB, { p: { 0: row(0, 0, 5) }, x: {} }).ok);
+  const stS = board([[cell(0, 0), 0], [cell(0, 5), 0], [cell(0, 2), 1], [cell(6, 6), 1]]);
+  ok('다른 말을 지나는 길은 거부', !R.checkProof(stS, { p: { 0: row(0, 0, 5) }, x: {} }).per[0].ok);
+  ok('말에서 시작하지 않는 길은 거부', !R.checkProof(st, { p: { 0: row(0, 1, 5) }, x: {} }).ok);
+  ok('짝 말에 닿지 않은 길은 거부', !R.checkProof(st, { p: { 0: row(0, 0, 4) }, x: {} }).ok);
+  ok('같은 칸을 두 번 지나는 길은 거부', !R.checkProof(st, { p: { 0: [0, 1, 2, 1, 2, 3, 4, 5] }, x: {} }).ok);
+}
+
+console.log('[증명 판정]');
+{
+  const st = board([[cell(0, 0), 0], [cell(0, 5), 0], [cell(2, 0), 1], [cell(2, 5), 1]]);
+  ok('두 색을 겹치지 않게 이으면 통과', R.checkProof(st, { p: { 0: row(0, 0, 5), 1: row(2, 0, 5) }, x: {} }).ok);
+  ok('한 색이라도 안 이으면 실패', !R.checkProof(st, { p: { 0: row(0, 0, 5) }, x: {} }).ok);
+  ok('길끼리 칸을 같이 쓰면 실패', !R.checkProof(st, { p: { 0: row(0, 0, 5), 1: [cell(2, 0), cell(1, 0), cell(1, 1), cell(0, 1), cell(0, 2), cell(1, 2), cell(2, 2), cell(2, 3), cell(2, 4), cell(2, 5)] }, x: {} }).ok);
+  const one = board([[cell(3, 0), 4]]);
+  ok('하나만 놓인 색: 6칸을 긋고 끝에 짝을 놓으면 통과', R.checkProof(one, { p: { 4: row(3, 0, 5) }, x: { 4: cell(3, 5) } }).ok);
+  ok('하나만 놓인 색: 짝을 안 놓으면 실패', !R.checkProof(one, { p: { 4: row(3, 0, 5) }, x: {} }).ok);
+  ok('하나만 놓인 색: 5칸 끝에 짝을 놓으면 실패', !R.checkProof(one, { p: { 4: row(3, 0, 4) }, x: { 4: cell(3, 4) } }).ok);
+  ok('말이 없는 판은 증명할 것이 없어 실패로 본다', !R.checkProof(R.mkState([]), { p: {}, x: {} }).ok);
+  ok('엉뚱한 값이 와도 죽지 않는다', !R.checkProof(st, null).ok && !R.checkProof(st, { p: { 0: 'x', 1: [99, -1] }, x: { 0: 'q' } }).ok);
+}
+
+console.log('[선 긋기 한 칸씩]');
+{
+  const st = board([[cell(0, 0), 0], [cell(0, 5), 0], [cell(1, 2), 1], [cell(4, 4), 1], [cell(6, 0), 2]], [cell(3, 3)]);
+  let pf = { p: {}, x: {} }, r;
+  ok('말이 아닌 칸에서는 시작할 수 없다', R.pfStep(st, pf, 0, cell(0, 1)).err === 'start');
+  r = R.pfStep(st, pf, 0, cell(0, 0)); pf = r.pf;
+  ok('말에서 시작한다', r.kind === 'start' && pf.p[0].length === 1);
+  ok('떨어진 칸으로는 못 간다', R.pfStep(st, pf, 0, cell(0, 2)).err === 'far');
+  ok('대각선으로는 못 간다', R.pfStep(st, pf, 0, cell(1, 1)).err === 'far');
+  for (const c of row(0, 1, 4)) pf = R.pfStep(st, pf, 0, c).pf;
+  ok('이웃 칸으로 한 칸씩 늘어난다', pf.p[0].length === 5 && !R.pathDone(st, pf, 0));
+  r = R.pfStep(st, pf, 0, cell(0, 3));
+  ok('지나온 칸을 누르면 거기까지 되돌아간다', r.kind === 'back' && r.pf.p[0].length === 4);
+  r = R.pfStep(st, pf, 0, cell(0, 5)); pf = r.pf;
+  ok('짝 말에 닿으면 끝난다', r.kind === 'done' && R.pathDone(st, pf, 0));
+  ok('끝난 선은 더 늘어나지 않는다', R.pfStep(st, pf, 0, cell(1, 5)).err === 'done');
+  let q = R.pfStep(st, pf, 1, cell(1, 2)).pf;
+  ok('다른 색 선이 지나는 칸으로는 못 들어간다', R.pfStep(st, q, 1, cell(0, 2)).err === 'cross');
+  q = R.pfStep(st, q, 1, cell(2, 2)).pf; q = R.pfStep(st, q, 1, cell(3, 2)).pf;
+  ok('막힌 칸으로는 못 들어간다', R.pfStep(st, q, 1, cell(3, 3)).err === 'block');
+  let s = R.pfStep(st, pf, 2, cell(6, 0)).pf;
+  for (const c of [cell(5, 0), cell(4, 0), cell(3, 0), cell(2, 0)]) s = R.pfStep(st, s, 2, c).pf;
+  ok('다른 색 말로는 못 들어간다', R.pfStep(board([[0, 0], [1, 1]]), R.pfStep(board([[0, 0], [1, 1]]), { p: {}, x: {} }, 0, 0).pf, 0, 1).err === 'stone');
+  ok('하나만 놓인 색: 5칸에서는 짝을 놓을 수 없다', R.pfExtra(st, s, 2).err === 'no');
+  s = R.pfStep(st, s, 2, cell(1, 0)).pf;
+  const x = R.pfExtra(st, s, 2);
+  ok('하나만 놓인 색: 6칸이 되면 끝 칸에 짝을 놓는다', !x.err && x.pf.x[2] === cell(1, 0) && R.pathDone(st, x.pf, 2));
+  ok('짝을 놓은 뒤 되돌리면 짝도 사라진다', R.pfStep(st, x.pf, 2, cell(2, 0)).pf.x[2] === undefined);
+  ok('두 개 놓인 색에는 짝을 더 놓을 수 없다', R.pfExtra(st, pf, 0).err === 'no');
+  ok('이 색 지우기', R.pfClear(x.pf, 2).p[2] === undefined && R.pfClear(x.pf, 2).x[2] === undefined && R.pfClear(x.pf, 2).p[0].length === 6);
+  ok('원래 그림은 바뀌지 않는다(복사해서 고친다)', pf.p[2] === undefined && s.x[2] === undefined);
+}
+
+console.log('[진행: 두 사람의 기록 합치기]');
+{
+  const seed = 777;
+  // 빈 칸을 순서대로 찾아 주는 도우미
+  const free = (st, skip) => { const o = []; for (let c = 0; c < 49; c++) if (st.at[c] === -1 && !(skip || []).includes(c)) o.push(c); return o; };
+  let A = [], B = [];
+  const rec = p => (p === 'A' ? A : B), oth = p => (p === 'A' ? 'B' : 'A');
+  const at = (p, r) => { const a = rec(p); while (a.length <= r) a.push({}); return a[r]; };
+  let d = R.replay(seed, A, B);
+  ok('처음에는 1라운드, 선공이 말 1개를 놓을 차례', d.phase === 'place' && d.round === 0 && d.n === 0 && d.need === 1 && d.mover === d.first);
+  ok('같은 씨앗값이면 선공도 같다', R.replay(seed, [], []).first === d.first);
+  let firsts = new Set(); for (let s = 1; s < 60; s++) firsts.add(R.replay(s, [], []).first);
+  ok('씨앗값에 따라 선공이 달라진다', firsts.size === 2);
+  const F = d.first, S = oth(F);
+  let f = free(d.st);
+  at(S, 0).t = [[f[0], 0, f[1], 1]];
+  ok('차례가 아닌 사람의 기록은 반영되지 않는다', R.replay(seed, A, B).n === 0);
+  at(S, 0).t = [];
+  at(F, 0).t = [[f[0], 0]];
+  d = R.replay(seed, A, B);
+  ok('선공이 1개를 놓으면 후공이 2개를 놓을 차례', d.phase === 'place' && d.n === 1 && d.mover === S && d.need === 2 && d.st.at[f[0]] === 0 && d.lastTurn[0] === f[0]);
+  at(S, 0).t = [[f[0], 1, f[1], 2]];
+  ok('규칙에 어긋난 차례(말 위에 놓기)는 무시된다', R.replay(seed, A, B).n === 1);
+  at(S, 0).t = [[f[1], 1, f[2], 2]];
+  d = R.replay(seed, A, B);
+  ok('후공이 2개를 놓으면 다시 선공 차례', d.n === 2 && d.mover === F && d.need === 2);
+  at(F, 0).call = 2;
+  d = R.replay(seed, A, B);
+  ok('불가능을 선언하면 방금 놓은 사람이 증명한다', d.phase === 'prove' && d.caller === F && d.prover === S);
+  at(S, 0).pr = 'no';
+  d = R.replay(seed, A, B);
+  ok('증명을 포기하면 선언한 사람이 1점, 진 사람이 선후공을 고른다', d.phase === 'pick' && d.score[F] === 1 && d.score[S] === 0 && d.picker === S && d.round === 1 && d.prev.why === 'noproof');
+  at(S, 1).pk = 's';
+  d = R.replay(seed, A, B);
+  ok('후공을 고르면 상대가 선공', d.phase === 'place' && d.round === 1 && d.first === F && d.mover === F);
+  ok('라운드가 바뀌면 판(막힌 칸)도 새로 만든다', JSON.stringify(R.genBoard(R.roundSeed(seed, 1))) === JSON.stringify(d.st.at.map((v, i) => (v === -2 ? i : -1)).filter(v => v >= 0)));
+  at(F, 1).out = 0;
+  d = R.replay(seed, A, B);
+  ok('놓기 시간을 넘기면 그 라운드를 진다', d.phase === 'pick' && d.score[S] === 1 && d.picker === F && d.prev.why === 'timeout');
+  at(F, 2).pk = 'f';
+  d = R.replay(seed, A, B);
+  ok('선공을 고르면 내가 선공', d.round === 2 && d.first === F);
+  // 3라운드: 선공이 1개 놓고, 후공이 바로 선언, 선공이 증명에 성공한다
+  f = free(d.st);
+  const stone = f.find(c => { const r = (c / 7) | 0; return [0, 1, 2, 3, 4, 5].every(i => d.st.at[r * 7 + i] === -1) && c % 7 === 0; });
+  at(F, 2).t = [[stone, 6]];
+  at(S, 2).call = 1;
+  d = R.replay(seed, A, B);
+  ok('첫 말만 놓인 판에도 선언할 수 있다', d.phase === 'prove' && d.prover === F);
+  const line = [0, 1, 2, 3, 4, 5].map(i => stone + i);
+  at(F, 2).pf = { p: { 6: line }, x: {} }; at(F, 2).pr = 'ok';
+  d = R.replay(seed, A, B);
+  ok('틀린 증명을 제출하면 실패로 본다(짝을 안 놓음)', d.phase === 'pick' && d.score[S] === 2);
+  at(F, 2).pf = { p: { 6: line }, x: { 6: line[5] } };
+  d = R.replay(seed, A, B);
+  ok('증명에 성공하면 증명한 사람이 1점', d.phase === 'pick' && d.score[F] === 2 && d.score[S] === 1 && d.prev.why === 'proved' && d.picker === S);
+  at(S, 3).pk = 'f'; at(S, 3).out = 0;
+  d = R.replay(seed, A, B);
+  ok('3점을 먼저 따면 게임이 끝난다', d.phase === 'end' && d.winner === F && d.score[F] === 3 && d.hist.length === 4);
+  ok('끝난 뒤의 기록은 결과를 바꾸지 않는다', (at(S, 4).pk = 'f', R.replay(seed, A, B).phase === 'end'));
+  ok('기록을 주고받은 뒤(JSON) 다시 계산해도 결과가 같다', JSON.stringify(R.replay(seed, JSON.parse(JSON.stringify(A)), JSON.parse(JSON.stringify(B))).score) === JSON.stringify(d.score));
+  ok('엉뚱한 기록이 와도 죽지 않는다', R.replay(seed, 'x', [null, 3, { t: 'no' }]).phase === 'place' && R.replay(seed, [{ t: [[1.5, 'a']] }], [{ call: 0 }]).phase === 'place');
+}
+
+console.log(`\n색길잇기 규칙: 통과 ${pass} / 실패 ${fail}`);
+process.exit(fail ? 1 : 0);
