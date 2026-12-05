@@ -86,6 +86,9 @@ button.t{cursor:pointer}
 .curtain p{margin:0;font:900 21px/1.45 var(--serif);letter-spacing:.02em}
 .curtain small{color:var(--sub);font-size:14px}
 .invite{color:var(--gold2)}
+.namein{min-height:54px;width:min(260px,100%);text-align:center;font:900 22px/1 var(--serif);background:#0c0c11;color:var(--ink);border:1px solid var(--gold);border-radius:4px;padding:0 12px}
+.namein::placeholder{color:#6b665c;font:400 15px/1 "Noto Sans KR",sans-serif}
+body.naming .pad,body.naming .bar{display:none}
 .qr{background:#fff;padding:10px;border-radius:4px;width:200px;height:200px;outline:1px solid var(--gold);outline-offset:5px}
 .qr img{width:180px;height:180px;display:block;image-rendering:pixelated}
 .code{font:900 30px/1 var(--serif);letter-spacing:.2em;color:var(--gold2)}
@@ -106,9 +109,13 @@ button.t{cursor:pointer}
 .wsteps{display:grid;gap:7px;margin-bottom:12px}
 .wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
 .wp .who{margin-bottom:8px}
-body.race #newBtn{display:none}
+body.race #newBtn,body.nonew #newBtn{display:none}
 body.watch .wrap{max-width:1080px}
 body.watch .set,body.watch .pad,body.watch #newBtn,body.watch details{display:none}
+body.watch.ctl:not(.noset) .set{display:grid}
+.choice{display:grid;gap:10px;width:min(360px,100%)}
+.choice .card{grid-template-columns:1fr;text-align:center;padding:16px 14px}
+.choice .card b{font-size:19px}
 .msg{min-height:28px;text-align:center;font-weight:700;margin:12px 0 4px}
 .msg.win{color:var(--gold2)}.msg.bad{color:#f0707a}
 
@@ -176,10 +183,14 @@ details li{margin:5px 0}
     <li><span class="dot" style="background:var(--r)"></span><b>빨강</b>: 수식에 없는 기호예요.</li>
     <li><b>칸을 눌러 고른 뒤</b> 숫자나 기호를 누르면 그 칸에 들어가요. 입력하면 다음 빈칸으로 넘어가요.</li>
     <li><b>=</b>는 한 번만, 어디에 있어도 돼요. 다만 <b>수식은 = 의 한쪽에만</b> 쓰고, 반대쪽은 숫자 하나예요. (7+5=12 ○, 12=7+5 ○, 3+4=6+1 ✕)</li>
-    <li>계산이 맞는 식만 낼 수 있어요. 0으로 시작하는 수(05 등)와 기호 두 개를 붙여 쓰기는 안 돼요. 나눗셈은 나누어떨어질 때만, 답은 0 이상이에요.</li>
+    <li>위 규칙과 아래 계산 규칙은 <b>문제로 내는 수식</b>(내가 정하는 수식, 컴퓨터가 내는 수식)에 적용돼요. <b>맞히려고 내는 추측은 식이 성립하지 않아도 돼요.</b> 칸만 다 채우면 신호등 색과 정답 여부만 알려 줘요.</li>
+    <li>문제로 내는 수식은 계산이 맞아야 해요. 0으로 시작하는 수(05 등)와 기호 두 개를 붙여 쓰기는 안 돼요. 나눗셈은 나누어떨어질 때만, 답은 0 이상이에요.</li>
     <li>곱셈·나눗셈을 덧셈·뺄셈보다 먼저 계산해요. (2+3×4=14)</li>
     <li>초록으로 맞힌 칸은 다음 줄에 <b>자동으로 채워져요</b>. 바꾸고 싶으면 그 칸을 눌러 다시 넣으면 돼요.</li>
-    <li><b>둘이하기</b>: 초대 QR을 친구가 찍어 들어오면 칸수와 레벨을 정해요. 각자 수식을 정하고 번갈아 맞혀요. 내 수식은 내 폰에만 있어요. 먼저 모두 초록이면 승리, 같은 차례에 둘 다 맞히면 무승부예요.</li>
+    <li><b>혼자하기</b>: 칸수와 레벨을 고르고 ‘게임 시작’을 누르면 시작해요. 시작하면 설정은 사라지고, 그만두려면 ‘처음으로’를 눌러요.</li>
+    <li>둘이하기와 같이 빨리풀기는 방을 만들 때 <b>이 기기를 중계 화면으로 쓸지, 선수로 참가할지</b> 먼저 골라요. 중계 화면으로 고르면 그 화면이 QR을 보여 주고 칸수·레벨 설정과 시작을 맡아요. 선수들은 각자 폰으로 QR을 찍어 들어와요.</li>
+    <li>선수는 <b>입장하기 전에 이름</b>을 정해요. 모두 들어오면 방장이 칸수와 레벨을 정하고, 방장이나 <b>중계 화면에서 시작</b>을 누르면 동시에 시작해요. 게임 중에는 설정이 보이지 않아요.</li>
+    <li><b>둘이하기</b>: 초대 QR을 친구가 찍어 들어와요. 각자 수식을 정하고 번갈아 맞혀요. 내 수식은 내 폰에만 있어요. 먼저 모두 초록이면 승리, 같은 차례에 둘 다 맞히면 무승부예요.</li>
     <li><b>같이 빨리풀기</b>: 2명 이상이 모이면 컴퓨터가 딜러가 되어 같은 수식을 내요. <b>가장 적은 횟수</b>로 푼 사람이 우승이고, 횟수가 같으면 <b>시간을 적게 쓴</b> 사람이 이겨요. 제한 시간은 2~5분 중에서 방장이 정해요.</li>
     <li><b>중계 화면</b>: ‘중계 링크 복사’로 받은 주소를 큰 화면에서 열어요. 둘이하기는 두 사람의 추측이 함께 보이고, 빨리풀기는 남은 시간만 보이다가 우승자가 정해지면 풀이 과정과 정답, 순위가 나와요. 빨리풀기 중계 화면에서는 <b>시간을 멈췄다가 다시 시작</b>할 수 있어요.</li>
     <li>전화가 오거나 화면이 꺼져도 괜찮아요. 돌아오면 자동으로 다시 연결되어 이어져요.</li>
@@ -207,7 +218,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let L=6,lv=1,mode='home',streak=0,cur=[],sel=0;
 let P=[],turn=0,phase='play',setIdx=0,passTo='play';
-const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:''};
+const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:''};
+let myName='',afterName=null;try{myName=(localStorage.getItem('ssd-name')||'').slice(0,8)}catch(e){}
 try{const t=JSON.parse(localStorage.getItem('ssd-set')||'{}');if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;streak=t.streak||0}catch(e){}
 function save(){try{localStorage.setItem('ssd-set',JSON.stringify({L,lv,streak}))}catch(e){}}
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
@@ -289,12 +301,12 @@ function fillGreens(){cur=greens();const i=cur.findIndex(x=>!x);sel=i<0?0:i}
 
 /* ---------- 그리기 ---------- */
 function renderSettings(){
-  const guest=(mode==='online'&&ON.role==='B')||(mode==='race'&&(!RC.host||rcView().phase==='run'));
+  const guest=(mode==='online'&&(ON.role==='B'||(ON.role==='A'&&!!ctlPeer())||(ON.role==='S'&&!ON.ctl)))||(mode==='race'&&(!RC.host||rcView().phase==='run'));
   $('lenChips').innerHTML=LENS.map(n=>`<button type="button" class="chip${n===L?' on':''}" data-len="${n}"${guest?' disabled':''}>${n}칸</button>`).join('');
   $('lvChips').innerHTML=Object.keys(LV).map(k=>{const c=LV[k],dis=guest||(c.min&&L<c.min);return `<button type="button" class="chip${+k===lv?' on':''}" data-lv="${k}"${dis?' disabled':''}>${k}단계</button>`}).join('');
   $('limChips').innerHTML=LIMS.map(n=>`<button type="button" class="chip${n===RC.limit?' on':''}" data-lim="${n}"${guest?' disabled':''}>${n}분</button>`).join('');
   const c=LV[lv];
-  $('lvDesc').textContent=`${lv}단계 ${c.name} · 기호 ${c.ops.join(' ')} · 예) ${c.ex}`+(lv===4?' · 연산 2번 (7칸 이상)':'')+(mode==='race'?` · 제한 시간 ${RC.limit}분`:'')+(guest?' · 방장이 정한 설정':'');
+  $('lvDesc').textContent=`${L}칸 · ${lv}단계 ${c.name} · 기호 ${c.ops.join(' ')} · 예) ${c.ex}`+(lv===4?' · 연산 2번 (7칸 이상)':'')+(mode==='race'?` · 제한 시간 ${RC.limit}분`:'')+(guest?' · 방장이 정한 설정':'');
 }
 function tilesDone(g,res,lit){let h='';for(let i=0;i<L;i++){const r=res?res[i]:'';h+=`<div class="t ${r||'f wait'}${lit&&r?' lit':''}" style="animation-delay:${i*70}ms">${esc(g[i]||'')}</div>`}return h}
 function tilesInput(){let h='';const k=greens();for(let i=0;i<L;i++){const ch=cur[i]||'';h+=`<button type="button" class="t${ch?' f':''}${ch&&k[i]===ch?' pre':''}${i===sel?' sel':''}" data-cell="${i}" aria-label="${i+1}번 칸">${esc(ch)}</button>`}return h}
@@ -314,10 +326,39 @@ function boardRows(gs,rs,inputOn,lastRow){
    설정은 초대가 끝난 뒤(상대가 들어온 뒤)에만 방장에게 보인다. 참가자에게는 설명 한 줄만 보인다. */
 function syncChrome(){
   const b=document.body.classList;let set='no';
-  if(mode==='solo'||mode==='local')set='yes';
-  else if(mode==='online'&&ON.role!=='S'){const p=derive().phase;if(['set','waitset','play','end'].includes(p))set=ON.role==='A'?'yes':'ro'}
-  else if(mode==='race'&&!RC.view){const v=rcView();if(v.h&&v.all.length>=2)set=RC.host&&v.phase!=='run'?'yes':'ro'}
-  b.toggle('home',mode==='home');b.toggle('noset',set==='no');b.toggle('roset',set==='ro');
+  if(mode==='solo')set=phase==='setup'?'yes':'no';
+  else if(mode==='local')set=(phase==='set'&&setIdx===0)||phase==='end'?'yes':'no';
+  else if(mode==='online'&&ON.role!=='S'){if(derive().phase==='lobby')set=ON.role==='A'&&!ctlPeer()?'yes':'ro'}
+  else if(mode==='online'&&ON.ctl){if(ON.wPhase==='lobby')set='yes'}
+  else if(mode==='race'&&(!RC.view||RC.host)){const v=rcView();if(v.h&&v.all.length>=2&&v.phase!=='run')set=RC.host?'yes':'ro'}
+  b.toggle('ctl',(mode==='online'&&ON.role==='S'&&ON.ctl)||(mode==='race'&&RC.view&&RC.host));
+  // '새 게임'은 판이 끝났을 때만, 직접 방을 만든 선수(또는 한 기기로)에게만 보인다. 그 밖에는 '처음으로'를 쓴다
+  const canNew=(mode==='local'&&phase==='end')||(mode==='online'&&ON.role==='A'&&!ctlPeer()&&derive().phase==='end');
+  b.toggle('nonew',!canNew);
+  b.toggle('home',mode==='home');b.toggle('naming',mode==='name');b.toggle('noset',set==='no');b.toggle('roset',set==='ro');
+}
+/* 방을 만들 때 이 기기를 중계(진행) 화면으로 쓸지, 선수로 참가할지 먼저 정한다 */
+let roleKind='';
+function askRole(kind){
+  roleKind=kind;mode='name';document.body.classList.remove('watch','race','ctl');say('');
+  paint('',`<div class="curtain"><p class="invite">이 기기는<br>어떻게 쓸까요?</p><div class="choice"><button type="button" class="card" data-act="asrelay"><b>중계 화면으로 쓰기</b><span>QR을 보여 주고 설정·시작만 해요. 선수들은 각자 폰으로 들어와요. (컴퓨터·큰 화면)</span></button><button type="button" class="card" data-act="asplayer"><b>선수로 참가하기</b><span>이 기기로 직접 풀어요. 이름을 정하고 친구를 초대해요.</span></button></div></div>`,'','',false,{});
+}
+function pickRole(relay){
+  const k=roleKind;roleKind='';
+  if(k==='online'){if(relay)startOnline('S',newCode(),{ctl:true});else askName(()=>startOnline('A',newCode(),{made:true}))}
+  else if(k==='race'){if(relay){rcReset();startRace(newCode(),true,true)}else askName(()=>{rcReset();startRace(newCode(),false,true)})}
+}
+/* 입장하기 전에 이름을 정한다 */
+function askName(next){
+  afterName=next;mode='name';document.body.classList.remove('watch','race');say('');
+  paint('',`<div class="curtain"><p class="invite">입장하기 전에<br>이름을 정해 주세요</p><input id="nameIn" class="namein" maxlength="8" placeholder="이름 (8자까지)" value="${esc(myName)}" autocomplete="off" enterkeyhint="go"><button type="button" class="go" data-act="enter">입장</button></div>`,'','',false,{});
+  const el=$('nameIn');if(el)try{el.focus()}catch(e){}
+}
+function enterName(){
+  const el=$('nameIn'),n=el?el.value.trim().slice(0,8):'';
+  if(!n){say('이름을 적어 주세요','bad');return}
+  myName=n;try{localStorage.setItem('ssd-name',n)}catch(e){}
+  say('');const next=afterName;afterName=null;if(next)next();
 }
 async function goHome(){await leaveAll();mode='home';clearInput();say('');syncChrome()}
 function paint(who,board,ctrl,info,inputOn,ks){
@@ -332,9 +373,14 @@ function paint(who,board,ctrl,info,inputOn,ks){
 function say(t,cls){const m=$('msg');m.textContent=t;m.className='msg'+(cls?' '+cls:'')}
 function render(lastRow){
   if(mode==='home'){syncChrome();return}
+  if(mode==='name')return;
   if(mode==='race')return renderRace(lastRow);
   if(mode==='online')return renderOnline(lastRow);
   let who='',board='',ctrl='',info='',inputOn=false,ks={};
+  if(mode==='solo'&&phase==='setup'){
+    board=`<div class="curtain"><p>칸수와 레벨을 고르세요</p><small>${L}칸 · ${lv}단계 ${LV[lv].name} · 컴퓨터가 낸 수식을 ${TRIES}번 안에 맞혀요</small><button type="button" class="go" data-act="sstart">게임 시작</button></div>`;
+    paint('',board,'',`혼자하기 · 연속 성공 ${streak}`,false,{});return;
+  }
   if(phase==='set'){
     who=`${NAMES[setIdx]}, 수식을 몰래 정하세요<small>${NAMES[1-setIdx]}는 화면을 보지 마세요</small>`;
     board=`<div class="row" id="row0">${tilesInput()}</div>`;inputOn=true;
@@ -345,12 +391,14 @@ function render(lastRow){
     if(mode==='local')who=`${NAMES[turn]} 차례 · ${NAMES[1-turn]}의 수식 맞히기<small>A ${P[0].g.length}/${TRIES}번 · B ${P[1].g.length}/${TRIES}번</small>`;
     board=boardRows(p.g,p.r,inputOn,lastRow);
     if(mode==='local'&&phase!=='end')ctrl=(phase==='review'?`<button type="button" class="go" data-act="next">${NAMES[1-turn]} 차례로 →</button>`:'')+`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
+    if(phase==='end'&&mode==='solo')ctrl=`<button type="button" class="go" data-act="sagain">한 판 더</button>`;
     if(phase==='end'&&mode==='local')ctrl=`<div class="peekv">A의 수식 ${esc(P[0].secret)} · B의 수식 ${esc(P[1].secret)}</div>`;
   }
   info=mode==='solo'?`남은 기회 ${TRIES-(P[0]?P[0].g.length:0)} · 연속 성공 ${streak}`:'한 기기로 둘이';
   paint(who,board,ctrl,info,inputOn,ks);
 }
 function inputPhase(){
+  if(mode==='home'||mode==='name')return '';
   if(mode==='race')return rcCan(rcView())?'play':'';
   if(mode==='online'){if(ON.role==='S')return '';const d=derive();return d.phase==='set'?'set':(d.phase==='play'&&d.myTurn?'play':'')}
   return phase==='set'||phase==='play'?phase:'';
@@ -364,11 +412,16 @@ function newGame(){
   if(mode==='race'){render();return}
   if(mode==='online'){onlineNewGame();return}
   if(mode==='solo'){
-    P=[player()];P[0].secret=gen();phase='play';
-    if(!P[0].secret){say('이 설정으로는 문제를 만들 수 없어요','bad');phase='end'}
-    else say(`${L}칸 · ${lv}단계 문제를 냈어요`);
+    // 칸수·레벨을 고르는 화면으로 간다. 문제는 '게임 시작'을 눌러야 나온다
+    P=[player()];phase='setup';say('');
   }else{P=[player(),player()];phase='set';setIdx=0;say(`${L}칸 · ${lv}단계 · 한 기기로 둘이`)}
   save();renderSettings();render();
+}
+function soloStart(){
+  if(mode!=='solo')return;
+  P=[player()];P[0].secret=gen();clearInput();
+  if(!P[0].secret){say('이 설정으로는 문제를 만들 수 없어요','bad');return}
+  phase='play';say(`${L}칸 · ${lv}단계 문제를 냈어요`);save();render();
 }
 function shake(){const row=$('row'+(inputPhase()==='set'?0:(mode==='race'?RC.guesses.length:mode==='online'?ON.guesses.length:P[turn].g.length)));if(row){row.classList.remove('shake');void row.offsetWidth;row.classList.add('shake')}}
 function submitLocal(str){
@@ -400,7 +453,8 @@ function press(k){
   const ph=inputPhase();if(!ph)return;
   if(k==='ok'){
     const str=cur.join('');
-    const err=cur.some(x=>!x)?'칸을 모두 채워 주세요':check(str);
+    // 내 수식을 정할 때만 참인 식인지 검사한다. 맞히는 추측은 식이 성립하지 않아도 되고, 신호등과 정답 여부만 본다
+    const err=cur.some(x=>!x)?'칸을 모두 채워 주세요':(ph==='set'?check(str):'');
     if(err){say(err,'bad');shake();return}
     if(mode==='race')rcSubmit(str);else if(mode==='online')submitOnline(str);else submitLocal(str);
     return;
@@ -438,14 +492,30 @@ function peerOf(want,pid){
   if(!ON.R)return null;
   let best=null;
   for(const p of ON.R.peers()){const q=p.presence||{};if(p.sameTab||q.g!=='ssd'||q.code!==ON.code||q.role!==want)continue;if(pid&&pidOf(q)!==pid)continue;if(!best||p.updatedAt>best.updatedAt)best=p}
-  return best?best.presence:null;
+  return best?Object.assign({},best.presence,{_sk:best.skew||0}):null;
 }
 const strs=(a,n)=>Array.isArray(a)?a.slice(0,n).map(x=>String(x).slice(0,9)):[];
+const nm=(p,role)=>{const n=p&&typeof p.name==='string'?p.name.trim().slice(0,8):'';return n||role};
+const dclock=ms=>{const t=Math.floor(Math.max(0,ms)/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+/* 시작을 눌렀는가. 방장(A)이 기준이고, 중계 화면이 누르면 방장이 받아서 시작한다. */
+/* 이 방을 진행하는 중계 화면(방을 만든 중계 화면)이 있으면 그 상태 */
+function ctlPeer(){
+  if(!ON.R)return null;let best=null;
+  for(const p of ON.R.peers()){const q=p.presence||{};if(p.sameTab||q.g!=='ssd'||q.code!==ON.code||q.role!=='S'||!q.ctl)continue;if(!best||p.updatedAt>best.updatedAt)best=p}
+  return best?best.presence:null;
+}
+function dStarted(o){return ON.role==='A'?ON.go===ON.epoch:!!o&&o.go===ON.epoch&&(+o.epoch||0)===ON.epoch}
+function dNow(){const t0=ON.role==='S'?ON.wT0:ON.t0,te=ON.role==='S'?ON.wEnd:ON.tEnd;return t0?(te||Date.now())-t0:0}
+function dStart(){
+  if(ON.role!=='A'||!ON.R||!opp()||ON.go===ON.epoch)return;
+  ON.go=ON.epoch;ON.t0=Date.now();ON.tEnd=0;clearInput();say('시작!');push();render();
+}
 function derive(){
   const o=opp();
-  if(!ON.R)return {phase:ON.status||'connecting'};
+  if(!ON.R||ON.auto)return {phase:ON.status||'connecting'};
   if(roomFull())return {phase:'full'};
   if(!o)return {phase:'wait'};
+  if(!dStarted(o))return {phase:'lobby',o};
   if(!ON.secret)return {phase:'set',o};
   if(!o.ready||(+o.epoch||0)!==ON.epoch)return {phase:'waitset',o};
   const og=strs(o.guesses,TRIES),orr=strs(o.res,TRIES);
@@ -462,21 +532,45 @@ function derive(){
   return {phase:'play',o,myTurn,myG,myR,a,b,aw};
 }
 function push(){
-  if(!ON.R||ON.role==='S')return;
+  if(!ON.R||ON.auto)return;
+  if(ON.role==='S'){
+    const js=JSON.stringify({g:'ssd',code:ON.code,role:'S',start:ON.wReq,ctl:ON.ctl,L:ON.ctl?L:null,lv:ON.ctl?lv:null,ng:ON.ng});
+    if(js!==ON.last){ON.last=js;ON.R.presence(JSON.parse(js)).catch(()=>{ON.last=''})}
+    if(ON.ctl)try{sessionStorage.setItem('ssd-on',JSON.stringify({code:ON.code,role:'S',ctl:true,wReq:ON.wReq,ng:ON.ng,L,lv}))}catch(e){}
+    return;
+  }
   const d=derive();
-  const pr={g:'ssd',code:ON.code,role:ON.role,L,lv,epoch:ON.epoch,pid:ON.pid,opp:ON.oppPid||null,ready:!!ON.secret,guesses:ON.guesses,res:ON.res,reveal:d.phase==='end'?ON.secret:null};
+  const pr={g:'ssd',code:ON.code,role:ON.role,name:ON.name,made:ON.made,L,lv,epoch:ON.epoch,go:ON.role==='A'?ON.go:null,t0:ON.t0,pid:ON.pid,opp:ON.oppPid||null,ready:!!ON.secret,guesses:ON.guesses,res:ON.res,reveal:d.phase==='end'?ON.secret:null};
   const js=JSON.stringify(pr);if(js===ON.last)return;ON.last=js;
   ON.R.presence(pr).catch(()=>{ON.last=''});
-  try{sessionStorage.setItem('ssd-on',JSON.stringify({code:ON.code,role:ON.role,pid:ON.pid,oppPid:ON.oppPid,epoch:ON.epoch,secret:ON.secret,guesses:ON.guesses,res:ON.res,L,lv}))}catch(e){}
+  try{sessionStorage.setItem('ssd-on',JSON.stringify({code:ON.code,role:ON.role,made:ON.made,ngSeen:ON.ngSeen,name:ON.name,pid:ON.pid,oppPid:ON.oppPid,epoch:ON.epoch,go:ON.go,seenGo:ON.seenGo,t0:ON.t0,tEnd:ON.tEnd,secret:ON.secret,guesses:ON.guesses,res:ON.res,L,lv}))}catch(e){}
 }
-function resetOnline(ep){ON.epoch=ep;ON.secret='';ON.guesses=[];ON.res=[];clearInput()}
+function resetOnline(ep){ON.epoch=ep;ON.secret='';ON.guesses=[];ON.res=[];ON.t0=0;ON.tEnd=0;clearInput()}
 function tick(){
-  if(ON.role==='S'){render();return}
+  if(ON.role==='S'){push();render();return}
+  // 초대 링크로 들어온 사람: 먼저 온 사람이 있으면 두 번째 자리, 없으면 첫 번째 자리에 앉는다
+  if(ON.auto){if(!peerOf('A')){render();return}ON.auto=false}
+  if(ON.role==='A'&&!ON.made&&ON.go!==ON.epoch&&!ON.guesses.length){
+    // 두 사람이 동시에 첫 번째 자리에 앉았으면 한쪽이 양보한다
+    const oa=peerOf('A');
+    if(oa&&pidOf(oa)&&pidOf(oa)<ON.pid){ON.role='B';ON.oppPid='';ON.lastOpp=null;ON.oppAway=false;resetOnline(0);ON.go=-1}
+  }
+  const c=ON.role==='A'?ctlPeer():null;
+  if(c){
+    // 진행 화면이 정한 칸수·레벨과 '새 게임'을 따른다
+    if(ON.go!==ON.epoch&&LENS.includes(+c.L)&&LV[+c.lv]&&(+c.L!==L||+c.lv!==lv)){L=+c.L;lv=+c.lv;resetOnline(ON.epoch+1);renderSettings()}
+    const ng=+c.ng||0;
+    if(ON.ngSeen<0)ON.ngSeen=ng;
+    else if(ng>ON.ngSeen){ON.ngSeen=ng;resetOnline(ON.epoch+1);say('새 게임을 준비해요')}
+  }
   const o=opp();
   if(o){
     const ep=+o.epoch||0;
     if(ON.role==='B'&&LENS.includes(+o.L)&&LV[+o.lv]&&(+o.L!==L||+o.lv!==lv)){L=+o.L;lv=+o.lv;resetOnline(Math.max(ep,ON.epoch));renderSettings()}
-    if(ep>ON.epoch){resetOnline(ep);say('새 게임이 시작됐어요')}
+    if(ep>ON.epoch){resetOnline(ep);say('새 게임을 준비해요')}
+    // 중계 화면에서 시작을 눌렀으면 방장이 받아서 시작한다
+    if(ON.role==='A'&&ON.go!==ON.epoch&&!ON.oppAway&&ep===ON.epoch&&ON.R.peers().some(p=>{const q=p.presence||{};return q.g==='ssd'&&q.code===ON.code&&q.role==='S'&&q.start===ON.epoch}))dStart();
+    if(ON.role==='B'&&dStarted(o)&&ON.seenGo!==ON.epoch){ON.seenGo=ON.epoch;ON.t0=Date.now();ON.tEnd=0;clearInput();say('시작!')}
     if(ON.secret&&ep===ON.epoch){
       const og=strs(o.guesses,TRIES);let ch=false;
       while(ON.res.length<og.length){const g=og[ON.res.length];ON.res.push(g.length===L?score(g,ON.secret):'r'.repeat(L));ch=true}
@@ -485,6 +579,7 @@ function tick(){
   }
   const d=derive();
   if(d.phase==='end'){
+    if(!ON.tEnd)ON.tEnd=Date.now();
     const me=ON.role,res=d.result;
     say(res==='draw'?'둘 다 정답! 무승부 — 재경기해요':res==='none'?'둘 다 못 맞혔어요. 무승부':res===me?'내가 이겼어요!':'상대가 먼저 맞혔어요','win');
   }else if(d.phase==='play'&&d.myR.length>=d.myG.length&&$('msg').textContent.indexOf('채점 중')>=0)say('');
@@ -493,19 +588,22 @@ function tick(){
   ON.wasTurn=mt;
   push();render();
 }
+setInterval(()=>{if(mode!=='online')return;const el=$('dTime');if(el)el.textContent=dclock(dNow())},250);
 async function getRoom(){
   if(!ON.room)ON.room=window.SSDRoom||null;
   return ON.room;
 }
-async function startOnline(role,code){
+async function startOnline(role,code,opt){
   if(RC.R||mode==='race')await leaveRace();
   if(ON.R)await leaveOnline();
+  if(opt){ON.ctl=!!opt.ctl;ON.made=!!opt.made;ON.auto=!!opt.auto}
   mode='online';ON.role=role;ON.code=code;document.body.classList.remove('home');
   if(ON.lockCode!==code){ON.oppPid='';ON.lockCode=code}
   if(!ON.pid)ON.pid=newCode()+newCode()+newCode();
-  if(role!=='A')try{history.replaceState(null,'','#'+(role==='S'?'w-':'r-')+code)}catch(e){}
+  if(!ON.name)ON.name=myName;
+  if(!(role==='A'&&ON.made))try{history.replaceState(null,'','#'+(role==='S'?'w-':'r-')+code)}catch(e){}
   document.body.classList.toggle('watch',role==='S');ON.R=null;ON.status='connecting';ON.qr='';
-  if(role==='A')makeQR();
+  if((role==='A'&&ON.made)||(role==='S'&&ON.ctl))makeQR();
   renderSettings();render();
   const room=await getRoom();
   if(!room){ON.status='noroom';render();return}
@@ -513,6 +611,8 @@ async function startOnline(role,code){
   try{R=await room.join('ssd-'+code)}catch(e){ON.status='noroom';render();return}
   ON.R=R;ON.status='';ON.last='';
   ON.unsub=R.onPeers(tick,()=>{ON.status='noroom';ON.R=null;render()});
+  // 2초 안에 먼저 온 사람이 안 보이면 내가 첫 번째 자리에 앉는다
+  if(ON.auto)setTimeout(()=>{if(mode==='online'&&ON.auto&&ON.code===code){ON.auto=false;if(!peerOf('A'))ON.role='A';push();tick()}},2000);
   push();tick();
 }
 async function leaveOnline(){
@@ -520,6 +620,7 @@ async function leaveOnline(){
   try{if(ON.R&&ON.R!==ON.room&&ON.R.leave)await ON.R.leave();else if(ON.R)ON.R.presence({g:null,code:null,role:null,guesses:null,res:null,reveal:null,ready:null,epoch:null,L:null,lv:null}).catch(()=>{})}catch(e){}
   ON.R=null;ON.unsub=null;document.body.classList.remove('watch');
   ON.oppPid='';ON.lockCode='';ON.lastOpp=null;ON.oppAway=false;ON.wA=null;ON.wB=null;
+  Object.assign(ON,{name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:''});
   try{sessionStorage.removeItem('ssd-on')}catch(e){}
   if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}
 }
@@ -549,7 +650,7 @@ function submitOnline(str){
 }
 const okRes=r=>/^[gyr]+$/.test(r||'')?r:'';
 function watchPanel(name,sub,gs,rs){
-  let h=`<div class="wp"><p class="who">${name}의 추측<small>${sub}</small></p><div class="board">`;
+  let h=`<div class="wp"><p class="who">${name}의 추측<small>${sub}</small></p><div class="board">`; // name은 이미 esc 처리된 값
   for(let r=0;r<TRIES;r++)h+='<div class="row">'+(r<gs.length?tilesDone(gs[r],okRes(rs[r]),false):tilesEmpty())+'</div>';
   return h+'</div></div>';
 }
@@ -559,60 +660,89 @@ function renderWatch(){
   let b=peerOf('B',a&&typeof a.opp==='string'?a.opp:'');
   if(b)ON.wB=b;else if(ON.wB&&(!a||!a.opp||pidOf(ON.wB)===a.opp)){b=ON.wB;awayB=true}
   const sync=!!(a&&b&&(+a.epoch||0)!==(+b.epoch||0));
-  if(a&&LENS.includes(+a.L)&&LV[+a.lv]){L=+a.L;lv=+a.lv}
+  if(ON.ctl)renderSettings();
+  else if(a&&LENS.includes(+a.L)&&LV[+a.lv]){L=+a.L;lv=+a.lv}
+  ON.wPhase='';
+  const na=nm(a,'A'),nb=nm(b,'B'),ep=a?+a.epoch||0:-1,started=!!a&&a.go===ep;
+  // 시계: 시작하는 순간을 보고 있었으면 내 시계로, 도중에 들어왔으면 방장이 알려 준 시각으로 잰다
+  if(a&&started&&$('msg').textContent.indexOf('시작 신호')>=0)say('');
+  if(a&&started&&ON.wEp!==ep){ON.wEp=ep;ON.wT0=ON.wLobby===ep?Date.now():((+a.t0||Date.now())+(a._sk||0));ON.wEnd=0}
+  if(a&&!started){ON.wLobby=ep;ON.wEp=-1;ON.wT0=0;ON.wEnd=0}
   let who='',board='';
-  const ctrl=`<button type="button" class="ghost" data-act="home">게임하러 가기</button>`;
+  let ctrl=ON.ctl?'':`<button type="button" class="ghost" data-act="home">게임하러 가기</button>`;
+  const time=`<span id="dTime">${dclock(dNow())}</span>`;
+  const invite=()=>`<p class="invite">수식신호등에서<br>당신을 초대합니다</p>${ON.qr?`<div class="qr"><img src="${ON.qr}" alt="참여 QR 코드"></div>`:''}<div class="code">${esc(ON.code)}</div>`;
+  const set=`${L}칸 · ${lv}단계 ${LV[lv].name}`;
   if(ON.status==='noroom'){
     board=`<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 새로고침해 주세요.</small></div>`;
   }else if(!ON.R||(!a&&!b)){
-    board=`<div class="curtain"><p>방 ${esc(ON.code)} 중계 준비 중</p><small>선수들이 들어오면 여기에 보여요</small></div>`;
+    board=ON.ctl?`<div class="curtain">${invite()}<small>${ON.R?'이 화면은 중계·진행 화면이에요. 두 사람이 각자 폰으로 QR을 찍고 이름을 정하면 들어와요.':'연결 중…'}</small><button type="button" class="ghost" data-act="copy">참여 링크 복사</button></div>`
+      :`<div class="curtain"><p>방 ${esc(ON.code)} 중계 준비 중</p><small>선수들이 들어오면 여기에 보여요</small></div>`;
+  }else if(!a||!b||sync||!started){
+    const ready=!!a&&!!b&&!sync;
+    if(ready)ON.wPhase='lobby';
+    const chips=`<div class="pl">${a?`<span class="pn">${esc(na)}${a.made?' (방장)':''}</span>`:''}${b?`<span class="pn">${esc(nb)}</span>`:''}</div>`;
+    const tip=ready?(ON.ctl?'위에서 칸수와 레벨을 정하고 시작을 눌러 주세요. 두 사람이 동시에 시작해요.':`${set} · 방장이 칸수와 레벨을 바꿀 수 있어요. 준비되면 시작을 눌러 주세요.`)
+      :(ON.ctl?'한 사람 더 들어오면 칸수와 레벨을 정할 수 있어요':'두 사람이 모두 들어오면 여기서 시작할 수 있어요');
+    board=`<div class="curtain">${ready?'<p>두 사람이 모두 입장했어요</p>':(ON.ctl?invite():'<p>선수가 들어오기를 기다리는 중</p>')}${chips}<small>${tip}</small>${ready?'<button type="button" class="go" data-act="wstart">시작</button>':''}</div>`;
   }else{
-    const Ag=a&&!sync?strs(a.guesses,TRIES):[],Bg=b&&!sync?strs(b.guesses,TRIES):[];
-    const Ar=(b?strs(b.res,TRIES):[]).slice(0,Ag.length),Br=(a?strs(a.res,TRIES):[]).slice(0,Bg.length);
-    const na=Ag.length,nb=Bg.length,aw=Ar.some(allG),bw=Br.some(allG);
-    const done=na===nb&&Ar.length===na&&Br.length===nb;
+    const Ag=strs(a.guesses,TRIES),Bg=strs(b.guesses,TRIES);
+    const Ar=strs(b.res,TRIES).slice(0,Ag.length),Br=strs(a.res,TRIES).slice(0,Bg.length);
+    const n1=Ag.length,n2=Bg.length,aw=Ar.some(allG),bw=Br.some(allG);
+    const done=n1===n2&&Ar.length===n1&&Br.length===n2;
     let st,end=false;
-    if(!a||!b)st=`${!a?'A':'B'}를 기다리는 중`;
-    else if(sync)st='새 게임을 준비하는 중';
-    else if(!a.ready||!b.ready)st='수식을 정하는 중';
-    else if(done&&(aw||bw||na>=TRIES)){end=true;st=aw&&bw?'둘 다 정답! 무승부':aw?'A 승리!':bw?'B 승리!':'둘 다 못 맞혔어요. 무승부'}
-    else if(done)st='A 차례';
-    else if(na===nb+1&&Ar.length===na)st='B 차례'+(aw?' · A가 맞혔어요! 마지막 기회':'');
+    if(!a.ready||!b.ready)st='수식을 정하는 중';
+    else if(done&&(aw||bw||n1>=TRIES)){end=true;st=aw&&bw?'둘 다 정답! 무승부':aw?`${esc(na)} 님 승리!`:bw?`${esc(nb)} 님 승리!`:'둘 다 못 맞혔어요. 무승부'}
+    else if(done)st=`${esc(na)} 님 차례`;
+    else if(n1===n2+1&&Ar.length===n1)st=`${esc(nb)} 님 차례`+(aw?` · ${esc(na)} 님이 맞혔어요! 마지막 기회`:'');
     else st='채점 중…';
-    who=`${st}<small>${L}칸 · ${lv}단계 ${LV[lv].name}${awayA?' · A 연결 끊김':''}${awayB?' · B 연결 끊김':''}</small>`;
-    const sub=(p,n,me)=>!p?'아직 안 들어왔어요':end&&p.reveal?`${n}번 추측 · ${me}의 수식 ${esc(String(p.reveal).slice(0,9))}`:p.ready?`${n}/${TRIES}번 · 수식은 비밀`:'수식을 정하는 중';
-    board=`<div class="wgrid">${watchPanel('A',sub(a,na,'A'),Ag,Ar)}${watchPanel('B',sub(b,nb,'B'),Bg,Br)}</div>`;
+    if(end&&!ON.wEnd)ON.wEnd=Date.now();
+    if(ON.ctl)ctrl=`<button type="button" class="${end?'go':'ghost'}" data-act="wnew">새 게임</button>`;
+    who=`${st}<small>${time} · ${set}${awayA?` · ${esc(na)} 님 연결 끊김`:''}${awayB?` · ${esc(nb)} 님 연결 끊김`:''}</small>`;
+    const sub=(p,n)=>end&&p.reveal?`${n}번 추측 · 수식 ${esc(String(p.reveal).slice(0,9))}`:p.ready?`${n}/${TRIES}번 · 수식은 비밀`:'수식을 정하는 중';
+    board=`<div class="wgrid">${watchPanel(esc(na)+' 님',sub(a,n1),Ag,Ar)}${watchPanel(esc(nb)+' 님',sub(b,n2),Bg,Br)}</div>`;
   }
   paint(who,board,ctrl,`중계 화면 · 방 ${ON.code}`,false,{});
 }
 function renderOnline(lastRow){
   if(ON.role==='S')return renderWatch();
-  const d=derive(),me=ON.role,other=me==='A'?'B':'A';
+  const d=derive(),me=ON.role,or=me==='A'?'B':'A',on=esc(nm(d.o,or)),other=on+' 님';
   let who='',board='',ctrl='',inputOn=false,ks={};
-  const info=`둘이하기 · 방 ${ON.code} · 나는 ${me}`+(ON.oppAway?' · 상대 연결이 끊겼어요(돌아오면 이어져요)':'');
+  const info=`둘이하기 · 방 ${ON.code} · ${ON.name||me}`+(ON.oppAway?' · 상대 연결이 끊겼어요(돌아오면 이어져요)':'');
+  const time=`<span id="dTime">${dclock(dNow())}</span>`;
   if(d.phase==='full'){
     board=`<div class="curtain"><p>이 방은 이미 두 사람이 게임 중이에요</p><small>중계 화면으로 구경할 수 있어요</small><button type="button" class="go" data-act="towatch">중계 화면 보기</button></div>`;
   }else if(d.phase==='noroom'){
-    board=`<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 ‘둘이(QR)’를 다시 눌러 주세요.<br>대신 ‘한 기기로’ 모드로 할 수 있어요.</small></div>`;
+    board=`<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>`;
   }else if(d.phase==='connecting'||d.phase==='wait'){
-    if(me==='A'){
+    if(me==='A'&&!ON.made){
+      board=`<div class="curtain"><p>먼저 입장했어요</p><small>상대 선수가 들어오기를 기다리는 중…</small></div>`;
+    }else if(me==='A'){
       const img=ON.qr?`<div class="qr"><img src="${ON.qr}" alt="참여 QR 코드"></div>`:'';
-      board=`<div class="curtain"><p class="invite">수식신호등에서<br>당신을 초대합니다</p>${img}<div class="code">${esc(ON.code)}</div><small>${d.phase==='connecting'?'연결 중…':'친구가 QR을 찍으면 바로 들어와요. 들어오면 칸수와 레벨을 정해요.'}</small><button type="button" class="ghost" data-act="copy">참여 링크 복사</button><button type="button" class="ghost" data-act="copyw">중계 링크 복사</button><button type="button" class="ghost" data-act="tolocal">한 기기로 둘이 하기</button></div>`;
-    }else board=`<div class="curtain"><p>방 ${esc(ON.code)}에 들어가는 중</p><small>방장(A)의 화면이 열려 있어야 해요</small></div>`;
+      board=`<div class="curtain"><p class="invite">수식신호등에서<br>당신을 초대합니다</p>${img}<div class="code">${esc(ON.code)}</div><small>${d.phase==='connecting'?'연결 중…':'친구가 QR을 찍고 이름을 정하면 들어와요. 둘 다 들어오면 칸수와 레벨을 정해요.'}</small><button type="button" class="ghost" data-act="copy">참여 링크 복사</button><button type="button" class="ghost" data-act="copyw">중계 링크 복사</button><button type="button" class="ghost" data-act="tolocal">한 기기로 둘이 하기</button></div>`;
+    }else board=`<div class="curtain"><p>방 ${esc(ON.code)}에 들어가는 중</p><small>잠시만 기다려 주세요</small></div>`;
+  }else if(d.phase==='lobby'){
+    const byRelay=!!ctlPeer(),iHost=me==='A'&&!byRelay;
+    const tip=byRelay?'중계 화면에서 칸수와 레벨을 정하고 시작을 누르면 둘이 동시에 시작해요.'
+      :iHost?'위에서 칸수와 레벨을 정하세요. 시작은 여기서 누르거나 중계 화면에서 눌러요. 누르면 둘이 동시에 시작해요.'
+      :'방장이나 중계 화면에서 시작을 누르면 둘이 동시에 시작해요.';
+    const tag=r=>!byRelay&&r==='A'?' (방장)':'';
+    board=`<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">${esc(ON.name||me)}${tag(me)}</span><span class="pn">${on}${tag(or)}</span></div><small>${tip}</small>${iHost?'<button type="button" class="go" data-act="dstart">시작</button>':''}${byRelay?'':'<button type="button" class="ghost" data-act="copyw">중계 링크 복사</button>'}</div>`;
   }else if(d.phase==='set'){
-    who=`내 수식을 정하세요<small>내 수식은 내 폰에만 있어요</small>`;
+    who=`내 수식을 정하세요<small>${time} · 내 수식은 내 폰에만 있어요</small>`;
     board=`<div class="row" id="row0">${tilesInput()}</div>`;inputOn=true;
   }else if(d.phase==='waitset'){
-    board=`<div class="curtain"><p>${other}가 수식을 정하는 중…</p><small>내 수식: 꾹 눌러 보기</small></div>`;
+    who=`${other}이 수식을 정하는 중…<small>${time}</small>`;
+    board=`<div class="curtain"><small>내 수식: 꾹 눌러 보기</small></div>`;
     ctrl=`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
   }else{
     const o=d.o,og=strs(o.guesses,TRIES);
     ks=keyStates(d.myG,d.myR);
     if(d.phase==='play'){
       inputOn=d.myTurn;
-      who=(d.myTurn?`내 차례 · ${other}의 수식 맞히기`:`${other} 차례 · 기다려 주세요`)+`<small>나 ${d.myG.length}/${TRIES}번 · ${other} ${og.length}/${TRIES}번${d.aw&&me==='B'?' · A가 맞혔어요! 마지막 기회':''}</small>`;
+      who=(d.myTurn?`내 차례 · ${other}의 수식 맞히기`:`${other} 차례 · 기다려 주세요`)+`<small>${time} · 나 ${d.myG.length}/${TRIES}번 · 상대 ${og.length}/${TRIES}번${d.aw&&me==='B'?' · 상대가 맞혔어요! 마지막 기회':''}</small>`;
     }else{
-      who=`게임 끝<small>${other}의 수식 ${esc(o.reveal||'?')} · 내 수식 ${esc(ON.secret)}</small>`;
+      who=`게임 끝<small>${time} · ${other}의 수식 ${esc(o.reveal||'?')} · 내 수식 ${esc(ON.secret)}</small>`;
     }
     board=boardRows(d.myG,d.myR,inputOn,lastRow);
     if(d.phase==='play')ctrl=`<button type="button" class="ghost" data-act="copyw">중계 링크 복사</button>`+`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
@@ -624,12 +754,12 @@ function renderOnline(lastRow){
    방장 기기가 씨앗값을 정하면 모든 기기가 그 값으로 같은 수식을 만든다.
    각자 자기 기기에서 채점하고, 걸린 시간(자기 기기 시계 기준)을 올린다.
    먼저 푼 사람이 나오면 그 판이 끝난다. */
-const RC={R:null,unsub:null,code:'',view:false,host:false,pid:'',name:'',status:'',qr:'',round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',last:'',iv:null,vRound:-1,vStart:0,cd:false,cache:{},pausedAt:0,vPause:false,pend:false,limit:3,timeUp:false,lastPhase:''};
+const RC={R:null,unsub:null,code:'',view:false,host:false,pid:'',name:'',status:'',qr:'',round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',last:'',iv:null,vRound:-1,vStart:0,cd:false,cache:{},pausedAt:0,vPause:false,pend:false,vReq:0,limit:3,timeUp:false,lastPhase:''};
 const fmt=ms=>(Math.max(0,ms)/1000).toFixed(1)+'초';
 const clock=ms=>{ms=Math.max(0,ms);const t=Math.floor(ms/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'.'+Math.floor(ms%1000/100)};
 const AWAY_MS=180000;
 const rcNow=()=>RC.pausedAt||Date.now();
-function rcReset(){Object.assign(RC,{timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
+function rcReset(){Object.assign(RC,{lastRH:null,timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
 function rcRestore(t){
   if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;
   RC.pid=typeof t.pid==='string'?t.pid:'';RC.name=typeof t.name==='string'?t.name.slice(0,8):'';
@@ -646,15 +776,23 @@ function rcAll(){
   if(RC.R)for(const p of RC.R.peers()){
     const q=p.presence||{},id=pidOf(q);
     if(p.sameTab||q.g!=='race'||q.code!==RC.code||q.view||!id||id===RC.pid)continue;
-    if(!m[id]||p.updatedAt>m[id].at)m[id]={at:p.updatedAt,q};
+    if(!m[id]||p.updatedAt>m[id].at)m[id]={at:p.updatedAt,q,sk:p.skew||0};
   }
-  const out=Object.keys(m).map(id=>{const q=m[id].q;return {me:false,pid:id,name:String(q.name||'선수').slice(0,8),host:!!q.host,rd:+q.rd||0,tries:Math.max(0,Math.min(TRIES,+q.tries||0)),done:typeof q.done==='number'&&q.done>=0?q.done:null,out:!!q.out,wait:!!q.wait,gs:strs(q.gs,TRIES),L:+q.L,lv:+q.lv,round:+q.round||0,seed:+q.seed||0,phase:q.phase==='run'?'run':'lobby',t0:+q.t0||0,lim:+q.lim||0}});
+  const out=Object.keys(m).map(id=>{const q=m[id].q;return {me:false,pid:id,name:String(q.name||'선수').slice(0,8),host:!!q.host,rd:+q.rd||0,tries:Math.max(0,Math.min(TRIES,+q.tries||0)),done:typeof q.done==='number'&&q.done>=0?q.done:null,out:!!q.out,wait:!!q.wait,gs:strs(q.gs,TRIES),L:+q.L,lv:+q.lv,round:+q.round||0,seed:+q.seed||0,phase:q.phase==='run'?'run':'lobby',t0:+q.t0||0,lim:+q.lim||0,sk:m[id].sk}});
   // 전화·화면 꺼짐으로 잠깐 사라진 사람은 3분 동안 마지막 상태로 남겨 둔다
   const now=Date.now(),here={};
   out.forEach(p=>{here[p.pid]=1;RC.cache[p.pid]={p,at:now}});
   Object.keys(RC.cache).forEach(id=>{const c=RC.cache[id];if(!here[id]&&now-c.at<AWAY_MS)out.push(Object.assign({},c.p,{away:true}))});
   if(!RC.view)out.push(rcSelf());
   return out.sort((a,b)=>a.host===b.host?(a.pid<b.pid?-1:1):(a.host?-1:1));
+}
+const rcSt=()=>RC.view&&!RC.host?RC.vStart:RC.startAt;
+/* 방을 만든 중계(진행) 화면. 선수가 아니므로 참가자 목록에는 들지 않는다. 잠깐 끊겨도 3분은 마지막 상태로 본다. */
+function rcRelayHost(){
+  let best=null;
+  if(RC.R)for(const p of RC.R.peers()){const q=p.presence||{};if(p.sameTab||q.g!=='race'||q.code!==RC.code||!q.view||!q.host)continue;if(!best||p.updatedAt>best.updatedAt)best=p}
+  if(best){const q=best.presence;RC.lastRH={at:Date.now(),h:{relay:true,host:true,pid:pidOf(q),L:+q.L,lv:+q.lv,round:+q.round||0,seed:+q.seed||0,phase:q.phase==='run'?'run':'lobby',t0:+q.t0||0,lim:+q.lim||0,sk:best.skew||0}};return RC.lastRH.h}
+  return RC.lastRH&&Date.now()-RC.lastRH.at<AWAY_MS?RC.lastRH.h:null;
 }
 function rcLimMs(h){
   if(typeof window.__ssdLimitMs==='number')return window.__ssdLimitMs; // 자동 검증용
@@ -664,11 +802,11 @@ function rcLimMs(h){
    우승은 가장 적은 횟수로 푼 사람, 횟수가 같으면 시간을 적게 쓴 사람. */
 function rcView(){
   if(!RC.R)return {phase:RC.status||'connecting',all:[]};
-  const all=rcAll(),h=RC.host?all.find(p=>p.me):all.find(p=>p.host);
+  const all=rcAll(),h=RC.host?rcSelf():(all.find(p=>p.host)||rcRelayHost());
   if(!h)return {phase:'nohost',all};
   if(h.phase!=='run'||!h.round)return {phase:'lobby',all,h};
   const players=all.filter(p=>!p.wait),inR=players.filter(p=>p.rd===h.round);
-  const lim=rcLimMs(h),st=RC.view?RC.vStart:(RC.wait?h.t0:RC.startAt);
+  const lim=rcLimMs(h),st=RC.view&&!RC.host?RC.vStart:(RC.wait?h.t0:RC.startAt);
   // 연결이 끊긴 사람 때문에 판이 안 끝나는 일이 없게, 제한 시간에서 8초가 더 지나면 끝낸다
   const over=st>0&&rcNow()-st>lim+8000;
   const allEnd=players.length>0&&players.every(p=>p.rd===h.round&&(p.out||p.done!==null));
@@ -728,8 +866,11 @@ function rcSay(v){
 function rcPush(){
   if(!RC.R)return;
   if(RC.view){
-    const js=JSON.stringify({g:'race',code:RC.code,view:true,pid:RC.pid,pause:RC.vPause});
-    if(js!==RC.last){RC.last=js;RC.R.presence(JSON.parse(js)).catch(()=>{RC.last=''})}
+    const o={g:'race',code:RC.code,view:true,pid:RC.pid,pause:RC.vPause,req:RC.vReq};
+    if(RC.host)Object.assign(o,{host:true,L,lv,round:RC.round,seed:RC.seed,phase:RC.phase,t0:RC.startAt,lim:RC.limit});
+    const js=JSON.stringify(o);
+    if(js!==RC.last){RC.last=js;RC.R.presence(o).catch(()=>{RC.last=''})}
+    if(RC.host)try{sessionStorage.setItem('ssd-rc',JSON.stringify({code:RC.code,host:true,view:true,pid:RC.pid,name:'',round:RC.round,seed:RC.seed,phase:RC.phase,startAt:RC.startAt,guesses:[],done:null,out:false,skip:0,pausedAt:RC.pausedAt,limit:RC.limit,timeUp:false,L,lv}))}catch(e){}
     return;
   }
   const v=rcView(),show=v.phase==='end'; // 풀이는 판이 끝난 뒤에만 올린다(먼저 푼 사람의 답이 새지 않게)
@@ -739,6 +880,8 @@ function rcPush(){
   try{sessionStorage.setItem('ssd-rc',JSON.stringify({code:RC.code,host:RC.host,pid:RC.pid,name:RC.name,round:RC.round,seed:RC.seed,phase:RC.phase,startAt:RC.startAt,guesses:RC.guesses,done:RC.done,out:RC.out,skip:RC.skip,pausedAt:RC.pausedAt,limit:RC.limit,timeUp:RC.timeUp,L,lv}))}catch(e){}
 }
 function rcTick(){
+  // 중계 화면에서 시작(또는 다음 문제)을 눌렀으면 방장이 받아서 시작한다
+  if(RC.host&&RC.R&&!RC.pend){const v0=rcView();if(v0.phase!=='run'&&v0.all.length>=2&&RC.R.peers().some(p=>{const q=p.presence||{};return !p.sameTab&&q.g==='race'&&q.code===RC.code&&q.view&&q.req===RC.round+1}))rcHostStart()}
   if(RC.host&&RC.pend&&RC.R&&RC.R.peers().some(p=>p.sameTab&&p.presence&&p.presence.round===RC.round&&p.presence.phase==='run')){
     RC.pend=false;RC.startAt=Math.min(RC.startAt,Date.now()+3000);
   }
@@ -751,9 +894,10 @@ function rcTick(){
     if(LENS.includes(h.L)&&LV[h.lv]&&(h.L!==L||h.lv!==lv)){L=h.L;lv=h.lv;clearInput()}
     if(LIMS.includes(h.lim))RC.limit=h.lim;
     if(RC.view){
+      if(RC.vReq&&h.round>=RC.vReq){RC.vReq=0;say('')}
       if(h.phase==='run'&&h.round!==RC.vRound){
         // 처음부터 보고 있었으면 내 시계로, 도중에 들어왔으면 방장이 알려 준 시작 시각으로 잰다
-        RC.vStart=RC.vRound===-1?(h.t0||Date.now()):Date.now()+3000;
+        RC.vStart=RC.vRound===-1?(h.t0?h.t0+(h.sk||0):Date.now()):Date.now()+3000;
         RC.vRound=h.round;RC.secret=gen(seeded(h.seed))||'';RC.vPause=false;RC.pausedAt=0;
       }else if(h.phase!=='run'&&RC.vRound===-1)RC.vRound=0;
     }else{
@@ -771,7 +915,7 @@ function rcTimer(){
     const v=rcView();
     if(v.phase!==RC.lastPhase){rcSay(v);rcPush();render();return}
     if(v.phase!=='run')return;
-    const st=RC.view?RC.vStart:RC.startAt,now=rcNow(),cd=now<st;
+    const st=rcSt(),now=rcNow(),cd=now<st;
     // 제한 시간이 끝나면 더 풀 수 없다
     if(!RC.view&&!RC.wait&&!cd&&RC.round===v.h.round&&RC.done===null&&!RC.out&&now-st>=v.lim){
       RC.out=true;RC.timeUp=true;clearInput();rcSay(rcView());rcPush();render();return;
@@ -784,9 +928,9 @@ const rcJoinUrl=()=>ART_URL+'#g-'+RC.code,rcWatchUrl=()=>ART_URL+'#v-'+RC.code;
 async function startRace(code,view,host){
   if(mode==='online'&&ON.R)await leaveOnline();
   if(RC.R)await leaveRace(true);
-  mode='race';document.body.classList.remove('home');RC.code=code;RC.view=!!view;RC.host=!!host&&!view;
+  mode='race';document.body.classList.remove('home');RC.code=code;RC.view=!!view;RC.host=!!host;
   if(!RC.pid)RC.pid=newCode()+newCode()+newCode();
-  if(!RC.name)RC.name='선수'+(10+Math.floor(Math.random()*90));
+  if(!RC.name)RC.name=myName||'선수'+(10+Math.floor(Math.random()*90));
   try{history.replaceState(null,'','#'+(view?'v-':'g-')+code)}catch(e){}
   document.body.classList.toggle('watch',!!view);document.body.classList.add('race');
   RC.R=null;RC.status='connecting';RC.qr=RC.host?qrOf(rcJoinUrl()):'';
@@ -817,6 +961,7 @@ function rcAct(act){
   if(act==='rcstart'||act==='rcnext'){rcHostStart();return true}
   if(act==='rccopy'){navigator.clipboard.writeText(rcJoinUrl()).then(()=>say('참여 링크를 복사했어요')).catch(()=>say(rcJoinUrl()));return true}
   if(act==='rccopyw'){navigator.clipboard.writeText(rcWatchUrl()).then(()=>say('중계 화면 링크를 복사했어요')).catch(()=>say(rcWatchUrl()));return true}
+  if(act==='rcreq'){const h=rcView().h;if(RC.view&&h){RC.vReq=h.round+1;rcPush();say('시작 신호를 보냈어요')}return true}
   if(act==='rcpause'){if(RC.view&&rcView().phase==='run'){RC.vPause=!RC.vPause;rcTick()}return true}
   if(act==='rcname'){const n=window.prompt('이름을 정해 주세요 (8자까지)',RC.name);if(n&&n.trim()){RC.name=n.trim().slice(0,8);rcPush();render()}return true}
   return false;
@@ -827,7 +972,7 @@ function renderRace(lastRow){
   RC.lastPhase=v.phase;
   const info=(RC.view?'중계 화면':'같이 빨리풀기')+` · 방 ${RC.code}`+(RC.view?'':` · ${RC.name}`);
   const names=l=>`<div class="pl">${l.map(p=>`<span class="pn${p.me?' me':''}${p.away?' away':''}">${esc(p.name)}${p.host?' (방장)':''}${p.away?' · 연결 끊김':''}</span>`).join('')}</div>`;
-  const st=RC.view?RC.vStart:RC.startAt,now=rcNow(),cd=now<st,pz=!!RC.pausedAt;RC.cd=cd;
+  const st=rcSt(),now=rcNow(),cd=now<st,pz=!!RC.pausedAt;RC.cd=cd;
   const lim=v.lim||rcLimMs(v.h);
   const tnow=cd?String(Math.ceil((st-now)/1000)):clock(lim-(now-st));
   const rule='가장 적은 횟수로 푼 사람이 우승, 횟수가 같으면 시간이 짧은 사람이 이겨요';
@@ -836,17 +981,21 @@ function renderRace(lastRow){
   }else if(v.phase==='connecting'){
     board=`<div class="curtain"><p>방 ${esc(RC.code)}에 연결 중…</p></div>`;
   }else if(v.phase==='nohost'){
-    board=`<div class="curtain"><p>방 ${esc(RC.code)}</p><small>방장을 기다리는 중…</small></div>`;
+    board=`<div class="curtain"><p>방 ${esc(RC.code)}</p><small>방을 만든 화면을 기다리는 중…</small></div>`;
   }else if(v.phase==='lobby'){
     if(RC.view){
-      board=`<div class="curtain"><p>선수를 모으는 중</p><div class="bigt">${v.all.length}명</div>${names(v.all)}<small>시작하면 남은 시간만 보여요. 우승자가 정해지면 풀이 과정을 공개해요.</small></div>`;
+const n=v.all.length;
+      if(RC.host){
+        const img=RC.qr?`<div class="qr"><img src="${RC.qr}" alt="참여 QR 코드"></div>`:'';
+        board=`<div class="curtain"><p class="invite">수식신호등에서<br>당신을 초대합니다</p>${img}<div class="code">${esc(RC.code)}</div>${names(v.all)}<small>이 화면은 중계·진행 화면이에요. 선수들이 각자 폰으로 QR을 찍고 이름을 정하면 들어와요.<br>${n<2?'2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요':`${n}명이 모였어요. 위에서 칸수·레벨·시간을 정하고 시작하세요`}</small><button type="button" class="go" data-act="rcstart"${n<2?' disabled':''}>시작</button><button type="button" class="ghost" data-act="rccopy">참여 링크 복사</button></div>`;
+      }else board=`<div class="curtain"><p>선수를 모으는 중</p><div class="bigt">${n}명</div>${names(v.all)}<small>${L}칸 · ${lv}단계 · 제한 시간 ${RC.limit}분 · 시작하면 남은 시간만 보여요</small>${n>=2?'<button type="button" class="go" data-act="rcreq">시작</button>':'<small>2명 이상 모이면 여기서 시작할 수 있어요</small>'}</div>`;
     }else{
       const n=v.all.length;
       const img=RC.host&&RC.qr?`<div class="qr"><img src="${RC.qr}" alt="참여 QR 코드"></div><div class="code">${esc(RC.code)}</div>`:'';
-      const tip=RC.host?(n<2?'2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요':`${n}명이 모였어요. 위에서 칸수·레벨·시간을 정하고 시작하세요`):'방장이 시작하면 3초 뒤에 문제가 나와요';
+      const tip=RC.host?(n<2?'2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요':`${n}명이 모였어요. 위에서 칸수·레벨·시간을 정하세요. 시작은 여기서 누르거나 중계 화면에서 눌러요`):(v.h&&v.h.relay?'중계 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요':'방장이나 중계 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요');
       const btn=RC.host?`<button type="button" class="go" data-act="rcstart"${n<2?' disabled':''}>시작</button>`:'';
       const links=RC.host?`<button type="button" class="ghost" data-act="rccopy">참여 링크 복사</button><button type="button" class="ghost" data-act="rccopyw">중계 링크 복사</button>`:'';
-      board=`<div class="curtain"><p class="invite">${RC.host?'수식신호등에서<br>당신을 초대합니다':'초대받은 방에 들어왔어요'}</p>${img}<small>${rule}</small>${names(v.all)}<small>${tip}</small>${btn}<button type="button" class="ghost" data-act="rcname">내 이름 바꾸기</button>${links}</div>`;
+      board=`<div class="curtain"><p class="invite">${RC.host?'수식신호등에서<br>당신을 초대합니다':'초대받은 방에 들어왔어요'}</p>${img}<small>${rule}</small>${names(v.all)}<small>${tip}</small>${btn}${links}</div>`;
     }
   }else if(RC.view){
     if(v.phase==='run'){
@@ -859,9 +1008,9 @@ function renderRace(lastRow){
       if(w){
         who=`${esc(w.name)} 우승!<small>${w.tries}번 만에 · ${fmt(w.done)} · 정답 ${esc(sec)}</small>`;
         const rows=w.gs.map(g=>`<div class="row">${tilesDone(g,g.length===L&&sec?score(g,sec):'',false)}</div>`).join('');
-        board=`<div class="wsteps">${rows}</div>${list}`;
+        board=`<div class="wsteps">${rows}</div>${list}<div class="ctrl"><button type="button" class="go" data-act="${RC.host?'rcnext':'rcreq'}">다음 문제</button></div>`;
       }else{
-        board=`<div class="curtain"><p>아무도 못 맞혔어요</p><div class="code">${esc(sec)}</div><small>정답</small></div>${list}`;
+        board=`<div class="curtain"><p>아무도 못 맞혔어요</p><div class="code">${esc(sec)}</div><small>정답</small><button type="button" class="go" data-act="${RC.host?'rcnext':'rcreq'}">다음 문제</button></div>${list}`;
       }
     }
   }else if(RC.wait){
@@ -883,9 +1032,9 @@ function renderRace(lastRow){
     const w=v.winner,i=v.rank.findIndex(p=>p.me);ks=keyStates(RC.guesses,RC.res);
     who=(w?(w.me?'내가 우승!':`${esc(w.name)} 우승!`):'아무도 못 맞혔어요')+`<small>${w?`${w.tries}번 만에 · ${fmt(w.done)} · `:''}정답 ${esc(RC.secret)}${i>0?` · 나는 ${i+1}위 (${RC.guesses.length}번 · ${fmt(RC.done)})`:''}</small>`;
     board=boardRows(RC.guesses,RC.res,false,lastRow);
-    ctrl=RC.host?`<button type="button" class="go" data-act="rcnext">다음 문제</button>`:`<div class="peekv" style="font-size:16px;color:var(--sub)">방장이 다음 문제를 내요</div>`;
+    ctrl=RC.host?`<button type="button" class="go" data-act="rcnext">다음 문제</button>`:`<div class="peekv" style="font-size:16px;color:var(--sub)">${v.h&&v.h.relay?'중계 화면에서':'방장이'} 다음 문제를 내요</div>`;
   }
-  if(RC.view)ctrl=`<button type="button" class="ghost" data-act="home">게임하러 가기</button>`;
+  if(RC.view)ctrl=RC.host?'':`<button type="button" class="ghost" data-act="home">게임하러 가기</button>`;
   paint(who,board,ctrl,info,inputOn,ks);
 }
 
@@ -893,33 +1042,40 @@ function renderRace(lastRow){
 $('home').addEventListener('click',async e=>{
   const b=e.target.closest('[data-mode]');if(!b)return;const m=b.dataset.mode;
   clearInput();say('');
-  if(m==='online'){await startOnline('A',newCode());return}
-  if(m==='race'){await leaveAll();rcReset();await startRace(newCode(),false,true);return}
+  if(m==='online'||m==='race'){await leaveAll();askRole(m);return}
   await leaveAll();
   mode=m;newGame();
 });
 $('homeBtn').addEventListener('click',goHome);
-$('lenChips').addEventListener('click',e=>{const b=e.target.closest('[data-len]');if(!b||b.disabled)return;L=+b.dataset.len;if(LV[lv].min&&L<LV[lv].min)lv=3;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();onlineNewGame()}else newGame()});
-$('lvChips').addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b||b.disabled)return;lv=+b.dataset.lv;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();onlineNewGame()}else newGame()});
+$('lenChips').addEventListener('click',e=>{const b=e.target.closest('[data-len]');if(!b||b.disabled)return;L=+b.dataset.len;if(LV[lv].min&&L<LV[lv].min)lv=3;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
+$('lvChips').addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b||b.disabled)return;lv=+b.dataset.lv;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
 $('limChips').addEventListener('click',e=>{const b=e.target.closest('[data-lim]');if(!b||b.disabled||mode!=='race')return;RC.limit=+b.dataset.lim;rcSettings()});
 $('pad').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b&&!b.disabled)press(b.dataset.k)});
 $('board').addEventListener('click',e=>{
   const c=e.target.closest('[data-cell]');if(c){sel=+c.dataset.cell;render();return}
   const a=e.target.closest('[data-act]');if(!a)return;
   if(rcAct(a.dataset.act))return;
+  if(a.dataset.act==='enter'){enterName();return}
+  if(a.dataset.act==='sstart'){soloStart();return}
+  if(a.dataset.act==='asrelay'){pickRole(true);return}
+  if(a.dataset.act==='asplayer'){pickRole(false);return}
+  if(a.dataset.act==='wnew'){if(ON.role==='S'&&ON.ctl){ON.ng+=1;ON.wReq=-1;push();say('새 게임을 준비해요')}return}
+  if(a.dataset.act==='dstart'){dStart();return}
+  if(a.dataset.act==='wstart'){const p=peerOf('A');if(ON.role==='S'&&p){ON.wReq=+p.epoch||0;push();say('시작 신호를 보냈어요')}return}
   if(a.dataset.act==='start'){phase=passTo;if(phase==='play')fillGreens();render()}
   if(a.dataset.act==='copyw')copyWatch();
   if(a.dataset.act==='tolocal'){leaveAll().then(()=>{mode='local';newGame()});return}
   if(a.dataset.act==='towatch'){startOnline('S',ON.code);return}
   if(a.dataset.act==='copy'){navigator.clipboard.writeText(joinUrl()).then(()=>say('참여 링크를 복사했어요')).catch(()=>say(joinUrl()))}
 });
-$('ctrl').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;if(rcAct(b.dataset.act))return;if(b.dataset.act==='copyw')copyWatch();if(b.dataset.act==='home'){await goHome();return}if(b.dataset.act==='next'){turn=1-turn;passTo='play';phase='pass';say('');render()}});
+$('ctrl').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;if(rcAct(b.dataset.act))return;if(b.dataset.act==='sagain'){newGame();return}if(b.dataset.act==='wnew'){if(ON.role==='S'&&ON.ctl){ON.ng+=1;ON.wReq=-1;push();say('새 게임을 준비해요')}return}if(b.dataset.act==='copyw')copyWatch();if(b.dataset.act==='home'){await goHome();return}if(b.dataset.act==='next'){turn=1-turn;passTo='play';phase='pass';say('');render()}});
 $('newBtn').addEventListener('click',newGame);
 const mySecret=()=>mode==='online'?ON.secret:(P[turn]?P[turn].secret:'');
 $('ctrl').addEventListener('pointerdown',e=>{if(e.target.id!=='peek')return;e.preventDefault();const v=$('peekv');if(v)v.textContent=mySecret()});
 $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDefault()});
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{const v=$('peekv');if(v)v.textContent=''}));
 document.addEventListener('keydown',e=>{
+  if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();enterName()}return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const map={'-':'−','*':'×','x':'×','X':'×','/':'÷','ArrowLeft':'left','ArrowRight':'right'};
   const k=map[e.key]||e.key;
@@ -932,25 +1088,32 @@ function fromHash(){
   if(g){
     const view=g[1]==='v',code=g[2];
     if(mode==='race'&&RC.code===code&&RC.view===view&&(RC.R||RC.status==='connecting'))return true;
-    let host=false;rcReset();
-    if(!view)try{const t=JSON.parse(sessionStorage.getItem('ssd-rc')||'null');if(t&&t.code===code){rcRestore(t);host=!!t.host}}catch(e){}
-    startRace(code,view,host);return true;
+    let host=false;rcReset();RC.name='';
+    try{const t=JSON.parse(sessionStorage.getItem('ssd-rc')||'null');if(t&&t.code===code&&!!t.view===view){rcRestore(t);host=!!t.host}}catch(e){}
+    if(view||RC.name)startRace(code,view,host);else askName(()=>startRace(code,false,false));
+    return true;
   }
   const w=/^#w-([a-z0-9]{4,8})$/.exec(location.hash||'');
-  if(w){if(!(mode==='online'&&ON.role==='S'&&ON.code===w[1]&&ON.R))startOnline('S',w[1]);return true}
+  if(w){
+    if(mode==='online'&&ON.role==='S'&&ON.code===w[1]&&(ON.R||ON.status==='connecting'))return true;
+    let opt=null;
+    try{const t=JSON.parse(sessionStorage.getItem('ssd-on')||'null');if(t&&t.code===w[1]&&t.role==='S'&&t.ctl){opt={ctl:true};if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;ON.wReq=typeof t.wReq==='number'?t.wReq:-1;ON.ng=+t.ng||0}}catch(e){}
+    startOnline('S',w[1],opt);return true;
+  }
   const m=/^#r-([a-z0-9]{4,8})$/.exec(location.hash||'');
   if(!m)return false;
-  let role='B';
+  let role='B';ON.name='';
   try{const s=JSON.parse(sessionStorage.getItem('ssd-on')||'null');if(s&&s.code===m[1]){role=s.role;restore(s)}}catch(e){}
-  if(!(mode==='online'&&ON.code===m[1]&&ON.R))startOnline(role,m[1]);
+  if(mode==='online'&&ON.code===m[1]&&ON.R)return true;
+  if(ON.name)startOnline(role,m[1]);else askName(()=>startOnline('B',m[1],{auto:true}));
   return true;
 }
-function restore(s){ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv}
+function restore(s){ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv}
 window.addEventListener('hashchange',fromHash);
 clearInput();
 if(!fromHash()){
   let host=null;try{host=JSON.parse(sessionStorage.getItem('ssd-on')||'null')}catch(e){}
-  if(host&&host.role==='A'&&host.code){restore(host);clearInput();startOnline('A',host.code)}
+  if(host&&host.role==='A'&&host.made&&host.code){restore(host);clearInput();startOnline('A',host.code)}
   else{renderSettings();syncChrome()}
 }
 }

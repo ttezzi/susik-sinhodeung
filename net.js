@@ -212,7 +212,8 @@
       peers: function () {
         var out = [];
         merged().forEach(function (v, id) {
-          out.push({ presence: v.presence, updatedAt: v.updatedAt, sameTab: id === me });
+          // skew: 상대 기기 시계와 내 시계의 차이(받은 시각 - 보낸 시각). 상대 시각을 내 시각으로 바꿀 때 더한다
+          out.push({ presence: v.presence, updatedAt: v.updatedAt, skew: v.at - v.updatedAt, sameTab: id === me });
         });
         return out;
       },
