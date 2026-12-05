@@ -1,7 +1,12 @@
-/* 둘이(QR) 모드용 연결 계층.
+/* 둘이(QR)·빨리 풀기·중계 화면용 연결 계층.
    로그인 없이 쓰는 공개 MQTT 중계 서버에 각자의 게임 상태를 올리고 서로 읽는다.
-   비밀 수식은 올리지 않는다(게임이 끝났을 때만 공개).
-   중계 서버 한 곳이 막혀도 되도록 여러 곳에 동시에 연결한다. */
+   중계 서버 한 곳이 막혀도 되도록 여러 곳에 동시에 연결한다.
+
+   공개 서버는 "보관해 둔 마지막 상태"를 늦게 온 사람에게 전해 주지 않을 때가 있다.
+   그래서 보관 기능에 기대지 않고 다음 세 가지로 맞춘다.
+   - 들어오면 "저 왔어요"를 알리고, 받은 쪽은 자기 상태를 바로 다시 보낸다
+   - 3초마다 자기 상태를 다시 보낸다
+   - 15초 동안 소식이 없는 상대는 나간 것으로 본다 */
 (function (root) {
   'use strict';
   var mqtt = root.mqtt || (typeof require === 'function' ? require('mqtt') : null);
@@ -11,7 +16,9 @@
     'wss://broker.hivemq.com:8884/mqtt'
   ];
   var PREFIX = 'ssd-game-v1/';
-  var STALE_MS = 3 * 60 * 60 * 1000; // 3시간 넘은 상태는 버린다
+  var HELLO = '_hello';
+  var BEAT_MS = 3000;
+  var GONE_MS = 15000;
   var JOIN_TIMEOUT_MS = 10000;
 
   function makeId() {
@@ -25,11 +32,13 @@
     var me = makeId();
     var base = PREFIX + name + '/';
     var myTopic = base + me;
-    var peers = {}; // id -> {presence, updatedAt}
+    var seen = [];      // 중계 서버별: Map(id -> {presence, raw, updatedAt, at})
     var listeners = [];
-    var mine = null; // 내가 마지막으로 올린 상태(JSON 문자열)
+    var mine = null;    // 내가 올릴 상태
     var clients = [];
     var closed = false;
+    var beat = null;
+    var helloTimer = null;
 
     function notify() {
       listeners.slice().forEach(function (l) {
@@ -37,27 +46,73 @@
       });
     }
 
-    function onMessage(topic, payload) {
+    // 여러 서버에서 받은 것 중 가장 최신 상태를 고른다.
+    function merged() {
+      var out = new Map();
+      seen.forEach(function (peers) {
+        peers.forEach(function (v, id) {
+          var o = out.get(id);
+          if (!o || v.updatedAt > o.updatedAt) out.set(id, v);
+        });
+      });
+      return out;
+    }
+
+    function sendTo(c) {
+      if (mine === null || closed || !c.connected) return;
+      c.publish(myTopic, JSON.stringify({ t: Date.now(), p: mine }), { qos: 1, retain: true });
+    }
+    function sendAll() { clients.forEach(sendTo); }
+
+    function onMessage(peers, topic, payload) {
       if (topic.indexOf(base) !== 0) return;
       var id = topic.slice(base.length);
       var text = payload ? payload.toString() : '';
+      if (id === HELLO) {
+        // 새로 온 사람이 있다: 잠깐 뒤(서로 겹치지 않게) 내 상태를 다시 보낸다
+        if (text !== me && !helloTimer) {
+          helloTimer = setTimeout(function () { helloTimer = null; sendAll(); }, 50 + Math.random() * 250);
+        }
+        return;
+      }
+      if (id.charAt(0) === '_') return;
       if (!text) {
-        if (peers[id]) { delete peers[id]; notify(); }
+        if (peers['delete'](id)) notify();
         return;
       }
       var msg;
       try { msg = JSON.parse(text); } catch (e) { return; }
       if (!msg || typeof msg !== 'object' || !msg.p) return;
       var t = +msg.t || 0;
-      if (Date.now() - t > STALE_MS) return;
-      if (peers[id] && peers[id].updatedAt > t) return; // 다른 서버에서 늦게 온 옛 상태
-      peers[id] = { presence: msg.p, updatedAt: t };
-      notify();
+      var raw = JSON.stringify(msg.p);
+      var old = peers.get(id);
+      if (old && old.updatedAt > t) return;
+      peers.set(id, { presence: msg.p, raw: raw, updatedAt: t, at: Date.now() });
+      // 3초마다 오는 같은 내용에는 화면을 다시 그리지 않는다
+      if (!old || old.raw !== raw) notify();
     }
 
-    function sendTo(c) {
-      if (mine === null || !c.connected) return;
-      c.publish(myTopic, mine, { qos: 1, retain: true });
+    // 오래 소식이 없는 상대를 지운다
+    function sweep() {
+      var now = Date.now(), changed = false;
+      seen.forEach(function (peers) {
+        var gone = [];
+        peers.forEach(function (v, id) { if (id !== me && now - v.at > GONE_MS) gone.push(id); });
+        gone.forEach(function (id) { peers['delete'](id); changed = true; });
+      });
+      if (changed) notify();
+    }
+
+    function closeAll() {
+      closed = true;
+      if (beat) clearInterval(beat);
+      if (helloTimer) clearTimeout(helloTimer);
+      clients.forEach(function (c) {
+        try {
+          if (c.connected) c.publish(myTopic, '', { qos: 1, retain: true }, function () { c.end(true); });
+          else c.end(true);
+        } catch (e) { /* 이미 닫힘 */ }
+      });
     }
 
     var ready = new Promise(function (resolve, reject) {
@@ -83,37 +138,41 @@
           });
         } catch (e) { return; }
         clients.push(c);
+        var peers = new Map();
+        seen.push(peers);
         c.on('connect', function () {
-          c.subscribe(base + '+', { qos: 1 });
-          sendTo(c); // 다시 연결되면 내 상태를 다시 올린다
-          if (!done) { done = true; clearTimeout(timer); resolve(); }
+          c.subscribe(base + '+', { qos: 1 }, function () {
+            c.publish(base + HELLO, me, { qos: 1 });   // "저 왔어요"
+            sendTo(c);
+            if (!done) { done = true; clearTimeout(timer); resolve(); }
+          });
         });
-        c.on('message', onMessage);
+        c.on('message', function (topic, payload) { onMessage(peers, topic, payload); });
+        // 이 서버와 끊기면 여기서 받은 상태는 믿을 수 없으니 비운다(다시 붙으면 새로 받는다)
+        c.on('close', function () {
+          if (!peers.size) return;
+          peers.clear();
+          notify();
+        });
         c.on('error', function () { /* 자동으로 다시 연결한다 */ });
       });
       if (!clients.length && !done) { done = true; clearTimeout(timer); reject(new Error('연결 실패')); }
     });
 
-    function closeAll() {
-      closed = true;
-      clients.forEach(function (c) {
-        try {
-          if (c.connected) c.publish(myTopic, '', { qos: 1, retain: true }, function () { c.end(true); });
-          else c.end(true);
-        } catch (e) { /* 이미 닫힘 */ }
-      });
-    }
+    beat = setInterval(function () { sendAll(); sweep(); }, BEAT_MS);
 
     var room = {
       peers: function () {
-        return Object.keys(peers).map(function (id) {
-          return { presence: peers[id].presence, updatedAt: peers[id].updatedAt, sameTab: id === me };
+        var out = [];
+        merged().forEach(function (v, id) {
+          out.push({ presence: v.presence, updatedAt: v.updatedAt, sameTab: id === me });
         });
+        return out;
       },
       presence: function (p) {
         if (closed) return Promise.reject(new Error('닫힌 방'));
-        mine = JSON.stringify({ t: Date.now(), p: p });
-        clients.forEach(sendTo);
+        mine = p;
+        sendAll();
         return Promise.resolve();
       },
       onPeers: function (cb) {
