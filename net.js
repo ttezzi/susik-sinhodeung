@@ -6,7 +6,11 @@
    그래서 보관 기능에 기대지 않고 다음 세 가지로 맞춘다.
    - 들어오면 "저 왔어요"를 알리고, 받은 쪽은 자기 상태를 바로 다시 보낸다
    - 3초마다 자기 상태를 다시 보낸다
-   - 15초 동안 소식이 없는 상대는 나간 것으로 본다 */
+   - 15초 동안 소식이 없는 상대는 나간 것으로 본다
+
+   전화가 오거나 화면이 꺼지면 브라우저가 연결을 조용히 끊어 버릴 수 있다.
+   - 화면이 다시 보이거나 인터넷이 돌아오면 바로 다시 연결하고 상태를 다시 보낸다
+   - 연결된 것처럼 보여도 10초 동안 아무것도 안 오면 죽은 연결로 보고 새로 연결한다 */
 (function (root) {
   'use strict';
   var mqtt = root.mqtt || (typeof require === 'function' ? require('mqtt') : null);
@@ -17,6 +21,8 @@
   ];
   var PREFIX = 'ssd-game-v1/';
   var HELLO = '_hello';
+  var PING = '_ping';
+  var DEAD_MS = 10000;
   var BEAT_MS = 3000;
   var GONE_MS = 15000;
   var JOIN_TIMEOUT_MS = 10000;
@@ -65,6 +71,7 @@
     function sendAll() { clients.forEach(sendTo); }
 
     function onMessage(peers, topic, payload) {
+      peers.rx = Date.now();   // 이 서버에서 무언가 받은 마지막 시각
       if (topic.indexOf(base) !== 0) return;
       var id = topic.slice(base.length);
       var text = payload ? payload.toString() : '';
@@ -106,6 +113,12 @@
     function closeAll() {
       closed = true;
       if (beat) clearInterval(beat);
+      if (hasWin) {
+        document.removeEventListener('visibilitychange', onVisible);
+        window.removeEventListener('online', wake);
+        window.removeEventListener('pageshow', wake);
+        window.removeEventListener('focus', wake);
+      }
       if (helloTimer) clearTimeout(helloTimer);
       clients.forEach(function (c) {
         try {
@@ -139,8 +152,11 @@
         } catch (e) { return; }
         clients.push(c);
         var peers = new Map();
+        peers.rx = Date.now();
         seen.push(peers);
         c.on('connect', function () {
+          peers.rx = Date.now();
+          peers.up = true;   // 한 번이라도 연결된 적이 있다
           c.subscribe(base + '+', { qos: 1 }, function () {
             c.publish(base + HELLO, me, { qos: 1 });   // "저 왔어요"
             sendTo(c);
@@ -159,7 +175,38 @@
       if (!clients.length && !done) { done = true; clearTimeout(timer); reject(new Error('연결 실패')); }
     });
 
-    beat = setInterval(function () { sendAll(); sweep(); }, BEAT_MS);
+    // 죽은 연결을 찾아 새로 연결한다
+    function revive() {
+      if (closed) return;
+      var now = Date.now();
+      clients.forEach(function (c, i) {
+        var stale = c.connected && now - seen[i].rx > DEAD_MS;
+        if (stale) { seen[i].rx = now; try { c.end(true, function () { if (!closed) c.reconnect(); }); } catch (e) { /* 다음 번에 다시 시도 */ } }
+        // 처음 연결하는 중인 것은 건드리지 않는다(연결된 적이 있는 것만 다시 붙인다)
+        else if (!c.connected && seen[i].up && !c.reconnecting) { try { c.reconnect(); } catch (e) { /* 자동 재시도에 맡긴다 */ } }
+      });
+    }
+    // 화면이 다시 보이거나 인터넷이 돌아왔을 때
+    function wake() {
+      if (closed) return;
+      revive();
+      clients.forEach(function (c) { if (c.connected) c.publish(base + HELLO, me, { qos: 1 }); });
+      sendAll();
+    }
+    function onVisible() { if (typeof document === 'undefined' || document.visibilityState === 'visible') wake(); }
+    var hasWin = typeof window !== 'undefined' && window.addEventListener;
+    if (hasWin) {
+      document.addEventListener('visibilitychange', onVisible);
+      window.addEventListener('online', wake);
+      window.addEventListener('pageshow', wake);
+      window.addEventListener('focus', wake);
+    }
+
+    beat = setInterval(function () {
+      // 내 소식이 서버를 거쳐 돌아오는지로 연결이 살아 있는지 확인한다
+      clients.forEach(function (c) { if (c.connected) c.publish(base + PING, me, { qos: 0 }); });
+      sendAll(); sweep(); revive();
+    }, BEAT_MS);
 
     var room = {
       peers: function () {

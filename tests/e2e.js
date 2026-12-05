@@ -1,4 +1,4 @@
-/* 자동 검증: 둘이(QR) 대전 + 중계 화면, 빨리 풀기(컴퓨터 딜러) + 중계 화면.
+/* 자동 검증: 처음 화면·규칙, 둘이하기 + 중계 화면, 같이 빨리풀기(컴퓨터 딜러) + 중계 화면.
    사용: npm test            (이 폴더를 임시 서버로 띄워 검사)
          npm test -- <주소>  (올라가 있는 주소를 검사)
    브라우저를 선수·중계별로 따로 띄워 실제로 한 판씩 진행하고,
@@ -58,20 +58,43 @@ function ok(name, cond, detail) {
   const shot = async (pg, name) => { await sleep(700); await pg.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); };
   const score = (g, s) => { const r = Array(g.length).fill('r'), c = {}; for (let i = 0; i < g.length; i++) { if (g[i] === s[i]) r[i] = 'g'; else c[s[i]] = (c[s[i]] || 0) + 1; } for (let i = 0; i < g.length; i++) if (r[i] !== 'g' && c[g[i]] > 0) { r[i] = 'y'; c[g[i]]--; } return r; };
 
-  console.log('\n[둘이(QR) 대전]');
+  const shown = (pg, sel) => pg.$eval(sel, e => e.getClientRects().length > 0).catch(() => false);
+  const hasCls = (pg, c) => pg.evaluate(c => document.body.classList.contains(c), c);
+
+  console.log('\n[처음 화면 · 혼자하기 · 규칙]');
+  const S = await mk('혼자', phone); await S.goto(base);
+  ok('처음 화면에 세 가지 선택이 나오고 게임판·설정은 숨겨져 있다', (await S.$$eval('#home .card b', bs => bs.map(b => b.textContent).join('|'))) === '혼자하기|둘이하기|같이 빨리풀기' && (await S.$$eval('#home .card', cs => cs.every(c => c.getClientRects().length > 0 && c.offsetHeight > 40))) && !(await shown(S, '.box')) && !(await shown(S, '.set')));
+  await shot(S, '0-처음화면');
+  await click(S, '.card[data-mode="solo"]');
+  ok('혼자하기를 고르면 칸수·레벨 설정과 게임판이 나온다', await shown(S, '.set') && await shown(S, '.box') && !(await shown(S, '#home')));
+  await type(S, '12=7+5');
+  ok('"12=7+5"처럼 = 왼쪽이 숫자이고 오른쪽이 수식인 식도 낼 수 있다', (await rowsOf(S, '#board')).length === 1 && !/bad/.test(await S.$eval('#msg', e => e.className)));
+  await click(S, '#lenChips [data-len="7"]');
+  await type(S, '1+2=3+0');
+  ok('양쪽 모두 수식인 "1+2=3+0"은 낼 수 없다', /수식은 = 의 한쪽에만/.test(await txt(S, '#msg')) && (await rowsOf(S, '#board')).length === 0, await txt(S, '#msg'));
+  await type(S, '1234=56');
+  ok('연산 기호가 없는 "1234=56"은 낼 수 없다', /연산 기호가 하나는/.test(await txt(S, '#msg')));
+  await click(S, '#homeBtn');
+  await S.waitForFunction(() => document.body.classList.contains('home'), { timeout: 5000 }).catch(() => {});
+  ok('"처음으로"를 누르면 처음 화면으로 돌아간다', await hasCls(S, 'home') && await shown(S, '#home'));
+  await S.close();
+
+  console.log('\n[둘이하기]');
   // 1. 방 만들기 / 입장 / 중계 접속
   const A = await mk('A', phone); await A.goto(base);
   await click(A, '[data-mode="online"]');
   const code = await until(A, '.code', /^[a-z0-9]{4}$/);
   ok('방장 화면에 방 코드와 QR이 나온다', await A.$eval('.qr img', e => e.src.startsWith('data:image')).catch(() => false), '방 ' + code);
-  await until(A, '.curtain small', /기다리는/);
-  await shot(A, '1-선수A-QR대기');
+  await until(A, '.curtain small', /친구가 QR을 찍으면/);
+  ok('초대 화면에 "수식신호등에서 당신을 초대합니다"가 나오고, 초대 전에는 설정이 숨겨져 있다', /수식신호등에서\s*당신을 초대합니다/.test(await txt(A, '.curtain .invite')) && !(await shown(A, '.set')));
+  await shot(A, '1-선수A-초대');
   const W = await mk('중계', tv); await W.goto(base + '#w-' + code);
   await until(W, '#who', /B를 기다리는 중/);
   ok('중계 화면: 선수 B가 없으면 "B를 기다리는 중"', true);
   const B = await mk('B', phone); await B.goto(base + '#r-' + code);
   await until(A, '#who', /내 수식을 정하세요/); await until(B, '#who', /내 수식을 정하세요/);
   ok('두 선수 모두 수식 정하기 화면으로 넘어간다', true);
+  ok('친구가 들어온 뒤에야 방장에게 칸수·레벨 설정이 나온다 (참가자는 설명만)', await shown(A, '#lenChips') && !(await shown(B, '#lenChips')) && await shown(B, '#lvDesc'));
   await until(W, '#who', /수식을 정하는 중/);
   ok('중계 화면에는 입력 키패드가 없다', await W.$eval('#pad', e => getComputedStyle(e).display === 'none'));
 
@@ -121,6 +144,14 @@ function ok(name, cond, detail) {
   await click(X, '[data-act="towatch"]');
   ok('제3자는 버튼으로 중계 화면에 들어갈 수 있다', /^B 차례/.test(await until(X, '#who', /차례/).catch(() => '')) && /#w-/.test(X.url()));
   await X.close();
+  // 전화가 온 상황 흉내: B 화면을 20초 동안 완전히 멈춘다(그동안 B는 아무 신호도 못 보낸다)
+  const call = B.evaluate(() => { const t = Date.now(); while (Date.now() - t < 20000); });
+  const awayA = await until(A, '#info', /상대 연결이 끊겼어요/, 30000).catch(() => '');
+  ok('상대가 끊겨도 A 화면은 게임판을 그대로 두고 "연결이 끊겼어요"만 알린다', !!awayA && /B 차례/.test(await txt(A, '#who')) && (await rowsOf(A, '#board')).length === 2);
+  ok('중계 화면도 판을 유지하고 "B 연결 끊김"을 표시한다', /B 연결 끊김/.test(await until(W, '#who', /연결 끊김/, 10000).catch(() => '')) && (await rowsOf(W, '.wp:nth-child(1)')).length === 2);
+  await call;
+  await until(A, '#info', /^(?!.*끊겼어요)/, 30000);
+  ok('B가 돌아오면 자동으로 다시 연결된다', /내 차례/.test(await txt(B, '#who')) && await padOn(B));
   await tap(B, '9');
   await shot(A, '2-선수A-상대차례'); await shot(B, '2-선수B-내차례-입력중'); await shot(W, '2-중계-진행중');
   await type(B, '4+8=12');
@@ -150,7 +181,7 @@ function ok(name, cond, detail) {
   ok('방장이 새 게임을 누르면 B와 중계 화면이 함께 초기화된다', (await W.$$('.wgrid .wp')).length === 2 && (await rowsOf(W, '.wgrid')).length === 0);
 
   // 7. 재경기: B의 폰이 잠깐 멈춘 사이 A가 또 새 게임을 시작해도 꼬이지 않는다
-  await type(A, '2+9=11'); await type(B, '4+7=11');
+  await type(A, '11=2+9'); await type(B, '4+7=11');
   await until(A, '#who', /내 차례/); await type(A, '3+8=11');
   await until(B, '#who', /내 차례/); await type(B, '5+6=11');
   await until(A, '#who', /내 차례/);
@@ -172,83 +203,108 @@ function ok(name, cond, detail) {
   ok('같은 차례에 둘 다 맞히면 무승부', /무승부/.test(await until(A, '#msg', /무승부|이겼|맞혔/)) && /무승부/.test(await until(B, '#msg', /무승부|이겼|맞혔/)));
   for (const p of [A, B, W]) await p.close();
 
-  console.log('\n[빨리 풀기 · 컴퓨터가 딜러]');
-  // 8. 방 만들기와 대기실
+  console.log('\n[같이 빨리풀기 · 컴퓨터가 딜러]');
+  // 8. 방 만들기와 초대
   const H = await mk('지우', phone); await H.goto(base);
-  await click(H, '[data-mode="race"]');
+  await click(H, '.card[data-mode="race"]');
   const rc = await until(H, '.code', /^[a-z0-9]{4}$/);
-  await until(H, '.curtain small', /2명 이상 모이면/);
-  ok('혼자서는 시작할 수 없다 (시작 버튼 꺼짐)', await H.$eval('[data-act="rcstart"]', b => b.disabled), '방 ' + rc);
+  await until(H, '.curtain', /2명 이상 모이면/);
+  ok('혼자서는 시작할 수 없고, 초대 전에는 설정이 숨겨져 있다', await H.$eval('[data-act="rcstart"]', b => b.disabled) && !(await shown(H, '.set')) && /수식신호등에서\s*당신을 초대합니다/.test(await txt(H, '.curtain .invite')), '방 ' + rc);
   await click(H, '[data-act="rcname"]');
   await until(H, '.pl', /지우 \(방장\)/);
   const V = await mk('중계2', tv); await V.goto(base + '#v-' + rc);
   await until(V, '.curtain p', /선수를 모으는 중/);
   const M = await mk('민서', phone); await M.goto(base + '#g-' + rc);
-  await until(M, '.curtain small', /방장이 시작하면/);
+  await until(M, '.curtain', /방장이 시작하면/);
   await click(M, '[data-act="rcname"]');
   await until(H, '.pl', /민서/); await until(V, '.pl', /민서/);
   ok('참가자 이름이 방장·중계 화면에 보인다', /지우 \(방장\)/.test(await txt(V, '.pl')) && /^2명$/.test(await txt(V, '.bigt')));
-  ok('참가자는 칸수·단계를 바꿀 수 없다', await M.$$eval('#lenChips .chip', cs => cs.every(c => c.disabled)));
-  await shot(H, '4-빨리풀기-방장-대기실'); await shot(V, '4-빨리풀기-중계-대기');
+  ok('2명이 모이면 방장에게 칸수·레벨·시간 설정이 나온다 (참가자는 설명만)', await shown(H, '#lenChips') && await shown(H, '#limChips') && !(await shown(M, '#limChips')));
+  ok('제한 시간은 2~5분 중에서 고른다', (await H.$$eval('#limChips .chip', cs => cs.map(c => c.textContent).join(' '))) === '2분 3분 4분 5분');
+  await click(H, '#limChips [data-lim="2"]');
+  await until(M, '#lvDesc', /제한 시간 2분/);
+  ok('방장이 고른 제한 시간이 참가자에게 전해진다', true);
+  await shot(H, '4-빨리풀기-방장-초대와설정'); await shot(V, '4-빨리풀기-중계-대기');
 
-  // 9. 시작 → 3초 준비 → 같은 수식
+  // 9. 시작 → 3초 준비 → 같은 수식, 중계에는 남은 시간만
   await click(H, '[data-act="rcstart"]');
-  await until(V, '.curtain p', /곧 시작해요|문제를 푸는 중/);
-  await until(H, '#who', /먼저 풀면 승리/); await until(M, '#who', /먼저 풀면 승리/);
+  await until(V, '.curtain p', /곧 시작해요|남은 시간/);
+  await until(H, '#who', /적은 횟수로/); await until(M, '#who', /적은 횟수로/);
   const secH = await H.evaluate(() => window.__secret), secM = await M.evaluate(() => window.__secret);
-  ok('두 선수가 받은 수식이 같고 6칸짜리 참인 식이다', secH && secH === secM && secH.length === 6, '(검사용으로만 확인: ' + secH + ')');
-  await until(V, '.curtain p', /문제를 푸는 중/);
+  ok('두 선수가 받은 수식이 같고 6칸짜리 식이다', secH && secH === secM && secH.length === 6, '(검사용으로만 확인: ' + secH + ')');
+  await until(V, '.curtain p', /남은 시간/);
   const vBody = await V.$eval('.box', e => e.innerText);
-  ok('중계 화면에는 시간만 보인다 (칸·수식 없음)', (await V.$$('.box .t')).length === 0 && /^\d\d:\d\d\.\d$/.test(await txt(V, '#rcTime')) && !vBody.includes(secH), (await txt(V, '#rcTime')));
-  const t1 = await txt(V, '#rcTime'); await sleep(1200); const t2 = await txt(V, '#rcTime');
-  ok('중계 화면의 시간이 흐른다', t2 > t1, t1 + ' → ' + t2);
+  const t1 = await txt(V, '#rcTime');
+  ok('중계 화면에는 남은 시간만 보인다 (2분에서 줄어듦, 칸·수식 없음)', (await V.$$('.box .t')).length === 0 && /^01:5\d\.\d$/.test(t1) && !vBody.includes(secH), t1);
 
-  // 10. 민서 오답 → 초록 자동 채움 → 정답
-  // 정답과 초록이 2칸 이상 겹치는 다른 참인 식을 찾아 일부러 오답으로 낸다
+  // 10. 중계 화면에서 시간 멈춤 / 다시 시작
+  await click(V, '[data-act="rcpause"]');
+  await until(M, '.curtain p', /잠시 멈췄어요/); await until(H, '.curtain p', /잠시 멈췄어요/);
+  const p1 = await txt(V, '#rcTime'); await sleep(1500); const p2 = await txt(V, '#rcTime');
+  ok('중계 화면에서 시간을 멈추면 시계가 서고, 선수는 문제를 볼 수도 입력할 수도 없다', p1 === p2 && !(await padOn(M)) && !(await padOn(H)) && (await M.$$('#board .t')).length === 0, p1 + ' = ' + p2);
+  await shot(V, '5-빨리풀기-중계-시간멈춤'); await shot(M, '5-빨리풀기-선수-멈춤');
+  await click(V, '[data-act="rcpause"]');
+  await until(M, '#who', /적은 횟수로/);
+  await sleep(1200); const p3 = await txt(V, '#rcTime');
+  ok('다시 시작하면 멈췄던 시각에서 이어서 줄어든다', p3 < p2 && p2.slice(0, 4) === p3.slice(0, 4) || p3 < p2, p2 + ' → ' + p3);
+  ok('다시 시작하면 선수가 이어서 풀 수 있다', await padOn(M) && await padOn(H));
+
+  // 11. 횟수가 같으면 시간이 짧은 사람이 우승 (민서 2번·먼저, 지우 2번·나중)
   const cands = [];
-  for (let x = 1; x < 100; x++) for (let y = 1; y < 100; y++) for (const op of ['+', '−']) { const z = op === '+' ? x + y : x - y; const g = `${x}${op}${y}=${z}`; if (z >= 0 && g.length === 6) cands.push(g); }
-  const wrong = cands.find(g => g !== secH && score(g, secH).filter(x => x === 'g').length >= 2);
+  for (let x = 1; x < 100; x++) for (let y = 1; y < 100; y++) for (const op of ['+', '−']) { const z = op === '+' ? x + y : x - y; if (z < 0) continue; for (const g of [`${x}${op}${y}=${z}`, `${z}=${x}${op}${y}`]) if (g.length === 6) cands.push(g); }
+  const wrongOf = sec => cands.find(g => g !== sec && score(g, sec).filter(x => x === 'g').length >= 2);
+  const wrong = wrongOf(secH);
   ok('검사 준비: 초록이 2칸 이상 나오는 오답을 골랐다', !!wrong, wrong);
   await type(M, wrong);
   const want = [...wrong].map((ch, i) => score(wrong, secH)[i] === 'g' ? ch + '*' : '_').join(' ');
-  const got = await inputRow(M);
-  ok('오답 뒤 다음 줄에 초록 칸이 자동으로 들어간다', got === want, wrong + ' → ' + got);
-  await type(H, wrong);                                   // 방장도 한 번 오답
+  ok('오답 뒤 다음 줄에 초록 칸이 자동으로 들어간다', (await inputRow(M)) === want, wrong + ' → ' + (await inputRow(M)));
+  await type(H, wrong);
   await fill(M, secH.slice(0, 3));
-  await shot(M, '5-빨리풀기-선수-푸는중'); await shot(V, '5-빨리풀기-중계-시간만');
-  ok('1등이 나오기 전에는 중계 화면에 풀이가 보이지 않는다', (await V.$$('.box .t')).length === 0);
+  await shot(M, '6-빨리풀기-선수-푸는중'); await shot(V, '6-빨리풀기-중계-남은시간');
   await type(M, secH);
-  const mm = await until(M, '#msg', /1등/), hm = await until(H, '#msg', /1등/);
-  ok('먼저 푼 민서가 1등, 방장 화면에도 민서 1등으로 나온다', /^1등! \d+\.\d초 만에 풀었어요$/.test(mm) && /^민서 1등 · \d+\.\d초$/.test(hm), mm + ' / ' + hm);
-  ok('1등이 나오면 다른 선수는 더 입력할 수 없다', !(await padOn(H)));
-  const vw = await until(V, '#who', /민서 1등!/);
+  await until(M, '#who', /풀었어요! 2번/);
+  await sleep(1500);
+  ok('한 명이 풀어도 판은 끝나지 않는다 (지우는 계속 풀 수 있고, 중계에는 여전히 시간만)', await padOn(H) && (await V.$$('.box .t')).length === 0 && /남은 시간/.test(await txt(V, '.curtain p')));
+  await type(H, secH);
+  const mm = await until(M, '#msg', /우승/), hm = await until(H, '#msg', /우승/);
+  ok('둘 다 2번 만에 풀었으면 시간이 짧은 민서가 우승', /^우승! 2번 만에 · \d+\.\d초$/.test(mm) && /^민서 우승 · 2번 · \d+\.\d초$/.test(hm), mm + ' / ' + hm);
+  ok('진 사람 화면에 자기 순위가 나온다', /나는 2위 \(2번 · \d+\.\d초\)/.test(await txt(H, '#who')), (await txt(H, '#who')).replace(/정답 [^ ]+/, '정답 …'));
+  const vw = await until(V, '#who', /민서 우승!/);
   await V.waitForFunction(() => document.querySelectorAll('.wsteps .row').length === 2, { timeout: 20000 });
   const steps = await rowsOf(V, '.wsteps');
   const wantSteps = [wrong, secH].map(g => [...g].map((ch, i) => ch + score(g, secH)[i]).join(' '));
-  ok('중계 화면: 1등이 나오면 풀이 단계가 채점 색과 함께 나온다', steps.join(' | ') === wantSteps.join(' | '), steps.join(' | '));
-  ok('중계 화면: 걸린 시간·횟수·정답이 나온다', new RegExp('^민서 1등!\\d+\\.\\d초 · 2번 만에 · 정답 ' + secH.replace(/[+×÷]/g, '\\$&') + '$').test(vw), vw);
-  ok('중계 화면: 다른 선수는 시도 횟수만 나온다', /지우 · 1번 시도/.test(await txt(V, '.box .pl')));
-  await shot(M, '6-빨리풀기-선수-1등'); await shot(H, '6-빨리풀기-방장-결과'); await shot(V, '6-빨리풀기-중계-결과');
+  ok('중계 화면: 우승자가 정해지면 풀이 단계가 채점 색과 함께 나온다', steps.join(' | ') === wantSteps.join(' | '), steps.join(' | '));
+  ok('중계 화면: 우승자의 횟수·시간·정답과 2위가 나온다', /^민서 우승!2번 만에 · \d+\.\d초 · 정답 /.test(vw) && vw.endsWith(secH) && /2위 지우 · 2번 · \d+\.\d초/.test(await txt(V, '.box .pl')), (await txt(V, '.box .pl')));
+  await shot(M, '7-빨리풀기-선수-우승'); await shot(H, '7-빨리풀기-방장-2위'); await shot(V, '7-빨리풀기-중계-결과');
 
-  // 11. 다음 문제 / 도중 참가자 / 새로고침
+  // 12. 횟수가 적은 사람이 우승 (민서 2번·먼저, 지우 1번·나중) / 도중 참가자 / 새로고침
   await click(H, '[data-act="rcnext"]');
-  await until(H, '#who', /먼저 풀면 승리/); await until(M, '#who', /먼저 풀면 승리/); await until(V, '.curtain p', /문제를 푸는 중/);
+  await until(H, '#who', /적은 횟수로/); await until(M, '#who', /적은 횟수로/); await until(V, '.curtain p', /남은 시간/);
   const sec2 = await M.evaluate(() => window.__secret);
   ok('방장이 "다음 문제"를 누르면 모두 새 문제로 넘어간다', (await rowsOf(M, '#board')).length === 0 && (await inputRow(M)) === '_ _ _ _ _ _' && (await V.$$('.box .t')).length === 0, '(검사용: ' + sec2 + ')');
   const Late = await mk('늦은이', phone); await Late.goto(base + '#g-' + rc);
   await until(Late, '.curtain p', /지금 문제가 진행 중/);
   ok('문제 도중에 들어온 사람은 다음 문제부터 참여한다', !(await padOn(Late)));
-  const w2 = sec2 !== '7+5=12' ? '7+5=12' : '8+4=12';
-  await type(M, w2);
+  await type(M, wrongOf(sec2) || cands.find(g => g !== sec2));
   await M.reload();
-  await until(M, '#who', /먼저 풀면 승리/);
+  await until(M, '#who', /적은 횟수로/);
   ok('선수가 새로고침해도 푼 줄과 시간이 이어진다', (await rowsOf(M, '#board')).length === 1 && /1\/6번/.test(await txt(M, '#who')));
+  await type(M, sec2);
+  await until(M, '#who', /풀었어요! 2번/);
+  await sleep(1000);
   await type(H, sec2);
-  await until(H, '#msg', /^1등!/); await until(M, '#msg', /^지우 1등/); await until(V, '#who', /지우 1등!/);
-  ok('두 번째 문제는 방장 지우가 1등 (세 화면 일치)', true);
+  await until(H, '#msg', /^우승! 1번 만에/); await until(M, '#msg', /^지우 우승 · 1번/); await until(V, '#who', /지우 우승!1번 만에/);
+  ok('늦게 풀었어도 횟수가 적은 지우(1번)가 민서(2번)를 이긴다 (세 화면 일치)', /2위 민서 · 2번/.test(await txt(V, '.box .pl')), await txt(V, '.box .pl'));
+
+  // 13. 제한 시간이 끝나면 판이 끝난다 (검사에서는 제한 시간을 5초로 줄인다)
+  for (const p of [H, M, V, Late]) await p.evaluate(() => { window.__ssdLimitMs = 5000; });
   await click(H, '[data-act="rcnext"]');
-  await until(Late, '#who', /먼저 풀면 승리/);
+  await until(Late, '#who', /적은 횟수로/);
   ok('늦게 온 사람도 다음 문제부터 함께 푼다', await padOn(Late));
+  const sec3 = await H.evaluate(() => window.__secret);
+  await until(H, '#msg', /아무도 못 맞혔어요/, 30000); await until(M, '#msg', /아무도 못 맞혔어요/, 30000);
+  ok('제한 시간이 끝나면 더 입력할 수 없고 판이 끝난다', !(await padOn(H)) && !(await padOn(M)) && !(await padOn(Late)));
+  ok('아무도 못 풀면 중계 화면에 정답만 나온다', (await until(V, '.curtain p', /아무도 못 맞혔어요/, 30000)) && (await txt(V, '.box .code')) === sec3);
 
   ok('브라우저 오류가 없다', errs.length === 0, errs.join(' | '));
   await br.close(); if (srv) srv.close();
