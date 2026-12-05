@@ -161,6 +161,8 @@ module.exports = async function (h) {
   await until(S, '#who', /내 차례 · 말 2개/, 20000);
   await expire(S, '__ssdLimitMs', 'place');
   await phase(F, /pick/); await phase(S, /pick/);
+  // 안내 문구와 관전 화면이 바뀔 때까지 기다린다
+  await until(S, '#msg', /시간 초과/, 20000).catch(() => ''); await until(W, '#who', /3라운드: .* 승 \(시간 초과\)/, 20000).catch(() => '');
   ok('놓는 시간을 넘기면 그 라운드를 진다 (2:1)', await sc(F) === '2:1' && /졌어요 \(시간 초과\)/.test(await txt(S, '#msg')) && /3라운드: .* 승 \(시간 초과\)/.test(await txt(W, '#who')));
   await lk(S, 'pks');
   await until(F, '#who', /내 차례 · 말 1개/, 20000);
