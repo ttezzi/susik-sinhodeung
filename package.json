@@ -1,6 +1,6 @@
 {
   "name": "susik-sinhodeung",
   "private": true,
-  "scripts": { "test": "node tests/e2e.js" },
+  "scripts": { "test": "node tests/link-rules.js && node tests/e2e.js" },
   "devDependencies": { "puppeteer-core": "^24.0.0" }
 }

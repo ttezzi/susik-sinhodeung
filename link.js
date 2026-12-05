@@ -1,0 +1,674 @@
+/* 색길잇기: 같은 색 말 두 개를 길로 잇는 2인 대전.
+   번갈아 말을 놓다가, 상대가 놓은 판이 풀 수 없다고 보면 "불가능"을 선언한다.
+   방금 놓은 사람이 5분 안에 모든 색을 길로 이어 보이면 1점, 못 하면 선언한 사람이 1점. 3점을 먼저 따면 이긴다.
+
+   숨길 정보가 없어서 연결은 단순하다. 각자 자기 기록(놓은 말, 선언, 증명 그림, 선후공 선택)만 올리고,
+   모든 기기가 두 사람의 기록을 같은 규칙 함수(replay)로 합쳐 같은 판을 만든다.
+   방장은 씨앗값을 올리고, 막힌 칸과 1라운드 선공은 그 값에서 나온다.
+
+   이 파일의 앞부분(rules)은 화면 없이 돌아가는 순수 함수다. tests/link-rules.js 가 node 로 검사한다. */
+(function (root) {
+  'use strict';
+
+  /* ---------- 규칙 (순수 함수) ---------- */
+  var N = 7, NN = 49, NC = 14, MINLEN = 6, WIN = 3, NBLK = 4;
+  var NAMES = ['가', '나', '다', '라', '마', '바', '사', '아', '자', '차', '카', '타', '파', '하'];
+  var HEX = ['#e5484d', '#f76b15', '#ffc53d', '#a6d936', '#30a46c', '#12a594', '#5ec8f2', '#3e63dd', '#8e4ec6', '#e93d82', '#f5a9c8', '#ad7f58', '#9ba1a6', '#f2f2f2'];
+  var INK = ['#fff', '#fff', '#241a00', '#17210a', '#fff', '#fff', '#06222e', '#fff', '#fff', '#fff', '#3a0d20', '#fff', '#111', '#111'];
+
+  function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function isCell(c) { return typeof c === 'number' && c >= 0 && c < NN && (c | 0) === c; }
+  function isCol(k) { return typeof k === 'number' && k >= 0 && k < NC && (k | 0) === k; }
+  function nbs(c) { var r = (c / N) | 0, x = c % N, o = []; if (r > 0) o.push(c - N); if (r < N - 1) o.push(c + N); if (x > 0) o.push(c - 1); if (x < N - 1) o.push(c + 1); return o; }
+  function adj(a, b) { var d = Math.abs(a - b); return d === N || (d === 1 && ((a / N) | 0) === ((b / N) | 0)); }
+  function other(p) { return p === 'A' ? 'B' : 'A'; }
+
+  /* 막힌 칸을 뺀 나머지가 한 덩어리이고, 막다른 칸(이웃 빈 칸이 하나뿐)이 없는가 */
+  function boardOk(blk) {
+    var free = [], i;
+    for (i = 0; i < NN; i++) if (blk.indexOf(i) < 0) free.push(i);
+    var seen = {}, q = [free[0]], n = 0; seen[free[0]] = 1;
+    while (q.length) { var c = q.pop(); n++; nbs(c).forEach(function (d) { if (!seen[d] && blk.indexOf(d) < 0) { seen[d] = 1; q.push(d); } }); }
+    if (n !== free.length) return false;
+    return free.every(function (c) { return nbs(c).filter(function (d) { return blk.indexOf(d) < 0; }).length >= 2; });
+  }
+  var boards = {};
+  /* 씨앗값으로 막힌 칸 4개를 정한다. 같은 값이면 어느 기기에서나 같은 판이 나온다 */
+  function genBoard(seed) {
+    seed = (+seed || 0) >>> 0;
+    if (boards[seed]) return boards[seed].slice();
+    var R = rng(seed), out = [];
+    for (var t = 0; t < 400; t++) {
+      var set = [];
+      while (set.length < NBLK) { var c = Math.floor(R() * NN); if (set.indexOf(c) < 0) set.push(c); }
+      if (boardOk(set)) { out = set.sort(function (a, b) { return a - b; }); break; }
+    }
+    boards[seed] = out;
+    return out.slice();
+  }
+  function roundSeed(seed, r) { return ((seed >>> 0) ^ Math.imul(r + 1, 0x9E3779B1)) >>> 0; }
+
+  /* 판 상태: at[칸] = -2 막힘, -1 빔, 0~13 색. cnt[색] = 놓인 개수 */
+  function mkState(blk) {
+    var at = [], cnt = [], i;
+    for (i = 0; i < NN; i++) at.push(-1);
+    for (i = 0; i < NC; i++) cnt.push(0);
+    (blk || []).forEach(function (c) { if (isCell(c)) at[c] = -2; });
+    return { at: at, cnt: cnt };
+  }
+  function canPlace(st, c, k) { return isCell(c) && isCol(k) && st.at[c] === -1 && st.cnt[k] < 2; }
+  function put(st, c, k) { st.at[c] = k; st.cnt[k]++; }
+  /* 이번 차례에 놓아야 하는 말의 수: 판의 첫 차례는 1개, 그 뒤로는 서로 다른 색 2개(남은 색이 모자라면 그만큼) */
+  function needOf(st, n) {
+    var colors = st.cnt.filter(function (x) { return x < 2; }).length;
+    var free = st.at.filter(function (x) { return x === -1; }).length;
+    return Math.min(n === 0 ? 1 : 2, colors, free);
+  }
+  /* 한 차례 = [칸, 색, 칸, 색] */
+  function turnOk(st, t, need) {
+    if (!Array.isArray(t) || need < 1 || t.length !== need * 2) return false;
+    for (var i = 0; i < t.length; i += 2) {
+      if (!canPlace(st, t[i], t[i + 1])) return false;
+      for (var j = 0; j < i; j += 2) if (t[j] === t[i] || t[j + 1] === t[i + 1]) return false;
+    }
+    return true;
+  }
+
+  /* 증명 그림: p[색] = 지나는 칸(말에서 시작), x[색] = 하나만 놓인 색의 짝을 놓은 칸 */
+  function sanePf(pf) {
+    var out = { p: {}, x: {} }, k;
+    if (!pf || typeof pf !== 'object') return out;
+    for (k = 0; k < NC; k++) {
+      var a = pf.p && pf.p[k];
+      if (Array.isArray(a) && a.length && a.length <= NN && a.every(isCell)) out.p[k] = a.slice();
+      if (pf.x && isCell(pf.x[k]) && out.p[k]) out.x[k] = pf.x[k];
+    }
+    return out;
+  }
+  function pathDone(st, pf, k) {
+    var p = pf.p[k];
+    if (!p || p.length < 2) return false;
+    var last = p[p.length - 1];
+    return st.cnt[k] === 2 ? st.at[last] === k : pf.x[k] === last;
+  }
+  function checkPath(st, pf, k, used) {
+    var p = pf.p[k] || [], r = { len: p.length, ok: false, done: false, why: '' }, i, bad = '';
+    if (!p.length) { r.why = 'none'; return r; }
+    if (st.at[p[0]] !== k) bad = 'start';
+    for (i = 0; i < p.length; i++) {
+      if (i && !adj(p[i - 1], p[i])) bad = bad || 'gap';
+      if (used[p[i]]) bad = bad || 'cross';
+      used[p[i]] = 1;
+      if (i > 0 && i < p.length - 1 && st.at[p[i]] !== -1) bad = bad || 'block';
+    }
+    var last = p[p.length - 1];
+    var end = p.length >= 2 && (st.cnt[k] === 2 ? st.at[last] === k : (st.at[last] === -1 && pf.x[k] === last));
+    if (!end) bad = bad || 'open';
+    r.done = !bad;
+    if (!bad && p.length < MINLEN) bad = 'short';
+    r.why = bad; r.ok = !bad;
+    return r;
+  }
+  /* 판에 놓인 모든 색이 겹치지 않는 6칸 이상의 길로 이어졌는가 */
+  function checkProof(st, pf) {
+    pf = sanePf(pf);
+    var used = {}, per = {}, ok = true, any = false;
+    for (var k = 0; k < NC; k++) if (st.cnt[k] > 0) {
+      any = true; per[k] = checkPath(st, pf, k, used);
+      if (!per[k].ok) ok = false;
+    }
+    return { ok: ok && any, per: per };
+  }
+  function pfCopy(pf) { var o = { p: {}, x: {} }, k; for (k in pf.p) o.p[k] = pf.p[k].slice(); for (k in pf.x) o.x[k] = pf.x[k]; return o; }
+  /* 색 k 의 길에 칸 c 를 더한다(또는 되돌린다). 성공하면 {pf, kind}, 안 되면 {err} */
+  function pfStep(st, pf, k, c) {
+    if (!isCell(c) || !isCol(k) || !st.cnt[k]) return { err: 'bad' };
+    var p = (pf.p[k] || []).slice(), o = pfCopy(pf);
+    function out(kind) {
+      if (p.length) o.p[k] = p; else delete o.p[k];
+      if (o.x[k] !== undefined && o.x[k] !== p[p.length - 1]) delete o.x[k];
+      return { pf: o, kind: kind };
+    }
+    if (!p.length) { if (st.at[c] !== k) return { err: 'start' }; p = [c]; return out('start'); }
+    var i = p.indexOf(c);
+    if (i === p.length - 1) return { err: 'same' };
+    if (i >= 0) { p = p.slice(0, i + 1); return out('back'); }
+    if (pathDone(st, pf, k)) return { err: 'done' };
+    if (!adj(p[p.length - 1], c)) return { err: 'far' };
+    if (st.at[c] === -2) return { err: 'block' };
+    if (st.at[c] >= 0 && st.at[c] !== k) return { err: 'stone' };
+    for (var j in pf.p) if (+j !== k && pf.p[j].indexOf(c) >= 0) return { err: 'cross' };
+    p.push(c);
+    return out(st.at[c] === k ? 'done' : 'add');
+  }
+  /* 하나만 놓인 색: 길의 끝 칸에 짝을 놓는다 */
+  function pfExtra(st, pf, k) {
+    var p = pf.p[k] || [], last = p[p.length - 1];
+    if (!isCol(k) || st.cnt[k] !== 1 || p.length < MINLEN || st.at[last] !== -1) return { err: 'no' };
+    var o = pfCopy(pf); o.x[k] = last;
+    return { pf: o, kind: 'done' };
+  }
+  function pfClear(pf, k) { var o = pfCopy(pf); delete o.p[k]; delete o.x[k]; return o; }
+
+  function recOf(rec, P, r) { var x = rec[P][r]; return x && typeof x === 'object' ? x : {}; }
+  /* 두 사람의 기록을 합쳐 지금의 판과 단계를 만든다.
+     기록(라운드마다): t = 내 차례들, call = 불가능을 선언한 차례 번호, pf·pr = 증명 그림과 결과('ok'|'no'),
+     out = 시간 초과로 진 차례 번호, pk = 선공('f')·후공('s') 선택 */
+  function replay(seed, recA, recB) {
+    seed = (+seed || 0) >>> 0;
+    var rec = { A: Array.isArray(recA) ? recA : [], B: Array.isArray(recB) ? recB : [] };
+    var score = { A: 0, B: 0 }, hist = [], first = rng(seed ^ 0x5bd1e995)() < 0.5 ? 'A' : 'B', loser = null, prev = null;
+    function out(o) { o.score = score; o.hist = hist; o.prev = prev; return o; }
+    for (var r = 0; r < WIN * 2 - 1; r++) {
+      if (r > 0) {
+        var pk = recOf(rec, loser, r).pk;
+        if (pk !== 'f' && pk !== 's') return out({ phase: 'pick', round: r, picker: loser, st: prev.st, pf: prev.pf, lastTurn: [] });
+        first = pk === 'f' ? loser : other(loser);
+      }
+      var st = mkState(genBoard(roundSeed(seed, r))), n = 0, lastTurn = [], P, need;
+      for (; ; n++) {
+        P = n % 2 === 0 ? first : other(first);
+        need = needOf(st, n);
+        var tt = recOf(rec, P, r).t, t = Array.isArray(tt) ? tt[n >> 1] : null;
+        if (!turnOk(st, t, need)) break;
+        lastTurn = [];
+        for (var i = 0; i < t.length; i += 2) { put(st, t[i], t[i + 1]); lastTurn.push(t[i]); }
+      }
+      var Q = other(P), rP = recOf(rec, P, r), rQ = recOf(rec, Q, r), win = null, why = '', pf = { p: {}, x: {} };
+      if (n >= 1 && rP.call === n) {
+        pf = sanePf(rQ.pf);
+        if (rQ.pr === 'ok' && checkProof(st, pf).ok) { win = Q; why = 'proved'; }
+        else if (rQ.pr === 'ok' || rQ.pr === 'no') { win = P; why = 'noproof'; }
+        else return out({ phase: 'prove', round: r, first: first, st: st, n: n, caller: P, prover: Q, pf: pf, lastTurn: lastTurn });
+      } else if (rP.out === n) { win = Q; why = 'timeout'; }
+      else return out({ phase: 'place', round: r, first: first, st: st, n: n, mover: P, need: need, pf: pf, lastTurn: lastTurn });
+      score[win]++; loser = other(win);
+      hist.push({ round: r, win: win, why: why, first: first });
+      prev = { round: r, st: st, pf: pf, win: win, why: why };
+      if (score[win] >= WIN) break;
+    }
+    return out({ phase: 'end', round: prev.round, winner: prev.win, st: prev.st, pf: prev.pf, lastTurn: [] });
+  }
+
+  var rules = { N: N, NC: NC, MINLEN: MINLEN, WIN: WIN, NAMES: NAMES, HEX: HEX, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
+  var api = { rules: rules };
+  root.SSDLink = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof document === 'undefined') return;
+
+  /* ---------- 화면과 연결 ---------- */
+  var A = null;               // index.html 이 넘겨준 도우미
+  var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' };
+  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
+  var LK = fresh();
+  var $ = function (id) { return document.getElementById(id); };
+  var pidOf = function (q) { return typeof q.pid === 'string' ? q.pid.slice(0, 16) : ''; };
+  var nm = function (p, role) { var n = p && typeof p.name === 'string' ? p.name.trim().slice(0, 8) : ''; return n || role; };
+  var proofMs = function () { return typeof window.__ssdProofMs === 'number' ? window.__ssdProofMs : 300000; };
+  function on() { return !!A && A.getMode() === 'link'; }
+  function myRec(r) { while (LK.rec.length <= r) LK.rec.push({}); return LK.rec[r]; }
+
+  function peerOf(want, pid, okf) {
+    if (!LK.R) return null;
+    var best = null;
+    LK.R.peers().forEach(function (p) {
+      var q = p.presence || {};
+      if (p.sameTab || q.g !== 'lk' || q.code !== LK.code || q.role !== want || q.left) return;
+      if (pid && pidOf(q) !== pid) return;
+      if (okf && !okf(q)) return;
+      if (!best || p.updatedAt > best.updatedAt) best = p;
+    });
+    return best ? Object.assign({}, best.presence) : null;
+  }
+  /* 처음 만난 상대에게 고정한다. 잠깐 사라져도 마지막으로 본 상태로 판을 유지한다 */
+  function opp() {
+    var okPw = LK.role === 'A' && LK.ph && !LK.oppPid ? function (q) { return q.ph === LK.ph; } : null;
+    var o = peerOf(LK.role === 'A' ? 'B' : 'A', LK.oppPid, okPw);
+    if (o) { if (!LK.oppPid && pidOf(o)) LK.oppPid = pidOf(o); LK.lastOpp = o; LK.oppAway = false; LK.awayAt = 0; return o; }
+    if (LK.oppPid && LK.lastOpp && pidOf(LK.lastOpp) === LK.oppPid) { if (!LK.oppAway) LK.awayAt = Date.now(); LK.oppAway = true; return LK.lastOpp; }
+    LK.oppAway = false; LK.awayAt = 0; return null;
+  }
+  function full() {
+    if (LK.role !== 'B') return false;
+    var a = peerOf('A');
+    return !!(a && a.opp && a.opp !== LK.pid);
+  }
+  function started() { return LK.role === 'A' ? LK.go === LK.epoch : LK.seenGo === LK.epoch; }
+
+  function viewWatch() {
+    if (!LK.R) return { phase: LK.status || 'connecting' };
+    var a = peerOf('A'), b, awayA = false, awayB = false;
+    if (a) LK.wA = a; else if (LK.wA) { a = LK.wA; awayA = true; }
+    b = peerOf('B', a && typeof a.opp === 'string' ? a.opp : '');
+    if (b) LK.wB = b; else if (LK.wB && (!a || !a.opp || pidOf(LK.wB) === a.opp)) { b = LK.wB; awayB = true; }
+    if (!a && !b) return { phase: 'wait' };
+    var ep = a ? +a.epoch || 0 : -1;
+    if (!a || !b || (+b.epoch || 0) !== ep || a.go !== ep) return { phase: 'lobby', a: a, b: b, ep: ep };
+    var d = replay(a.seed, a.rec, b.rec);
+    d.a = a; d.b = b; d.ep = ep; d.awayA = awayA; d.awayB = awayB;
+    if (d.phase !== 'end' && (a.fw === ep || b.fw === ep)) { d.phase = 'end'; d.winner = a.fw === ep ? 'A' : 'B'; d.forfeit = true; }
+    return d;
+  }
+  function view() {
+    if (LK.role === 'S') return viewWatch();
+    if (!LK.R) return { phase: LK.status || 'connecting' };
+    if (full()) return { phase: 'full' };
+    var o = opp();
+    if (!o) return { phase: 'wait' };
+    var oe = +o.epoch || 0, me = LK.role;
+    var go = me === 'A' ? LK.go === LK.epoch : (o.go === LK.epoch && oe === LK.epoch);
+    if (!go) return { phase: 'lobby', o: o };
+    var orec = oe === LK.epoch ? o.rec : [];
+    var d = replay(me === 'A' ? LK.seed : o.seed, me === 'A' ? LK.rec : orec, me === 'A' ? orec : LK.rec);
+    d.o = o; d.ep = LK.epoch;
+    var fwMe = LK.fw === LK.epoch, fwOpp = o.fw === LK.epoch && oe === LK.epoch;
+    if (d.phase !== 'end' && (fwMe || fwOpp)) { d.phase = 'end'; d.winner = fwMe ? me : other(me); d.forfeit = true; }
+    return d;
+  }
+
+  function push() {
+    if (!LK.R) return;
+    var pr = LK.role === 'S' ? { g: 'lk', code: LK.code, role: 'S' }
+      : { g: 'lk', code: LK.code, role: LK.role, name: LK.name, made: LK.made, rn: LK.rn, ph: LK.ph || '', left: LK.left, fw: LK.fw, lim: LK.lim, epoch: LK.epoch, go: LK.role === 'A' ? LK.go : null, seed: LK.role === 'A' ? LK.seed : null, pid: LK.pid, opp: LK.oppPid || null, rec: LK.rec };
+    var js = JSON.stringify(pr);
+    if (js === LK.last) return;
+    LK.last = js;
+    LK.R.presence(JSON.parse(js)).catch(function () { LK.last = ''; });
+    if (LK.role !== 'S') try { sessionStorage.setItem('ssd-lk', JSON.stringify({ code: LK.code, role: LK.role, made: LK.made, rn: LK.rn, ph: LK.ph, lim: LK.lim, name: LK.name, pid: LK.pid, oppPid: LK.oppPid, epoch: LK.epoch, seed: LK.seed, go: LK.go, seenGo: LK.seenGo, rec: LK.rec, fw: LK.fw, gKey: LK.gKey, gAt: LK.gAt })); } catch (e) { /* 저장 못 해도 게임은 된다 */ }
+  }
+  function restore(s) {
+    LK.made = !!s.made; LK.rn = typeof s.rn === 'string' ? s.rn.slice(0, 14) : ''; LK.ph = typeof s.ph === 'string' ? s.ph : '';
+    if ([3, 4, 5].indexOf(s.lim) >= 0) LK.lim = s.lim;
+    LK.name = typeof s.name === 'string' ? s.name.slice(0, 8) : ''; LK.pid = typeof s.pid === 'string' ? s.pid : ''; LK.oppPid = typeof s.oppPid === 'string' ? s.oppPid : ''; LK.lockCode = s.code;
+    LK.epoch = +s.epoch || 0; LK.seed = +s.seed || 0; LK.go = typeof s.go === 'number' ? s.go : -1; LK.seenGo = typeof s.seenGo === 'number' ? s.seenGo : -1;
+    LK.rec = Array.isArray(s.rec) ? s.rec.slice(0, 5).map(function (x) { return x && typeof x === 'object' ? x : {}; }) : [];
+    LK.fw = typeof s.fw === 'number' ? s.fw : -1; LK.gKey = typeof s.gKey === 'string' ? s.gKey : ''; LK.gAt = +s.gAt || 0;
+  }
+  function readSession() { try { return JSON.parse(sessionStorage.getItem('ssd-lk') || 'null'); } catch (e) { return null; } }
+  function reset(ep) { LK.epoch = ep; LK.rec = []; LK.seenGo = -1; LK.pend = []; LK.sel = -1; LK.pf = { p: {}, x: {} }; LK.pfKey = ''; LK.act = -1; LK.arm = ''; }
+
+  var curLim = function () { return LK.gKey.charAt(0) === 'v' ? proofMs() : A.limMs(LK.lim); };
+  var msLeft = function () { return LK.gAt ? Math.max(0, curLim() - (Date.now() - LK.gAt)) : curLim(); };
+  var leftFrac = function () { return LK.gAt ? msLeft() / curLim() : 1; };
+
+  /* 단계가 바뀌었는지 보고 시계와 입력 상태를 맞춘다 */
+  function sync() {
+    var d = view(), me = LK.role, S = me === 'S', ep = d.ep || 0, k = '';
+    if (d.phase === 'place') k = 'p' + ep + '-' + d.round + '-' + d.n;
+    else if (d.phase === 'prove') k = 'v' + ep + '-' + d.round;
+    else if (d.phase === 'pick') k = 'k' + ep + '-' + d.round;
+    if (!S && d.phase === 'prove' && d.prover === me && LK.pfKey !== k) { LK.pfKey = k; LK.pf = sanePf(myRec(d.round).pf); LK.act = -1; }
+    if (k === LK.gKey) return d;
+    var was = LK.gKey;
+    LK.gKey = k; LK.gAt = k ? Date.now() : 0; LK.pend = []; LK.sel = -1; LK.arm = ''; LK.drag = false;
+    if (S) return d;
+    if (d.phase === 'place') A.say(d.mover === me ? '내 차례예요' : '');
+    else if (d.phase === 'prove') A.say(d.prover === me ? '상대가 불가능을 선언했어요. 5분 안에 모든 색을 이어 보이세요' : '불가능을 선언했어요. 상대가 증명하는 중이에요');
+    else if (d.phase === 'pick' && d.prev) A.say(d.prev.win === me ? '이번 라운드를 이겼어요 (' + WHY[d.prev.why] + ')' : '이번 라운드를 졌어요 (' + WHY[d.prev.why] + ')', d.prev.win === me ? 'win' : '');
+    else if (d.phase === 'end' && was) A.say(d.forfeit ? (d.winner === me ? '상대가 나가서 내가 이겼어요' : '게임 중에 나가 있어서 졌어요') : d.winner === me ? '내가 이겼어요!' : '상대가 이겼어요', 'win');
+    return d;
+  }
+  function commit() { sync(); push(); render(); }
+
+  /* 상대가 방에서 나갔다: 시작 전이면 자리를 비우고(방장이 나갔으면 방이 사라진다), 게임 중이면 나간 사람이 진다 */
+  function gone() {
+    if (LK.role === 'S' || !LK.R) return;
+    if (started()) { if (LK.fw !== LK.epoch && view().phase !== 'end') { LK.fw = LK.epoch; commit(); } return; }
+    if (LK.role === 'A') { LK.oppPid = ''; LK.lastOpp = null; LK.oppAway = false; LK.oppLeft = false; LK.awayAt = 0; commit(); }
+    else leave().then(function () { A.showList(); A.say('방장이 나가서 방이 사라졌어요', 'bad'); });
+  }
+  function tick() {
+    if (!on() || !LK.R) return;
+    if (LK.role === 'S') { sync(); push(); render(); return; }
+    if (LK.oppPid && !LK.oppLeft && LK.R.peers().some(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'lk' && q.code === LK.code && pidOf(q) === LK.oppPid && q.left; })) {
+      LK.oppLeft = true; gone();
+      if (!on() || !LK.R) return;
+    }
+    var o = opp();
+    if (o) {
+      var ep = +o.epoch || 0;
+      if (LK.role === 'B') { if (typeof o.rn === 'string') LK.rn = o.rn.slice(0, 14); if ([3, 4, 5].indexOf(+o.lim) >= 0) LK.lim = +o.lim; }
+      if (ep > LK.epoch) { reset(ep); A.say('새 게임을 준비해요'); }
+      if (LK.role === 'B' && o.go === LK.epoch && ep === LK.epoch && LK.seenGo !== LK.epoch) { LK.seenGo = LK.epoch; A.say('시작!'); }
+    }
+    commit();
+  }
+  setInterval(function () {
+    if (!on()) return;
+    A.setGauge('lkGauge', leftFrac());
+    var el = $('lkLeft'); if (el) el.textContent = A.dclock(msLeft());
+    if (LK.arm && Date.now() - LK.armAt > 4000) { LK.arm = ''; render(); }
+    if (LK.role === 'S' || !LK.R) return;
+    if (LK.oppAway && LK.awayAt && Date.now() - LK.awayAt > (started() ? AWAY_MS : 20000)) { LK.awayAt = 0; gone(); return; }
+    if (!LK.gAt || Date.now() - LK.gAt < curLim()) return;
+    // 단계 시간이 끝났다
+    var d = view(), me = LK.role;
+    if (d.phase === 'place' && d.mover === me) { myRec(d.round).out = d.n; commit(); }
+    else if (d.phase === 'prove' && d.prover === me) { var r = myRec(d.round); r.pf = LK.pf; r.pr = 'no'; commit(); }
+    else if (d.phase === 'pick' && d.picker === me) { myRec(d.round).pk = 'f'; commit(); }
+  }, 250);
+
+  async function start(role, code, opt) {
+    opt = opt || {};
+    await A.leaveOthers();
+    if (LK.R || LK.status) await leave();
+    if (opt.restore) restore(opt.restore);
+    else { LK.made = !!opt.made; if (opt.lim) LK.lim = opt.lim; LK.rn = opt.rn || ''; LK.ph = opt.ph || ''; }
+    A.setMode('link'); LK.role = role; LK.code = code;
+    var b = document.body.classList; b.remove('home', 'race', 'ctl'); b.add('link'); b.toggle('watch', role === 'S');
+    if (LK.lockCode !== code) { LK.oppPid = ''; LK.lockCode = code; }
+    if (!LK.pid) LK.pid = A.newCode() + A.newCode() + A.newCode();
+    if (!LK.name) LK.name = A.myName();
+    if (!(role === 'A' && LK.made)) try { history.replaceState(null, '', '#' + (role === 'S' ? 'x-' : 'c-') + code); } catch (e) { /* 주소를 못 바꿔도 된다 */ }
+    LK.R = null; LK.status = 'connecting';
+    render();
+    var room = await A.getRoom(), R = null;
+    if (!room) { LK.status = 'noroom'; render(); return; }
+    try { R = await room.join('ssd-' + code); } catch (e) { LK.status = 'noroom'; render(); return; }
+    if (!on() || LK.code !== code || LK.status !== 'connecting') { try { R.leave(); } catch (e) { /* 그새 나갔다 */ } return; }
+    LK.R = R; LK.status = ''; LK.last = '';
+    LK.unsub = R.onPeers(tick);
+    push(); tick();
+  }
+  async function leave() {
+    if (LK.pushT) { clearTimeout(LK.pushT); LK.pushT = null; }
+    // 선수가 스스로 나갈 때는 '나갔다'를 먼저 알린다
+    if (LK.R && LK.role !== 'S') { LK.left = true; push(); await new Promise(function (r) { setTimeout(r, 300); }); }
+    try { if (LK.unsub) LK.unsub(); } catch (e) { /* 이미 끊김 */ }
+    try { if (LK.R) await LK.R.leave(); } catch (e) { /* 이미 끊김 */ }
+    Object.assign(LK, fresh());
+    document.body.classList.remove('watch', 'link');
+    try { sessionStorage.removeItem('ssd-lk'); } catch (e) { /* 없음 */ }
+    if (/^#[cx]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+  }
+  function watchUrl() { return location.href.split('#')[0] + '#x-' + LK.code; }
+
+  /* ---------- 그리기 ---------- */
+  function stone(k, cls) { return '<i class="lkst' + (cls || '') + '" style="background:' + HEX[k] + ';color:' + INK[k] + '">' + NAMES[k] + '</i>'; }
+  var cx = function (c) { return (c % N) + 0.5; }, cy = function (c) { return ((c / N) | 0) + 0.5; };
+  function svgInner(pf, act) {
+    var h = '', k, top = '';
+    for (k in pf.p) {
+      var p = pf.p[k], line = '<polyline class="lkl' + (+k === act ? ' on' : '') + '" data-k="' + k + '" data-n="' + p.length + '" stroke="' + HEX[k] + '" points="' + p.map(function (c) { return cx(c) + ',' + cy(c); }).join(' ') + '"/>';
+      if (+k === act) top = line; else h += line;
+    }
+    h += top;
+    for (k in pf.x) h += '<g class="lkx" data-k="' + k + '"><circle cx="' + cx(pf.x[k]) + '" cy="' + cy(pf.x[k]) + '" r=".35" fill="' + HEX[k] + '" stroke="#ecd7a4" stroke-width=".05" stroke-dasharray=".12 .08"/><text x="' + cx(pf.x[k]) + '" y="' + cy(pf.x[k]) + '" fill="' + INK[k] + '">' + NAMES[k] + '</text></g>';
+    return h;
+  }
+  function boardHtml(d, o) {
+    var st = d.st, h = '<div class="lkb"><div class="lkg' + (o.draw ? ' draw' : '') + '" id="lkGrid">';
+    for (var c = 0; c < NN; c++) {
+      var at = st.at[c], pk = -1;
+      (o.pend || []).forEach(function (x) { if (x[0] === c) pk = x[1]; });
+      h += '<button type="button" class="lkc' + (at === -2 ? ' blk' : '') + (d.lastTurn && d.lastTurn.indexOf(c) >= 0 ? ' new' : '') + '" data-c="' + c + '"' + (at >= 0 ? ' data-k="' + at + '"' : pk >= 0 ? ' data-pk="' + pk + '"' : '') + ' aria-label="' + (((c / N) | 0) + 1) + '행 ' + (c % N + 1) + '열' + (at === -2 ? ' 막힌 칸' : at >= 0 ? ' ' + NAMES[at] : '') + '">' + (at >= 0 ? stone(at) : pk >= 0 ? stone(pk, ' pd') : '') + '</button>';
+    }
+    return h + '</div><svg class="lks" id="lkSvg" viewBox="0 0 7 7" aria-hidden="true">' + svgInner(o.pf, o.act) + '</svg></div>';
+  }
+  /* 증명 화면의 색 칩: 판에 놓인 색마다 지금 상태를 보여 준다 */
+  function chipsHtml(d, pf, act, mine) {
+    var chk = checkProof(d.st, pf), h = '';
+    for (var k = 0; k < NC; k++) if (d.st.cnt[k]) {
+      var r = chk.per[k], txt = r.ok ? '이음 ✓' : !r.len ? '안 이음' : r.done ? r.len + '칸 · 6칸 이상 필요' : r.len + '칸 · 잇는 중';
+      h += '<' + (mine ? 'button type="button" data-lk="col"' : 'span') + ' class="lkchip' + (k === act ? ' on' : '') + (r.ok ? ' ok' : '') + '" data-k="' + k + '" data-st="' + (r.ok ? 'ok' : r.len ? 'part' : 'none') + '">' + stone(k) + '<span>' + txt + '</span></' + (mine ? 'button' : 'span') + '>';
+    }
+    return h;
+  }
+  function proveCtrl(d) {
+    var pf = LK.pf, k = LK.act, ok = checkProof(d.st, pf).ok, p = k >= 0 ? pf.p[k] || [] : [];
+    var canX = k >= 0 && !pfExtra(d.st, pf, k).err && pf.x[k] === undefined;
+    return (k >= 0 && d.st.cnt[k] === 1 ? '<button type="button" class="new" data-lk="ext"' + (canX ? '' : ' disabled') + '>여기에 짝 놓기</button>' : '')
+      + '<button type="button" class="ghost" data-lk="clr"' + (p.length ? '' : ' disabled') + '>이 색 지우기</button>'
+      + '<button type="button" class="ghost" data-lk="clra"' + (Object.keys(pf.p).length ? '' : ' disabled') + '>전부 지우기</button>'
+      + '<button type="button" class="go" data-lk="sub"' + (ok ? '' : ' disabled') + '>증명 제출</button>'
+      + '<button type="button" class="ghost" data-lk="giveup">' + (LK.arm === 'giveup' ? '한 번 더 누르면 포기해요' : '포기') + '</button>';
+  }
+  function render() {
+    if (!on()) return;
+    var d = view(), me = LK.role, S = me === 'S', e = A.esc, who = '', board = '', ctrl = '';
+    var info = (S ? '관전 화면' : '색길잇기') + ' · ' + (LK.rn || '방 ' + LK.code) + (S ? '' : ' · ' + LK.name) + (LK.oppAway ? ' · 상대 연결이 끊겼어요(돌아오면 이어져요)' : '');
+    var name = function (r) { return S ? e(nm(r === 'A' ? d.a : d.b, r)) : r === me ? e(LK.name || me) : e(nm(d.o, r)); };
+    var mine = function (r) { return !S && r === me; };
+    var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
+    if (d.phase === 'noroom') {
+      board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
+    } else if (d.phase === 'full') {
+      board = '<div class="curtain"><p>이 방은 이미 두 사람이 게임 중이에요</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-lk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-lk="tolist">목록으로</button></div>';
+    } else if (d.phase === 'connecting' || d.phase === 'wait') {
+      if (S) board = '<div class="curtain"><p>방 ' + e(LK.code) + ' 관전 준비 중</p><small>' + (LK.R ? '선수들이 들어오면 여기에 보여요' : '연결 중…') + '</small></div>';
+      else if (me === 'A') board = '<div class="curtain"><p class="invite">색길잇기 방을 만들었어요</p><div class="code" data-code="' + e(LK.code) + '">' + e(LK.rn || LK.code) + '</div><small>' + (LK.ph ? '비밀번호 방 · ' : '') + (d.phase === 'connecting' ? '연결 중…' : '대기방 목록에 올라갔어요. 친구가 목록에서 이 방을 골라 들어오면 시작할 수 있어요.') + '</small><button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button></div>';
+      else board = '<div class="curtain"><p>방 ' + e(LK.code) + '에 들어가는 중</p><small>잠시만 기다려 주세요</small></div>';
+    } else if (d.phase === 'lobby') {
+      if (S) {
+        var ready = !!d.a && !!d.b;
+        board = '<div class="curtain"><p>' + (ready ? '두 사람이 모두 입장했어요' : '선수가 들어오기를 기다리는 중') + '</p><div class="pl">' + (d.a ? '<span class="pn">' + name('A') + ' (방장)</span>' : '') + (d.b ? '<span class="pn">' + name('B') + '</span>' : '') + '</div><small>방장이 시작을 누르면 여기에 판이 보여요</small></div>';
+      } else {
+        var tag = function (r) { return r === 'A' ? ' (방장)' : ''; };
+        board = '<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">' + name(me) + tag(me) + '</span><span class="pn">' + name(other(me)) + tag(other(me)) + '</span></div><small>' + (me === 'A' ? '시작을 누르면 1라운드가 열려요. 선공은 무작위로 정해져요.' : '방장이 시작을 누르면 1라운드가 열려요.') + ' 놓기는 차례마다 ' + LK.lim + '분, 3점을 먼저 따면 이겨요.</small>' + (me === 'A' ? '<button type="button" class="go" data-lk="go">시작</button>' : '') + '<button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button></div>';
+      }
+    } else {
+      var sc = d.score, first = S ? 'A' : me, sub = (d.round + 1) + '라운드 · ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + name(other(first)) + ' · 3점 먼저';
+      var away = S ? (d.awayA ? ' · ' + name('A') + ' 님 연결 끊김' : '') + (d.awayB ? ' · ' + name('B') + ' 님 연결 끊김' : '') : '';
+      var clock = ' · 남은 시간 <span id="lkLeft">' + A.dclock(msLeft()) + '</span>', bar = A.gauge('lkGauge', leftFrac());
+      var pf = d.pf, act = -1, draw = false, pend = [], below = '';
+      if (d.phase === 'place') {
+        var my = mine(d.mover);
+        who = (my ? (d.need ? '내 차례 · 말 ' + d.need + '개를 놓으세요' : '놓을 말이 없어요 · 불가능을 선언하세요') : name(d.mover) + ' 님 차례' + (S ? ' · 말 ' + d.need + '개' : ' · 기다려 주세요')) + '<small>' + sub + clock + away + '</small>' + bar;
+        if (my) {
+          pend = LK.pend;
+          var usedK = pend.map(function (x) { return x[1]; });
+          for (var k = 0; k < NC; k++) {
+            var leftN = 2 - d.st.cnt[k] - (usedK.indexOf(k) >= 0 ? 1 : 0), dis = d.st.cnt[k] >= 2 || usedK.indexOf(k) >= 0 || pend.length >= d.need;
+            below += '<button type="button" class="lkchip' + (k === LK.sel ? ' on' : '') + '" data-lk="pal" data-k="' + k + '"' + (dis ? ' disabled' : '') + ' aria-label="' + NAMES[k] + ' 색 말, ' + leftN + '개 남음">' + stone(k) + '<span>×' + leftN + '</span></button>';
+          }
+          below = '<div class="lkp" id="lkPal">' + below + '</div><small class="lktip">색을 고르고 빈 칸을 누르면 놓여요. 놓은 말을 다시 누르면 거둬요.' + (d.n >= 1 ? ' 상대가 놓은 판을 풀 수 없다고 보면 말을 놓지 말고 불가능을 선언하세요.' : '') + '</small>';
+          ctrl = (d.need ? '<button type="button" class="go" data-lk="put"' + (pend.length === d.need ? '' : ' disabled') + '>놓기 확정 (' + pend.length + '/' + d.need + ')</button>' : '')
+            + (d.n >= 1 ? '<button type="button" class="ghost" data-lk="call"' + (pend.length ? ' disabled' : '') + '>' + (LK.arm === 'call' ? '한 번 더 누르면 선언해요' : '불가능 선언') + '</button>' : '');
+        }
+      } else if (d.phase === 'prove') {
+        var mp = mine(d.prover);
+        if (mp) { pf = LK.pf; act = LK.act; draw = true; }
+        who = (mp ? '증명하세요 · 색마다 선을 이어요' : name(d.prover) + ' 님이 증명하는 중') + '<small>' + sub + ' · ' + name(d.caller) + ' 님이 불가능을 선언' + clock + away + '</small>' + bar;
+        below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, act, mp) + '</div><small class="lktip">' + (mp ? '색을 고른 뒤 그 색 말에서 시작해 칸을 끌거나 하나씩 눌러 선을 이으세요. 양 끝 말을 포함해 6칸 이상이어야 하고, 선끼리 겹칠 수 없어요. 하나만 놓인 색은 선 끝에 짝을 놓아요.' : '모든 색을 겹치지 않는 6칸 이상의 선으로 이으면 증명 성공이에요.') + '</small>';
+        if (mp) ctrl = proveCtrl(d);
+      } else {
+        var pv = d.prev, res = pv ? (pv.round + 1) + '라운드: ' + name(pv.win) + ' 승 (' + WHY[pv.why] + ')' : '';
+        if (d.phase === 'pick') {
+          who = res + '<small>' + sub + ' · ' + (mine(d.picker) ? '다음 라운드의 선공·후공을 고르세요' : name(d.picker) + ' 님이 선공·후공을 고르는 중') + clock + away + '</small>' + bar;
+          if (mine(d.picker)) ctrl = '<button type="button" class="go" data-lk="pkf">선공으로 시작</button><button type="button" class="go" data-lk="pks">후공으로 시작</button>';
+        } else {
+          who = (d.forfeit ? name(d.winner) + ' 님 승리 (상대가 나감)' : '게임 끝 · ' + name(d.winner) + ' 님 우승') + '<small>' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + name(other(first)) + (res && !d.forfeit ? ' · ' + res : '') + away + '</small>';
+          if (me === 'A') ctrl = '<button type="button" class="go" data-lk="new">새 게임</button>';
+        }
+        if (pv) below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, -1, false) + '</div>';
+      }
+      if (!S && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button>';
+      board = boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend }) + below;
+      // 끄는 동안에는 판을 새로 만들지 않고 선과 칩만 바꾼다(손가락 밑의 칸이 사라지면 끌기가 끊긴다)
+      if (LK.drag && draw && $('lkSvg') && $('lkChips')) {
+        $('lkSvg').innerHTML = svgInner(pf, act); $('lkChips').innerHTML = chipsHtml(d, pf, act, true); $('ctrl').innerHTML = ctrl;
+        return;
+      }
+    }
+    A.paint(who, board, ctrl + back, info, false, {});
+    if (LK.shake >= 0) { var cell = document.querySelector('.lkc[data-c="' + LK.shake + '"]'); if (cell) cell.classList.add('no'); LK.shake = -1; }
+  }
+
+  /* ---------- 입력 ---------- */
+  function act(a, b) {
+    var d = view(), me = LK.role, k = b && b.dataset.k !== undefined ? +b.dataset.k : -1, r;
+    if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
+    if (a === 'towatch') { start('S', LK.code); return; }
+    if (a === 'tolist') { leave().then(function () { A.showList(); }); return; }
+    if (me === 'S' || !LK.R) return;
+    if (a === 'go') {
+      if (me !== 'A' || d.phase !== 'lobby' || LK.oppAway) return;
+      LK.go = LK.epoch; LK.rec = []; LK.seed = typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647);
+      A.say('시작!'); commit(); return;
+    }
+    if (a === 'new') {
+      if (me !== 'A' || d.phase !== 'end') return;
+      var o = opp();
+      if (!o || LK.oppAway) { LK.oppPid = ''; LK.lastOpp = null; LK.oppAway = false; LK.oppLeft = false; }
+      reset(Math.max(LK.epoch, o ? +o.epoch || 0 : 0) + 1); LK.go = -1;
+      A.say('새 게임을 준비해요'); commit(); return;
+    }
+    if (d.phase === 'place' && d.mover === me) {
+      if (a === 'pal') { LK.sel = LK.sel === k ? -1 : k; LK.arm = ''; render(); return; }
+      if (a === 'put') {
+        var flat = []; LK.pend.forEach(function (x) { flat.push(x[0], x[1]); });
+        if (!turnOk(d.st, flat, d.need)) { A.say('말 ' + d.need + '개를 놓아야 해요', 'bad'); return; }
+        r = myRec(d.round); if (!Array.isArray(r.t)) r.t = [];
+        r.t[d.n >> 1] = flat; A.say(''); commit(); return;
+      }
+      if (a === 'call') {
+        if (d.n < 1 || LK.pend.length) return;
+        if (LK.arm !== 'call') { LK.arm = 'call'; LK.armAt = Date.now(); render(); return; }
+        myRec(d.round).call = d.n; commit(); return;
+      }
+    }
+    if (d.phase === 'prove' && d.prover === me) {
+      if (a === 'col') { LK.act = k; render(); return; }
+      if (a === 'ext') { r = pfExtra(d.st, LK.pf, LK.act); if (r.err) return; setPf(d, r.pf); render(); return; }
+      if (a === 'clr') { if (LK.act >= 0) setPf(d, pfClear(LK.pf, LK.act)); render(); return; }
+      if (a === 'clra') { setPf(d, { p: {}, x: {} }); render(); return; }
+      if (a === 'sub') {
+        if (!checkProof(d.st, LK.pf).ok) { A.say('아직 이어지지 않은 색이 있어요', 'bad'); return; }
+        r = myRec(d.round); r.pf = pfCopy(LK.pf); r.pr = 'ok'; commit(); return;
+      }
+      if (a === 'giveup') {
+        if (LK.arm !== 'giveup') { LK.arm = 'giveup'; LK.armAt = Date.now(); render(); return; }
+        r = myRec(d.round); r.pf = pfCopy(LK.pf); r.pr = 'no'; commit(); return;
+      }
+    }
+    if (d.phase === 'pick' && d.picker === me && (a === 'pkf' || a === 'pks')) { myRec(d.round).pk = a === 'pkf' ? 'f' : 's'; commit(); }
+  }
+  /* 놓기: 고른 색을 빈 칸에 놓는다(확정 전까지는 내 화면에만 보인다) */
+  function cellClick(c) {
+    var d = view();
+    if (LK.role === 'S' || d.phase !== 'place' || d.mover !== LK.role) return;
+    var i = -1; LK.pend.forEach(function (x, j) { if (x[0] === c) i = j; });
+    if (i >= 0) { LK.pend.splice(i, 1); render(); return; }
+    if (d.st.at[c] !== -1) return;
+    if (LK.pend.length >= d.need) { A.say('이번 차례에는 ' + d.need + '개만 놓을 수 있어요', 'bad'); return; }
+    if (LK.sel < 0) { A.say('먼저 아래에서 색을 고르세요', 'bad'); return; }
+    if (!canPlace(d.st, c, LK.sel) || LK.pend.some(function (x) { return x[1] === LK.sel; })) return;
+    LK.pend.push([c, LK.sel]); LK.sel = -1; LK.arm = ''; A.say(''); render();
+  }
+  /* 증명 그림을 바꾸고, 상대와 관전 화면에 0.4초 안에 전한다 */
+  function setPf(d, pf) {
+    LK.pf = pf; myRec(d.round).pf = pfCopy(pf);
+    if (!LK.pushT) LK.pushT = setTimeout(function () { LK.pushT = null; push(); }, 400);
+  }
+  function ownerOf(pf, c) { for (var k in pf.p) if (pf.p[k].indexOf(c) >= 0) return +k; return -1; }
+  function tryStep(d, k, c, loud) {
+    var r = pfStep(d.st, LK.pf, k, c);
+    if (r.err) { if (loud && r.err !== 'same') { LK.shake = c; if (r.err === 'done') A.say('이 색은 이미 이었어요. 고치려면 선 위의 칸을 눌러 되돌리세요', 'bad'); } return false; }
+    setPf(d, r.pf); return true;
+  }
+  function lastOf(k) { var p = LK.pf.p[k] || []; return p.length ? p[p.length - 1] : -1; }
+  function cellOf(el) { var b = el && el.closest ? el.closest('.lkc') : null; return b ? +b.dataset.c : -1; }
+  function proving() { if (!on() || LK.role === 'S' || !LK.R) return null; var d = view(); return d.phase === 'prove' && d.prover === LK.role ? d : null; }
+  function down(d, c) {
+    var st = d.st, k = st.at[c] >= 0 ? st.at[c] : ownerOf(LK.pf, c);
+    if (k >= 0 && k !== LK.act) {
+      // 다른 색의 말이나 선을 눌렀다: 그 색을 고른다(아직 선이 없고 말을 눌렀으면 거기서 시작)
+      if (LK.act >= 0 && st.at[c] < 0 && ownerOf(LK.pf, c) !== LK.act && rules.adj(lastOf(LK.act), c)) { LK.shake = c; }
+      else { LK.act = k; if (!(LK.pf.p[k] || []).length && st.at[c] === k) tryStep(d, k, c, false); }
+    } else if (k >= 0) {
+      var p = LK.pf.p[k] || [], i = p.indexOf(c);
+      if (!p.length || i < 0 || (i > 0 && i < p.length - 1)) tryStep(d, k, c, true);
+    } else if (LK.act >= 0) tryStep(d, LK.act, c, true);
+    else A.say('먼저 색을 고르세요 (판의 말이나 아래 색을 눌러요)', 'bad');
+    LK.drag = LK.act >= 0 && lastOf(LK.act) === c;
+    LK.arm = '';
+    render();
+  }
+  function move(d, c) {
+    var k = LK.act, base = lastOf(k), ch = false;
+    if (base < 0 || c === base) return;
+    // 빠르게 끌어 칸을 건너뛰었으면 같은 줄의 사이 칸을 차례로 지난다
+    var path = [c], br = (base / N) | 0, bx = base % N, r = (c / N) | 0, x = c % N, s;
+    if (br === r && Math.abs(bx - x) > 1) { path = []; s = x > bx ? 1 : -1; for (var i = bx + s; i !== x + s; i += s) path.push(r * N + i); }
+    else if (bx === x && Math.abs(br - r) > 1) { path = []; s = r > br ? 1 : -1; for (var j = br + s; j !== r + s; j += s) path.push(j * N + x); }
+    for (var q = 0; q < path.length; q++) { if (!tryStep(d, k, path[q], false)) break; ch = true; }
+    if (ch) render();
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var c = cellOf(e.target); if (c < 0) return;
+    var d = proving(); if (!d) return;
+    e.preventDefault();
+    down(d, c);
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!LK.drag) return;
+    var d = proving(); if (!d) { LK.drag = false; return; }
+    var c = cellOf(document.elementFromPoint(e.clientX, e.clientY));
+    if (c >= 0) move(d, c);
+  });
+  ['pointerup', 'pointercancel'].forEach(function (t) { document.addEventListener(t, function () { if (!LK.drag) return; LK.drag = false; if (on()) render(); }); });
+  document.addEventListener('click', function (e) {
+    if (!on() || !e.target.closest) return;
+    var b = e.target.closest('[data-lk]');
+    if (b) { if (!b.disabled) act(b.dataset.lk, b); return; }
+    var c = cellOf(e.target);
+    if (c >= 0 && !proving()) cellClick(c);
+  });
+
+  var CSS = 'body.link .pad,body.link .set{display:none}'
+    + '.lkb{position:relative;width:min(100%,420px);aspect-ratio:1;margin:0 auto;background:#0c0c11;border:1px solid var(--gold);border-radius:6px;overflow:hidden}'
+    + 'body.watch .lkb{width:min(100%,600px)}'
+    + '.lkg{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(7,1fr);z-index:1}'
+    + '.lkg.draw{touch-action:none;user-select:none;-webkit-user-select:none}'
+    + '.lkc{position:relative;display:grid;place-items:center;padding:0;background:transparent;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:inherit}'
+    + '.lkc:nth-child(7n){border-right:0}.lkc:nth-child(n+43){border-bottom:0}'
+    + '.lkc.blk{background:repeating-linear-gradient(45deg,#1b1b24 0 6px,#34343f 6px 8px);cursor:not-allowed}'
+    + '.lkc.new::after{content:"";position:absolute;inset:3px;border:2px solid var(--gold2);border-radius:6px;pointer-events:none}'
+    + '.lkc.no{animation:shake .3s}'
+    + '.lkst{width:74%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:900 clamp(13px,4.2vw,20px)/1 var(--serif);font-style:normal;box-shadow:0 2px 6px rgba(0,0,0,.6),inset 0 -3px 0 rgba(0,0,0,.18);pointer-events:none}'
+    + '.lkst.pd{outline:2px dashed var(--gold2);outline-offset:2px;opacity:.85}'
+    + '.lks{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}'
+    + '.lkl{fill:none;stroke-width:.26;stroke-linecap:round;stroke-linejoin:round;opacity:.8}.lkl.on{stroke-width:.36;opacity:1}'
+    + '.lkx text{font:900 .36px var(--serif);text-anchor:middle;dominant-baseline:central}'
+    + '.lkp{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}'
+    + '.lkchip{min-height:44px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border:1px solid var(--line);border-radius:22px;background:transparent;color:var(--ink);font-size:13px;font-weight:700}'
+    + '.lkchip .lkst{width:30px;font-size:14px;box-shadow:none}'
+    + '.lkchip.ok{border-color:var(--g);color:#7fe0b3}.lkchip.on{border-color:var(--gold2);box-shadow:0 0 0 2px var(--gold2)}'
+    + '.lkchip:disabled{opacity:.3;cursor:not-allowed}'
+    + '.lktip{display:block;text-align:center;color:var(--sub);font-size:13px;margin-top:10px}';
+
+  api.init = function (h) {
+    A = h;
+    var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s);
+  };
+  api.start = start;
+  api.leave = leave;
+  api.render = render;
+  api.active = function () { return !!(LK.R || LK.status); };
+  /* 대기방 목록에 올릴 내 방 정보(내가 방장일 때만) */
+  api.info = function () {
+    if (!on() || !LK.R || LK.role !== 'A' || !LK.made) return null;
+    var d = view(), o = opp();
+    return { g: 'room', code: LK.code, kind: 'link', rn: LK.rn, host: LK.name, n: o && !LK.oppLeft ? 2 : 1, max: 2, L: 0, lv: 0, lim: LK.lim, ph: LK.ph || '', st: ['connecting', 'wait', 'lobby'].indexOf(d.phase) >= 0 ? 'wait' : 'play' };
+  };
+  /* 주소: #c-<방코드> 입장, #x-<방코드> 관전 */
+  api.fromHash = function () {
+    var m = /^#([cx])-([a-z0-9]{4,8})(?:-([a-z0-9]{1,12}))?$/.exec(location.hash || '');
+    if (!m || !A) return false;
+    var watch = m[1] === 'x', code = m[2];
+    if (on() && LK.code === code && (LK.role === 'S') === watch && (LK.R || LK.status === 'connecting')) return true;
+    if (watch) { start('S', code); return true; }
+    var s = readSession();
+    if (s && s.code === code && s.name && (s.role === 'A' || s.role === 'B')) { start(s.role, code, { restore: s }); return true; }
+    A.askName(function () { start('B', code, { ph: m[3] || '' }); });
+    return true;
+  };
+  /* 새로고침한 방장: 주소에 방 코드가 없으므로 저장해 둔 것으로 되살린다 */
+  api.boot = function () {
+    var s = readSession();
+    if (!A || !s || s.role !== 'A' || !s.made || !/^[a-z0-9]{4,8}$/.test(s.code || '')) return false;
+    start('A', s.code, { restore: s });
+    return true;
+  };
+  api.peek = function () { var d = view(); return { phase: d.phase, round: d.round, n: d.n, mover: d.mover, need: d.need, caller: d.caller, prover: d.prover, picker: d.picker, winner: d.winner, score: d.score, role: LK.role, seed: LK.seed }; };
+})(typeof window !== 'undefined' ? window : globalThis);
