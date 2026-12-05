@@ -339,7 +339,8 @@
     var el = $('lkLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (LK.arm && Date.now() - LK.armAt > 4000) { LK.arm = ''; render(); }
     if (LK.role === 'S' || !LK.R) return;
-    if (LK.oppAway && LK.awayAt && Date.now() - LK.awayAt > (started() ? AWAY_MS : 20000)) { LK.awayAt = 0; gone(); return; }
+    // 시작 전이든 게임 중이든, 연결만 끊긴 상대는 3분 기다린다(폰 화면이 꺼지거나 다른 앱으로 넘어간 것일 수 있다)
+    if (LK.oppAway && LK.awayAt && Date.now() - LK.awayAt > AWAY_MS) { LK.awayAt = 0; gone(); return; }
     if (!LK.gAt || Date.now() - LK.gAt < curLim()) return;
     // 단계 시간이 끝났다
     var d = view(), me = LK.role;

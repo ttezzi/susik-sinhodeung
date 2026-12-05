@@ -214,7 +214,7 @@ details li{margin:5px 0}
     <li><b>둘이하기</b>: 초대 QR을 친구가 찍어 들어와요. 각자 수식을 정하고 번갈아 맞혀요. 내 수식은 내 폰에만 있어요. 먼저 모두 초록이면 승리, 같은 차례에 둘 다 맞히면 무승부예요.</li>
     <li><b>여러 명이 하기</b>: 2명 이상이 모이면 컴퓨터가 딜러가 되어 같은 수식을 내요. <b>가장 적은 횟수</b>로 푼 사람이 우승이고, 횟수가 같으면 <b>시간을 적게 쓴</b> 사람이 이겨요. 한 명이 먼저 풀어도 모두 끝날 때까지 이어져요.</li>
     <li><b>관전 화면</b>: ‘관전 링크 복사’로 받은 주소를 큰 화면에서 열어요. 둘이하기는 두 사람의 추측이 함께 보이고, 빨리풀기는 남은 시간만 보이다가 우승자가 정해지면 풀이 과정과 정답, 순위가 나와요. 빨리풀기 관전 화면에서는 <b>시간을 멈췄다가 다시 시작</b>할 수 있어요.</li>
-    <li>전화가 오거나 화면이 꺼져도 괜찮아요. 돌아오면 자동으로 다시 연결되어 이어져요.</li>
+    <li>전화가 오거나 화면이 꺼져도 괜찮아요. 돌아오면 자동으로 다시 연결되어 이어져요. 대기 중이든 게임 중이든 3분까지 기다려 줘요. 방에 있는 동안에는 화면이 저절로 꺼지지 않게 해요(지원하는 폰에서).</li>
     <li>로그인은 필요 없어요. 인터넷에만 연결되어 있으면 돼요.</li>
     <li>키보드도 돼요: 숫자, + − * / =, ← → 칸 이동, Enter(확인), Backspace(지우기)</li>
   </ul>
@@ -254,7 +254,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let L=6,lv=1,mode='home',streak=0,cur=[],sel=0;
 let P=[],turn=0,phase='play',setIdx=0,passTo='play';
-const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1};
+const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1,joinAt:0};
 let myName='',afterName=null;try{myName=(localStorage.getItem('ssd-name')||'').slice(0,8)}catch(e){}
 try{const t=JSON.parse(localStorage.getItem('ssd-set')||'{}');if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;streak=t.streak||0}catch(e){}
 function save(){try{localStorage.setItem('ssd-set',JSON.stringify({L,lv,streak}))}catch(e){}}
@@ -361,7 +361,21 @@ function boardRows(gs,rs,inputOn,lastRow){
 }
 /* 처음 화면인지, 칸수·레벨 설정을 보여 줄지 정한다.
    설정은 초대가 끝난 뒤(상대가 들어온 뒤)에만 방장에게 보인다. 참가자에게는 설명 한 줄만 보인다. */
+/* 방에 있는 동안 폰 화면이 저절로 꺼지지 않게 한다. 지원하지 않는 브라우저에서는 아무 일도 하지 않는다 */
+let wl=null,wlBusy=false;
+async function keepAwake(){
+  if(wlBusy||!navigator.wakeLock)return;
+  const want=(mode==='online'||mode==='race'||mode==='link')&&document.visibilityState==='visible';
+  wlBusy=true;
+  try{
+    if(want&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}
+    else if(!want&&wl){const w=wl;wl=null;await w.release()}
+  }catch(e){wl=null}
+  wlBusy=false;
+}
+document.addEventListener('visibilitychange',keepAwake);
 function syncChrome(){
+  keepAwake();
   const b=document.body.classList;let set='no';
   if(mode==='solo')set=phase==='setup'?'yes':'no';
   else if(mode==='local')set=(phase==='set'&&setIdx===0)||phase==='end'?'yes':'no';
@@ -777,7 +791,12 @@ setInterval(()=>{
   setGauge('dGauge',dLeft());
   if(ON.role!=='S'&&ON.R&&ON.oppAway&&ON.awayAt){
     const started=ON.role==='A'?ON.go===ON.epoch:ON.seenGo===ON.epoch;
-    if(Date.now()-ON.awayAt>(started?AWAY_MS:20000)){ON.awayAt=0;dGone();return}
+    // 시작 전이든 게임 중이든, 연결만 끊긴 상대는 3분 기다린다(폰 화면이 꺼지거나 다른 앱으로 넘어간 것일 수 있다)
+    if(Date.now()-ON.awayAt>AWAY_MS){ON.awayAt=0;dGone();return}
+  }
+  // 들어간 방에서 방장을 한 번도 못 봤으면(방이 이미 없어졌으면) 목록으로 돌아간다
+  if(ON.role==='B'&&ON.R&&!ON.auto&&!ON.oppPid&&ON.joinAt&&Date.now()-ON.joinAt>25000&&!peerOf('A')){
+    ON.joinAt=0;leaveOnline().then(()=>{showList();say('방을 찾지 못했어요. 방장이 나갔을 수 있어요','bad')});return;
   }
   if(ON.role==='S'||!ON.R||!ON.gAt||Date.now()-ON.gAt<limMs(ON.lim))return;
   // 단계 시간이 끝났다: 수식을 못 정했으면 컴퓨터가 정해 주고, 추측을 못 했으면 이번 차례를 넘긴다
@@ -809,7 +828,8 @@ async function startOnline(role,code,opt){
   ON.R=R;ON.status='';ON.last='';
   ON.unsub=R.onPeers(tick,()=>{ON.status='noroom';ON.R=null;render()});
   // 2초 안에 먼저 온 사람이 안 보이면 내가 첫 번째 자리에 앉는다
-  if(ON.auto)setTimeout(()=>{if(mode==='online'&&ON.auto&&ON.code===code){ON.auto=false;if(!peerOf('A'))ON.role='A';push();tick()}},2000);
+  ON.joinAt=Date.now();
+  if(ON.auto)setTimeout(()=>{if(mode==='online'&&ON.auto&&ON.code===code){ON.auto=false;push();tick()}},2000);
   push();tick();
 }
 async function leaveOnline(){
@@ -933,7 +953,8 @@ function renderOnline(lastRow){
       :iHost?'위에서 칸수와 레벨을 정하세요. 시작은 여기서 누르거나 관전 화면에서 눌러요. 누르면 둘이 동시에 시작해요.'
       :'방장이나 관전 화면에서 시작을 누르면 둘이 동시에 시작해요.';
     const tag=r=>!byRelay&&r==='A'?' (방장)':'';
-    board=`<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">${esc(ON.name||me)}${tag(me)}</span><span class="pn">${on}${tag(or)}</span></div><small>${tip}</small>${iHost?'<button type="button" class="go" data-act="dstart">시작</button>':''}${byRelay?'':'<button type="button" class="ghost" data-act="copyw">관전 링크 복사</button>'}</div>`;
+    const awayTip=ON.oppAway?`<small style="color:var(--gold2)">상대 연결이 잠깐 끊겼어요. 돌아오면 이어져요.</small>${iHost?'<button type="button" class="ghost" data-act="dkick">자리 비우고 다른 사람 받기</button>':''}`:'';
+    board=`<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">${esc(ON.name||me)}${tag(me)}</span><span class="pn">${on}${tag(or)}</span></div><small>${tip}</small>${awayTip}${iHost?'<button type="button" class="go" data-act="dstart">시작</button>':''}${byRelay?'':'<button type="button" class="ghost" data-act="copyw">관전 링크 복사</button>'}</div>`;
   }else if(d.phase==='set'){
     who=`내 수식을 정하세요<small>${time} · 내 수식은 내 폰에만 있어요</small>${gauge('dGauge',dLeft())}`;
     board=`<div class="row" id="row0">${tilesInput()}</div>`;inputOn=true;
@@ -965,7 +986,7 @@ const fmt=ms=>(Math.max(0,ms)/1000).toFixed(1)+'초';
 const clock=ms=>{ms=Math.max(0,ms);const t=Math.floor(ms/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'.'+Math.floor(ms%1000/100)};
 const AWAY_MS=180000;
 const rcNow=()=>RC.pausedAt||Date.now();
-function rcReset(){Object.assign(RC,{max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,stepAt:0,lastRH:null,timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
+function rcReset(){Object.assign(RC,{wasIn:false,max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,stepAt:0,lastRH:null,timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
 function rcRestore(t){
   if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;
   RC.pid=typeof t.pid==='string'?t.pid:'';RC.name=typeof t.name==='string'?t.name.slice(0,8):'';
@@ -1058,7 +1079,7 @@ function rcElect(){
   const here=id=>id===RC.pid||every.some(p=>p.pid===id&&!p.away);
   const next=RC.okSeen.filter(id=>!RC.gone[id]&&here(id))[0];
   if(next!==RC.pid)return;
-  RC.host=true;RC.ht=RC.htSeen+1;RC.ok=RC.okSeen.filter(id=>!RC.gone[id]&&here(id));
+  RC.host=true;RC.ht=RC.htSeen+1;RC.ok=RC.okSeen.filter(id=>!RC.gone[id]);
   RC.phase=RC.hPhase;
   if(RC.phase==='run'&&RC.round!==RC.hRound){RC.round=RC.hRound;RC.seed=RC.hSeed;RC.wait=true}
   RC.qr=qrOf(rcJoinUrl());
@@ -1145,7 +1166,8 @@ function rcTick(){
     if(LIMS.includes(h.lim))RC.limit=h.lim;
     if(h.rn)RC.rn=h.rn;if(h.max)RC.max=h.max;
     // 자리가 없거나 비밀번호가 다르면 선수로 들어갈 수 없다: 관전으로 바꾼다
-    if(!RC.view&&!h.away&&!h.relay&&h.ok&&!h.ok.includes(RC.pid)&&(h.ok.length>=h.max||(h.ph&&h.ph!==RC.ph))){
+    if(h.ok&&h.ok.includes(RC.pid))RC.wasIn=true;
+    if(!RC.view&&!RC.wasIn&&!h.away&&!h.relay&&h.ok&&!h.ok.includes(RC.pid)&&(h.ok.length>=h.max||(h.ph&&h.ph!==RC.ph))){
       const full=h.ok.length>=h.max,code=RC.code;
       leaveRace(true).then(()=>{rcReset();return startRace(code,true,false)}).then(()=>say(full?'방이 가득 차서 관전으로 들어왔어요':'비밀번호가 달라 관전으로 들어왔어요'));
       return;
@@ -1329,6 +1351,7 @@ $('board').addEventListener('click',e=>{
   if(a.dataset.act==='pwok'){pwOk();return}
   if(a.dataset.act==='wnew'){if(ON.role==='S'&&ON.ctl){ON.ng+=1;ON.wReq=-1;push();say('새 게임을 준비해요')}return}
   if(a.dataset.act==='dstart'){dStart();return}
+  if(a.dataset.act==='dkick'){if(ON.role==='A'&&ON.go!==ON.epoch){ON.oppPid='';ON.lastOpp=null;ON.oppAway=false;ON.oppLeft=false;ON.awayAt=0;push();render()}return}
   if(a.dataset.act==='wstart'){const p=peerOf('A');if(ON.role==='S'&&p){ON.wReq=+p.epoch||0;push();say('시작 신호를 보냈어요')}return}
   if(a.dataset.act==='start'){phase=passTo;if(phase==='play')fillGreens();render()}
   if(a.dataset.act==='copyw')copyWatch();

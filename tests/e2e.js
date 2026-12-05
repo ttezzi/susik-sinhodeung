@@ -470,6 +470,13 @@ function ok(name, cond, detail) {
   const Z2 = await mk('손님', phone); await toList(Z2, '손님');
   await rowUntil(Z2, zc, /1\/2명/); await click(Z2, `${rowOf(zc)} [data-act="lj"]`);
   await until(Z2, '.curtain p', /두 사람이 모두 입장했어요/);
+  // 대기 중에 방장 폰 화면이 꺼진 상황 흉내: 방장 화면을 42초 멈춘다(그동안 방장은 아무 신호도 못 보낸다)
+  const lock = Z1.evaluate(() => { const t = Date.now(); while (Date.now() - t < 42000); });
+  await sleep(40000);
+  ok('대기 중에 방장 화면이 40초 꺼져 있어도 손님은 방에서 밀려나지 않는다 ("연결이 끊겼어요"만 표시)', /두 사람이 모두 입장했어요/.test(await txt(Z2, '.curtain p')) && /상대 연결이 끊겼어요/.test(await txt(Z2, '#info')) && !(await Z2.$('.list')), (await txt(Z2, '#msg')) || '안내 없음');
+  await lock;
+  await until(Z2, '#info', /^(?!.*끊겼어요)/, 30000); await until(Z1, '#info', /^(?!.*끊겼어요)/, 30000);
+  ok('방장이 돌아오면 두 사람 모두 그대로 이어진다', /두 사람이 모두 입장했어요/.test(await txt(Z1, '.curtain p')) && /두 사람이 모두 입장했어요/.test(await txt(Z2, '.curtain p')) && !!(await Z1.$('[data-act="dstart"]')));
   const Z3 = await mk('구경', phone); await toList(Z3, '구경'); await rowUntil(Z3, zc, /2\/2명/);
   await click(Z1, '#homeBtn');
   await until(Z2, '#msg', /방장이 나가서 방이 사라졌어요/, 20000);

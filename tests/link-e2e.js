@@ -140,6 +140,8 @@ module.exports = async function (h) {
   await lk(F, 'pks');
   await until(S, '#who', /내 차례 · 말 1개/, 20000);
   const b1 = JSON.stringify(blkOf(1));
+  // 관전 화면이 새 판을 받을 때까지 기다린다(선수 화면보다 조금 늦게 바뀔 수 있다)
+  for (let i = 0; i < 50 && JSON.stringify(await blocked(W)) !== b1; i++) await sleep(200);
   ok('후공을 고르면 상대가 선공이고, 판은 새로 만들어진다', (await peek(F)).mover === (S === H ? 'A' : 'B') && JSON.stringify(await blocked(S)) === b1 && JSON.stringify(await blocked(W)) === b1 && b1 !== b0 && (await grid(S)).every(v => v === '.' || v === '#'), b1);
   await place(S, [[freeOf(1)[0], 5]]);
   await until(F, '#who', /내 차례/, 20000);
