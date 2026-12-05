@@ -1,0 +1,136 @@
+/* 숨은낱말 규칙 검사. 브라우저 없이 node 만으로 돈다: node tests/word-rules.js */
+const fs = require('fs'), path = require('path');
+const R = require('../word.js').rules;
+const root = path.join(__dirname, '..');
+const bin = fs.readFileSync(path.join(root, 'words/vec.bin'));
+R.setData(fs.readFileSync(path.join(root, 'words/vocab.txt'), 'utf8'), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), fs.readFileSync(path.join(root, 'words/pool.txt'), 'utf8'));
+
+let pass = 0, fail = 0;
+function ok(name, cond) { if (cond) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name); } }
+
+console.log('[낱말 자료와 유사도 점수]');
+{
+  const pool = R.pool();
+  ok('낱말 사전이 1만 개 이상이고 숨은 낱말 후보가 500개 이상이다', R.size() >= 10000 && pool.length >= 500);
+  ok('숨은 낱말 후보는 모두 사전에 있는 두 글자 이상 한글 낱말이다', pool.every(w => R.has(w) && /^[가-힣]{2,}$/.test(w)) && new Set(pool).size === pool.length);
+  ok('숨은 낱말 자신은 100점, 사전에 없는 말은 -1점이다', R.score('바다', '바다') === 100 && R.score('바다', '쀍쀍') === -1 && R.score('쀍쀍', '바다') === -1);
+  ok('가까운 낱말은 점수가 높고 먼 낱말은 낮다 (바다: 바닷물·파도 > 신청·감기)', R.score('바다', '바닷물') >= 90 && R.score('바다', '파도') >= 50 && R.score('바다', '신청') < 30 && R.score('바다', '감기') < 30);
+  ok('같은 낱말 쌍은 언제 물어도 같은 점수다', R.score('학교', '학원') === R.score('학교', '학원') && R.score('거울', '창문') === R.score('거울', '창문'));
+  let all = true, hi = true, cnt = [0, 0, 0, 0];
+  for (const w of pool) {
+    const near = R.near(w, 30);
+    for (const x of near) { const s = R.score(w, x); if (s < 0 || s > 99 || s !== Math.round(s)) all = false; }
+    const n = near.filter(x => R.score(w, x) >= R.CUT).length; cnt[Math.min(3, n)]++;
+    if (n < 1) hi = false;
+  }
+  ok('다른 낱말의 점수는 0~99 사이의 정수다', all);
+  ok('숨은 낱말마다 95점 이상인 힌트가 하나 이상 있다(너무 가까운 힌트는 위험하다)', hi);
+  ok('95점 이상인 힌트가 셋 넘는 숨은 낱말은 드물다 (5% 미만)', cnt[3] / pool.length < 0.05);
+  ok('사전의 한가운데 낱말쯤이면 0점에 가깝다', (() => { let z = 0; const far = ['신청', '감기', '세금', '분류', '수정']; for (const f of far) if (R.score('고양이', f) <= 15) z++; return z >= 4; })());
+  const d1 = R.deal(), d2 = R.deal(() => 0);
+  ok('낱말 다섯 개를 겹치지 않게 나눠 준다', d1.length === 5 && new Set(d1).size === 5 && d1.every(w => pool.includes(w)) && d2.join() === pool.slice(0, 5).join());
+  const a = R.autoHint('바다', ['파도']);
+  ok('컴퓨터가 대신 내는 힌트는 사전에 있고, 숨은 낱말도 이미 낸 힌트도 아니며 95점 미만이다', R.has(a) && a !== '바다' && a !== '파도' && R.score('바다', a) < R.CUT);
+  ok('낱말 다듬기: 빈칸을 없애고 12자까지만 본다', R.norm(' 바 다 ') === '바다' && R.norm(null) === '' && R.norm('가'.repeat(20)).length === 12);
+}
+
+/* 기록 만들기 도우미 */
+const rec = () => R.newRec();
+const H = (s, end, rv, ri) => ({ s, end: end ? 1 : 0, rv: rv || '', ri: ri === undefined ? -1 : ri });
+
+console.log('\n[판 진행: 고르기 → 힌트 → 답 → 채점]');
+{
+  let a = rec(), b = rec(), c = rec(), d = R.replay(3, [a, b, c]);
+  ok('처음에는 모두 숨은 낱말을 골라야 한다', d.phase === 'pick' && d.round === 0 && d.need.join() === '0,1,2' && d.score.join() === '0,0,0');
+  a.pk[0] = 1; c.pk[0] = 1; d = R.replay(3, [a, b, c]);
+  ok('안 고른 사람만 남는다', d.phase === 'pick' && d.need.join() === '1');
+  b.pk[0] = 1; d = R.replay(3, [a, b, c]);
+  ok('모두 고르면 첫 번째 사람이 출제자가 되어 1차 힌트를 낸다', d.phase === 'hint' && d.setter === 0 && d.stage === 0 && d.turns.length === 1);
+  a.h['0.0'] = H([40, 62], false); d = R.replay(3, [a, b, c]);
+  ok('힌트를 내는 동안에는 점수만 쌓이고 단계는 그대로다', d.phase === 'hint' && d.turns[0].stages[0].s.join() === '40,62' && d.turns[0].stages[0].rv === '');
+  a.h['0.0'] = H([40, 62], true, '파도', 1); d = R.replay(3, [a, b, c]);
+  ok('힌트가 끝나면 공개된 힌트와 함께 답을 적는 단계가 된다', d.phase === 'guess' && d.need.join() === '1,2' && d.turns[0].stages[0].rv === '파도' && d.turns[0].stages[0].ri === 1);
+  b.g['0.0.0'] = '바다'; d = R.replay(3, [a, b, c]);
+  ok('답을 낸 사람은 빠지고 나머지를 기다린다', d.phase === 'guess' && d.need.join() === '2' && d.turns[0].stages[0].g[1] === '바다');
+  c.g['0.0.0'] = ''; d = R.replay(3, [a, b, c]);
+  ok('답 없이 넘긴 것도 낸 것으로 친다(채점을 기다린다)', d.phase === 'guess' && d.need.length === 0 && d.turns[0].stages[0].w === null);
+  a.j['0.0'] = { w: [1], open: '바다' }; d = R.replay(3, [a, b, c]);
+  ok('맞힌 사람이 1점을 얻고 그 출제가 끝나며 다음 사람이 출제자가 된다', d.phase === 'hint' && d.setter === 1 && d.stage === 0 && d.score.join() === '0,1,0' && d.turns[0].done && d.turns[0].open === '바다');
+}
+{
+  // 아무도 못 맞히면 출제자가 1·2·3점
+  const a = rec(), b = rec(); a.pk[0] = 1; b.pk[0] = 1;
+  a.h['0.0'] = H([30], true, '가', 0); b.g['0.0.0'] = '틀림'; a.j['0.0'] = { w: [], open: '' };
+  let d = R.replay(2, [a, b]);
+  ok('1차에서 아무도 못 맞히면 출제자가 1점을 얻고 2차 힌트로 간다', d.phase === 'hint' && d.setter === 0 && d.stage === 1 && d.score.join() === '1,0' && !d.turns[0].done && d.turns[0].open === '');
+  a.h['0.1'] = H([50], true, '나', 0); b.g['0.0.1'] = '또틀림'; a.j['0.1'] = { w: [], open: '' };
+  d = R.replay(2, [a, b]);
+  ok('2차에서도 못 맞히면 출제자가 2점을 더 얻는다 (합계 3점)', d.stage === 2 && d.score.join() === '3,0');
+  a.h['0.2'] = H([70], true, '다', 0); b.g['0.0.2'] = '끝까지틀림'; a.j['0.2'] = { w: [], open: '바다' };
+  d = R.replay(2, [a, b]);
+  ok('3차까지 못 맞히면 출제자가 3점을 더 얻고(합계 6점) 숨은 낱말이 공개되며 다음 출제자로 넘어간다', d.setter === 1 && d.stage === 0 && d.score.join() === '6,0' && d.turns[0].done && d.turns[0].open === '바다' && d.turns[0].stages.length === 3);
+  // 두 번째 출제자: 2차에서 맞힘
+  b.h['0.0'] = H([20], true, '라', 0); a.g['0.1.0'] = '아님'; b.j['0.0'] = { w: [], open: '' };
+  b.h['0.1'] = H([96], true, '마', 0); a.g['0.1.1'] = '학교'; b.j['0.1'] = { w: [0], open: '학교' };
+  d = R.replay(2, [a, b]);
+  ok('1라운드가 끝나면 2라운드 숨은 낱말을 고른다', d.phase === 'pick' && d.round === 1 && d.score.join() === '7,1' && d.turns.length === 2);
+  a.pk[1] = 1; b.pk[1] = 1;
+  a.h['1.0'] = H([10], true, '바', 0); b.g['1.0.0'] = '하늘'; a.j['1.0'] = { w: [1], open: '하늘' };
+  d = R.replay(2, [a, b]);
+  ok('2라운드는 점수가 두 배다: 맞히면 2점', d.round === 1 && d.setter === 1 && d.score.join() === '7,3');
+  b.h['1.0'] = H([10], true, '사', 0); a.g['1.1.0'] = '땡'; b.j['1.0'] = { w: [], open: '' };
+  b.h['1.1'] = H([10], true, '아', 0); a.g['1.1.1'] = '땡땡'; b.j['1.1'] = { w: [], open: '' };
+  d = R.replay(2, [a, b]);
+  ok('2라운드에서 못 맞히면 출제자가 2점, 4점을 얻는다', d.stage === 2 && d.score.join() === '7,9');
+  b.h['1.2'] = H([10], true, '자', 0); a.g['1.1.2'] = '의사'; b.j['1.2'] = { w: [0], open: '의사' };
+  d = R.replay(2, [a, b]);
+  ok('두 라운드가 끝나면 게임이 끝난다', d.phase === 'end' && d.score.join() === '9,9' && d.turns.length === 4 && d.turns.every(t => t.done));
+  ok('등수: 점수가 같으면 같은 등수', R.ranks([9, 9]).join() === '1,1' && R.ranks([3, 7, 3, 1]).join() === '2,1,2,4');
+  ok('같은 기록이면 언제나 같은 판이 나온다', JSON.stringify(R.replay(2, [a, b])) === JSON.stringify(R.replay(2, [JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b))])));
+}
+
+console.log('\n[자리 비움 · 나감 · 이상한 기록]');
+{
+  const mk3 = () => { const r = [rec(), rec(), rec()]; r.forEach(x => { x.pk[0] = 1; }); return r; };
+  let [a, b, c] = [rec(), rec(), rec()]; a.pk[0] = 1; b.pk[0] = 1;
+  a.sk['0.2'] = 1;
+  let d = R.replay(3, [a, b, c]);
+  ok('낱말을 안 고른 사람을 누가 넘기면 고르기가 끝나고 게임이 시작된다', d.phase === 'hint' && d.setter === 0);
+  a.h['0.0'] = H([50], true, '가', 0); b.g['0.0.0'] = '바다'; c.g['0.0.0'] = '강'; a.j['0.0'] = { w: [1], open: '바다' };
+  b.h['0.0'] = H([50], true, '나', 0); a.g['0.1.0'] = '학교'; b.j['0.0'] = { w: [0], open: '학교' };
+  d = R.replay(3, [a, b, c]);
+  ok('넘겨진 사람은 그 라운드에 출제하지 않는다(답은 낼 수 있다): 곧바로 2라운드 고르기', d.phase === 'pick' && d.round === 1 && d.turns.length === 2 && d.score.join() === '1,1,0');
+
+  [a, b, c] = mk3();
+  b.sk['0.0'] = 1;
+  d = R.replay(3, [a, b, c]);
+  ok('힌트를 내지 않고 사라진 출제자를 넘기면 다음 사람 차례가 된다', d.phase === 'hint' && d.setter === 1 && d.turns[0].cut && d.turns[0].done);
+  [a, b, c] = mk3();
+  a.h['0.0'] = H([30], true, '가', 0); b.g['0.0.0'] = '땡'; c.g['0.0.0'] = '땡'; a.j['0.0'] = { w: [], open: '' }; c.sk['0.0'] = 1;
+  d = R.replay(3, [a, b, c]);
+  ok('채점까지 끝난 차의 점수는 남고, 그 뒤 차부터 넘어간다', d.setter === 1 && d.score.join() === '1,0,0' && d.turns[0].cut && d.turns[0].stages.length === 2);
+
+  [a, b, c] = mk3();
+  d = R.replay(3, [a, b, c], [false, false, true]);
+  ok('나간 사람은 답을 기다리지 않는다', (() => { a.h['0.0'] = H([30], true, '가', 0); const x = R.replay(3, [a, b, c], [false, false, true]); return x.phase === 'guess' && x.need.join() === '1'; })());
+  a.j['0.0'] = { w: [1], open: '바다' }; b.g['0.0.0'] = '바다';
+  b.h['0.0'] = H([30], true, '나', 0); a.g['0.1.0'] = '학교'; b.j['0.0'] = { w: [0], open: '학교' };
+  d = R.replay(3, [a, b, c], [false, false, true]);
+  ok('나간 사람의 출제 차례는 건너뛴다', d.phase === 'pick' && d.round === 1 && d.need.join() === '0,1' && d.turns.length === 3 && d.turns[2].cut);
+  d = R.replay(3, [rec(), rec(), rec()], [false, true, false]);
+  ok('나간 사람은 낱말 고르기도 기다리지 않는다', d.phase === 'pick' && d.need.join() === '0,2');
+
+  // 이상한 기록
+  d = R.replay(2, [null, 'x']);
+  ok('기록이 비었거나 엉뚱해도 멈추지 않는다', d.phase === 'pick' && d.need.join() === '0,1');
+  [a, b] = [rec(), rec()]; a.pk[0] = 1; b.pk[0] = 1;
+  a.h['0.0'] = { s: [150, -3, 'x', 12.6, 1, 2, 3, 4, 5, 6, 7, 8], end: 1, rv: '   파 도 ', ri: 99 }; a.j['0.0'] = { w: [0, 1, 1, 5, 'a'], open: ' 바 다 ' }; b.g['0.0.0'] = 42;
+  d = R.replay(2, [a, b]);
+  const st = d.turns[0].stages[0];
+  ok('점수는 0~100으로, 힌트는 10개까지로 다듬는다', st.s.length === 10 && st.s[0] === 100 && st.s[1] === 0 && st.s[2] === 0 && st.s[3] === 13 && st.ri === -1 && st.rv === '파도');
+  ok('채점의 정답자 명단에서 출제자 자신·없는 자리·겹친 자리는 뺀다', st.w.join() === '1' && d.score.join() === '0,1' && d.turns[0].open === '바다');
+  ok('글자가 아닌 답은 안 낸 것으로 본다', st.g[1] === undefined);
+}
+
+console.log(`\n숨은낱말 규칙: 통과 ${pass} / 실패 ${fail}`);
+process.exit(fail ? 1 : 0);

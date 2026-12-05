@@ -105,7 +105,7 @@ function ok(name, cond, detail) {
   ok('게임 아이디를 적으면 대기방 목록과 "방 만들기"가 나온다', /대기방/.test(await txt(S, '.list .invite')) && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));
   await click(S, '[data-act="lmake"]');
   await S.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
-  ok('방을 만들 때 혼자하기·둘이하기·여러 명이 하기·색길잇기 가운데 고른다', (await S.$$eval('[data-mk="kind"]', cs => cs.map(c => c.textContent).join('|'))) === '혼자하기|둘이하기|여러 명이 하기|색길잇기');
+  ok('방을 만들 때 혼자하기·둘이하기·여러 명이 하기·색길잇기·숨은낱말 가운데 고른다', (await S.$$eval('[data-mk="kind"]', cs => cs.map(c => c.textContent).join('|'))) === '혼자하기|둘이하기|여러 명이 하기|색길잇기|숨은낱말');
   await click(S, '[data-mk="kind"][data-v="race"]');
   ok('여러 명이 하기를 고르면 인원(2~8명)·단계별 시간(3~5분)·비밀번호를 정할 수 있다', (await S.$$eval('[data-mk="max"]', cs => cs.map(c => c.textContent).join(' '))) === '2명 3명 4명 5명 6명 7명 8명' && await shown(S, '#mkMax') && (await S.$$eval('[data-mk="lim"]', cs => cs.map(c => c.textContent).join(' '))) === '3분 4분 5분' && await shown(S, '#pwIn'));
   await setVal(S, '#pwIn', '12'); await click(S, '[data-act="mkgo"]');
@@ -533,6 +533,7 @@ function ok(name, cond, detail) {
   ok('대기방 목록의 방장 이름과 인원도 바뀐다 (방장 마루, 2/3명)', /방장 마루/.test(yrow3) && /2\/3명/.test(yrow3), yrow3.replace(/\s+/g, ' ').slice(0, 90));
 
   await require('./link-e2e.js')({ mk, ok, click, txt, until, shown, hasCls, setVal, toList, makeRoom, rowUntil, codeOf, gaugeOf, sleep, phone, tv, base });
+  await require('./word-e2e.js')({ mk, ok, click, txt, until, shown, hasCls, setVal, toList, makeRoom, rowUntil, codeOf, gaugeOf, sleep, phone, tv, base });
 
   ok('브라우저 오류가 없다', errs.length === 0, errs.join(' | '));
   await br.close(); if (srv) srv.close();
