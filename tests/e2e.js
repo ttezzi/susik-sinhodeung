@@ -374,6 +374,13 @@ function ok(name, cond, detail) {
   const mm = await until(M, '#msg', /우승/), hm = await until(H, '#msg', /우승/);
   ok('둘 다 2번 만에 풀었으면 시간이 짧은 민서가 우승', /^우승! 2번 만에 · \d+\.\d초$/.test(mm) && /^민서 우승 · 2번 · \d+\.\d초$/.test(hm), mm + ' / ' + hm);
   ok('진 사람 화면에 자기 순위가 나온다', /나는 2위 \(2번 · \d+\.\d초\)/.test(await txt(H, '#who')), (await txt(H, '#who')).replace(/정답 [^ ]+/, '정답 …'));
+  const popTxt = pg => pg.evaluate(() => { const p = document.getElementById('rcRank'); return p && !p.hidden ? [...p.querySelectorAll('li')].map(l => (l.className ? '*' : '') + [...l.children].map(c => c.textContent).join(' ')).join(' | ') : ''; });
+  const rkH = await popTxt(H), rkM = await popTxt(M);
+  ok('판이 끝나면 선수 화면에 모두의 순위 팝업이 뜬다 (내 줄은 강조)', /^1위 민서 2번 · \d+\.\d초 \| \*2위 지우 2번 · \d+\.\d초$/.test(rkH) && /^\*1위 민서 2번 · \d+\.\d초 \| 2위 지우 2번 · \d+\.\d초$/.test(rkM), rkH + ' / ' + rkM);
+  await click(H, '[data-act="rcrankx"]'); await sleep(3500);
+  const shut = await popTxt(H);
+  await click(H, '[data-act="rcrank"]');
+  ok('순위 팝업은 닫으면 다시 뜨지 않고, 순위 보기를 누르면 다시 열린다', shut === '' && /2위 지우/.test(await popTxt(H)) && (await V.$('#rcRank')) === null, shut);
   const vw = await until(V, '#who', /민서 우승!/);
   await V.waitForFunction(() => document.querySelectorAll('.wsteps .row').length === 2, { timeout: 20000 });
   const steps = await rowsOf(V, '.wsteps');
