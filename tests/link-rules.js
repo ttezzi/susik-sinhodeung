@@ -265,6 +265,67 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
   pf = R.pfStep(st, { p: {}, x: {} }, 0, 2).pf;
   ok('증명 선도 맵 바깥 칸(1번)으로는 들어갈 수 없다', R.pfStep(st, pf, 0, 1).err === 'block');
 
+  // 솔버 · 퍼즐 생성 · AI 대전 검증
+  console.log('\n[혼자하기: 솔버 · 퍼즐 생성 · AI 대전]');
+  R.setBoard(7, 0, 'sq');
+  st = R.mkState([]); R.put(st, 0, 0); R.put(st, 2, 0); R.put(st, 42, 1);
+  const sol1 = R.solveBoard(st);
+  ok('솔버는 짝 말과 하나만 놓인 말을 모두 6칸 이상 길로 풀어낸다', sol1.ok && R.checkProof(st, sol1.pf).ok);
+
+  // 불가능 판: 구석(0번)에 말이 있는데 이웃(1, 7)을 다른 말로 막아 버림
+  st = R.mkState([]); R.put(st, 0, 0); R.put(st, 48, 0); R.put(st, 1, 1); R.put(st, 7, 2);
+  const solBad = R.solveBoard(st);
+  ok('솔버는 막혀서 불가능한 판을 정확히 불가능으로 판정한다', !solBad.ok && solBad.exact);
+
+  // 퍼즐 생성: 모든 크기·모양·난이도에서 해답 보장
+  let pzOk = true;
+  for (const n of [7, 8, 9]) {
+    for (const sh of ['sq', 'oct', 'plus', 'ring', 'notch', 'rnd']) {
+      for (const diff of ['easy', 'normal', 'hard']) {
+        R.setBoard(n, -1, sh);
+        const pz = R.genPuzzle(n * 100 + sh.length * 10 + diff.length, diff);
+        if (pz.pairs < 2 || !R.checkProof(pz.st, pz.sol).ok) pzOk = false;
+      }
+    }
+  }
+  ok('퍼즐 생성기는 7·8·9판 × 6개 모양 × 3개 난이도 모두 해답이 보장된 퍼즐을 만든다', pzOk);
+
+  // AI 판단: 정상 판에서는 합법적인 수를 두고, 불가능 판에서는 불가능을 선언한다
+  R.setBoard(7, 4, 'sq');
+  const d0 = R.replay(123, [], [], { n: 7, nb: 4, sh: 'sq' });
+  const dec0 = R.aiDecide(d0, 'hard', 123);
+  ok('AI는 첫 차례에 합법적인 말 1개를 놓는다', dec0 && dec0.act === 'put' && R.turnOk(d0.st, dec0.t, d0.need));
+
+  // 불가능 판에서 어려움 AI 선언 확인(여러 시드 중 대부분 선언)
+  R.setBoard(7, 0, 'sq');
+  const impSt = R.mkState([]); R.put(impSt, 0, 0); R.put(impSt, 48, 0); R.put(impSt, 1, 1); R.put(impSt, 7, 2);
+  let called = 0;
+  for (let sd = 1; sd <= 20; sd++) {
+    const dec = R.aiDecide({ st: impSt, n: 2, need: 2 }, 'hard', sd);
+    if (dec && dec.act === 'call') called++;
+  }
+  ok('어려움 AI는 불가능한 판을 보고 불가능 선언을 한다', called >= 16, called + '/20');
+
+  // AI vs AI 한 라운드 시뮬레이션
+  R.setBoard(7, 4, 'oct');
+  const rA = [], rB = [];
+  let simSteps = 0, simD = R.replay(999, rA, rB, { n: 7, nb: 4, sh: 'oct' });
+  while (simD.phase !== 'pick' && simD.phase !== 'end' && simSteps++ < 60) {
+    const recArr = simD.phase === 'place' ? (simD.mover === 'A' ? rA : rB) : (simD.prover === 'A' ? rA : rB);
+    while (recArr.length <= simD.round) recArr.push({});
+    const rr = recArr[simD.round];
+    if (simD.phase === 'place') {
+      const dec = R.aiDecide(simD, 'normal', 999 + simSteps);
+      if (dec.act === 'call') rr.call = simD.n;
+      else { if (!rr.t) rr.t = []; rr.t[simD.n >> 1] = dec.t; }
+    } else if (simD.phase === 'prove') {
+      const sr = R.solveBoard(simD.st, 20000);
+      rr.pf = sr.ok ? sr.pf : {}; rr.pr = sr.ok ? 'ok' : 'no';
+    }
+    simD = R.replay(999, rA, rB, { n: 7, nb: 4, sh: 'oct' });
+  }
+  ok('AI 대전 시뮬레이션(팔각형 판)이 놓기 → 선언 → 증명까지 정상 완료된다', (simD.phase === 'pick' || simD.phase === 'end') && simD.hist.length >= 1, simSteps + '턴');
+
   R.setBoard(7, 4, 'sq');
 }
 

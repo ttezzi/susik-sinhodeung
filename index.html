@@ -278,7 +278,8 @@ details li{margin:5px 0}
 <details>
   <summary>컬러링크 규칙</summary>
   <ul>
-    <li><b>컬러링크</b>는 두 사람이 하는 게임이에요. 대기방에서 방을 만들 때 ‘컬러링크’를 골라요.</li>
+    <li><b>컬러링크</b>는 둘이하기(2인 대전)와 혼자하기(AI 대전 · 퍼즐)를 즐길 수 있어요. 대기방에서 방을 만들 때 ‘컬러링크’를 고른 뒤 플레이 방식을 선택해요.</li>
+    <li><b>혼자하기 · AI 대전</b>은 쉬움·보통·어려움 AI와 3점 선취 대전을 하고, <b>혼자하기 · 퍼즐</b>은 해답이 보장된 판의 모든 색을 6칸 이상 길로 이어 푸는 모드예요.</li>
     <li>말은 14가지 색이 2개씩이고, 판 크기(7×7·8×8·9×9), 맵 모양(사각형·팔각형·십자형·도넛형·모래시계·랜덤), 벽 개수(없음~10개·랜덤)는 방을 만들 때 골라요. 라운드마다 막힌 칸의 자리가 달라져요.</li>
     <li>번갈아 말을 놓아요. 라운드의 첫 차례에는 1개, 그 뒤로는 <b>서로 다른 색 2개</b>를 빈 칸에 놓아요. 놓는 시간은 차례마다 정해져 있고(3~5분), 넘기면 그 라운드를 져요.</li>
     <li>같은 색 말 두 개는 <b>길</b>로 이을 수 있어야 해요. 길은 가로·세로로 이웃한 빈 칸을 지나고, 양 끝 말을 포함해 <b>6칸 이상</b>이어야 하며, 다른 길과 칸을 같이 쓸 수 없어요. 막힌 칸과 다른 말은 지날 수 없어요. 하나만 놓인 색도 짝을 놓아 이을 수 있어야 해요.</li>
@@ -289,7 +290,7 @@ details li{margin:5px 0}
     <li>게임 중에 방에서 나가면 져요(연결만 끊긴 경우에는 3분 안에 돌아오면 이어져요). 관전 화면에서는 판과 증명하는 선이 그대로 보여요.</li>
   </ul>
 </details>
-<footer class="ver">최근 배포: 2026-12-08 14:40 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-08 14:55 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -584,13 +585,17 @@ function pwOk(){
   const r=pend;pend=null;listJoin(r,r.ph);
 }
 /* 방 만들기: 종류·인원·단계별 시간·비밀번호를 고른다. 방 이름은 자동으로 붙는다 */
-let mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',pwOn:0};
+let mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',diff:'normal',pwOn:0};
 function askMake(){
-  mode='name';mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',pwOn:0};say('');
+  mode='name';mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',diff:'normal',pwOn:0};say('');
   const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
   const shLab={sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
+  const lkModeLab={online:'둘이하기',ai:'혼자하기 · AI 대전',puzzle:'혼자하기 · 퍼즐'};
+  const diffLab={easy:'쉬움',normal:'보통',hard:'어려움'};
   paint('',`<div class="curtain"><p class="invite">방 만들기</p>
     <div class="pick"><b>게임 종류</b><span class="srow">${chips('kind',['solo','online','race','link','word'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기',link:'컬러링크',word:'숨은낱말'})[v])}</span></div>
+    <div class="pick" id="mkLkMode" hidden><b>플레이 방식</b><span class="srow">${chips('lkMode',['online','ai','puzzle'],v=>lkModeLab[v])}</span></div>
+    <div class="pick" id="mkDiff" hidden><b>난이도</b><span class="srow">${chips('diff',['easy','normal','hard'],v=>diffLab[v])}</span></div>
     <div class="pick" id="mkMax" hidden><b>인원 (다 차지 않아도 2명부터 시작할 수 있어요)</b><span class="srow">${chips('max',[2,3,4,5,6,7,8],v=>v+'명')}</span></div>
     <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8,9],v=>v+'×'+v)}</span></div>
     <div class="pick" id="mkSh" hidden><b>맵 모양</b><span class="srow">${chips('sh',['sq','oct','plus','ring','notch','rnd'],v=>shLab[v])}</span></div>
@@ -598,24 +603,30 @@ function askMake(){
     <div class="pick" id="mkLim"><b>단계별 시간</b><span class="srow">${chips('lim',LIMS,v=>v+'분')}</span></div>
     <div class="pick" id="mkPw"><b>비밀번호</b><span class="srow">${chips('pwOn',[0,1],v=>v?'사용':'없음')}</span><input id="pwIn" class="namein code4" maxlength="4" inputmode="numeric" placeholder="숫자 4자리" autocomplete="off" hidden></div>
     <small id="mkTip">방 이름은 자동으로 붙어요. 관전은 비밀번호 없이도 할 수 있어요.</small>
-    <button type="button" class="go" data-act="mkgo">방 만들기</button><button type="button" class="ghost" data-act="lback">목록으로</button></div>`,'','',false,{});
+    <button type="button" class="go" id="mkGoBtn" data-act="mkgo">방 만들기</button><button type="button" class="ghost" data-act="lback">목록으로</button></div>`,'','',false,{});
 }
 function mkPick(b){
-  const id=b.dataset.mk,v=(id==='kind'||id==='sh')?b.dataset.v:+b.dataset.v;mk[id]=v;
+  const id=b.dataset.mk,v=(id==='kind'||id==='sh'||id==='lkMode'||id==='diff')?b.dataset.v:+b.dataset.v;mk[id]=v;
   document.querySelectorAll(`[data-mk="${id}"]`).forEach(c=>c.classList.toggle('on',c===b));
   if(id==='pwOn'){
     const el=$('pwIn');
     if(el){el.hidden=!mk.pwOn;if(mk.pwOn)try{el.focus()}catch(e){}else el.value=''}
     return;
   }
+  const isLk=mk.kind==='link',isLkSolo=isLk&&mk.lkMode!=='online',isSolo=mk.kind==='solo'||isLkSolo;
   $('mkMax').hidden=mk.kind!=='race'&&mk.kind!=='word';
   // 숨은낱말은 7명까지다
   if(mk.kind==='word'&&mk.max>7)mk.max=7;
   document.querySelectorAll('[data-mk="max"]').forEach(c=>{c.hidden=mk.kind==='word'&&+c.dataset.v>7;c.classList.toggle('on',+c.dataset.v===mk.max)});
-  $('mkBn').hidden=mk.kind!=='link';$('mkSh').hidden=mk.kind!=='link';$('mkNb').hidden=mk.kind!=='link';$('mkLim').hidden=mk.kind==='solo';$('mkPw').hidden=mk.kind==='solo';$('mkTip').hidden=mk.kind==='solo';
+  $('mkLkMode').hidden=!isLk;$('mkDiff').hidden=!isLkSolo;
+  $('mkBn').hidden=!isLk;$('mkSh').hidden=!isLk;$('mkNb').hidden=!isLk;
+  $('mkLim').hidden=mk.kind==='solo'||(isLk&&mk.lkMode==='puzzle');
+  $('mkPw').hidden=isSolo;$('mkTip').hidden=isSolo;
+  const go=$('mkGoBtn');if(go)go.textContent=isSolo?'게임 시작':'방 만들기';
 }
 function mkGo(){
   if(mk.kind==='solo'){mode='solo';newGame();return}
+  if(mk.kind==='link'&&mk.lkMode!=='online'){say('');SSDLink.startSolo(mk.lkMode,{bn:mk.bn,nb:mk.nb,sh:mk.sh,diff:mk.diff,lim:mk.lim});return}
   const el=$('pwIn'),pw=mk.pwOn&&el?el.value.trim():'';
   if(mk.pwOn&&!/^\d{4}$/.test(pw)){say('비밀번호는 숫자 4자리로 적어 주세요','bad');return}
   say('');

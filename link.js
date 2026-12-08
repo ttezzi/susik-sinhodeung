@@ -250,7 +250,295 @@
     return out({ phase: 'end', round: prev.round, winner: prev.win, st: prev.st, pf: prev.pf, shape: prev.shape, walls: prev.walls, lastTurn: [] });
   }
 
-  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, shape: function () { return SHAPE; }, SHAPES: SHAPES, SHAPE_LIST: SHAPE_LIST, voidsOf: voidsOf, genMap: genMap, N: N, NC: NC, MINLEN: MINLEN, WIN: WIN, NAMES: NAMES, HEX: HEX, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
+  /* ---------- 솔버 · 퍼즐 생성 · AI (순수 함수) ---------- */
+  function md(a, b) { return Math.abs(((a / N) | 0) - ((b / N) | 0)) + Math.abs((a % N) - (b % N)); }
+  /* 현재 판의 모든 색을 겹치지 않는 6칸 이상 길로 이을 수 있는지 탐색한다.
+     maxNodes 로 연산량을 제한해 브라우저가 멈추지 않게 한다. */
+  function solveBoard(st, maxNodes) {
+    var limit = maxNodes || 18000, pairs = [], singles = [], pos = {}, c, k, freeTotal = 0;
+    for (c = 0; c < NN; c++) {
+      var v = st.at[c];
+      if (v === -1) freeTotal++;
+      else if (v >= 0) { if (!pos[v]) pos[v] = []; pos[v].push(c); }
+    }
+    for (k = 0; k < NC; k++) if (st.cnt[k] > 0) {
+      var ps = pos[k] || [];
+      if (st.cnt[k] === 2 && ps.length === 2) pairs.push({ k: k, a: ps[0], b: ps[1] });
+      else if (st.cnt[k] === 1 && ps.length === 1) singles.push({ k: k, a: ps[0] });
+    }
+    if (!pairs.length && !singles.length) return { ok: false, pf: null, exact: true };
+    if (freeTotal < pairs.length * (MINLEN - 2) + singles.length * (MINLEN - 1)) return { ok: false, pf: null, exact: true };
+
+    var used = new Uint8Array(NN);
+    for (c = 0; c < NN; c++) if (st.at[c] !== -1) used[c] = 1;
+    var vis = new Int32Array(NN), stamp = 0, q = new Int32Array(NN);
+
+    function deg(u) {
+      var r = (u / N) | 0, x = u % N, d = 0;
+      if (r > 0 && !used[u - N]) d++;
+      if (r < N - 1 && !used[u + N]) d++;
+      if (x > 0 && !used[u - 1]) d++;
+      if (x < N - 1 && !used[u + 1]) d++;
+      return d;
+    }
+    /* 아직 잇지 않은 모든 색이 남은 빈 칸으로 연결 가능한지 빠르게 가지치기 */
+    function feasible(pIdx) {
+      var i, j, nb, head, tail, u, r, x, found, cnt;
+      for (i = pIdx; i < pairs.length; i++) {
+        var pr = pairs[i];
+        stamp++; head = 0; tail = 0; found = false; cnt = 0;
+        nb = nbs(pr.a);
+        for (j = 0; j < nb.length; j++) {
+          u = nb[j];
+          if (!used[u] && vis[u] !== stamp) { vis[u] = stamp; q[tail++] = u; }
+        }
+        while (head < tail) {
+          u = q[head++]; cnt++;
+          r = (u / N) | 0; x = u % N;
+          if (r > 0) { var up = u - N; if (up === pr.b) found = true; else if (!used[up] && vis[up] !== stamp) { vis[up] = stamp; q[tail++] = up; } }
+          if (r < N - 1) { var dn = u + N; if (dn === pr.b) found = true; else if (!used[dn] && vis[dn] !== stamp) { vis[dn] = stamp; q[tail++] = dn; } }
+          if (x > 0) { var lf = u - 1; if (lf === pr.b) found = true; else if (!used[lf] && vis[lf] !== stamp) { vis[lf] = stamp; q[tail++] = lf; } }
+          if (x < N - 1) { var rt = u + 1; if (rt === pr.b) found = true; else if (!used[rt] && vis[rt] !== stamp) { vis[rt] = stamp; q[tail++] = rt; } }
+        }
+        if (!found || cnt < MINLEN - 2) return false;
+      }
+      for (i = 0; i < singles.length; i++) {
+        var sg = singles[i];
+        stamp++; head = 0; tail = 0; cnt = 0;
+        nb = nbs(sg.a);
+        for (j = 0; j < nb.length; j++) {
+          u = nb[j];
+          if (!used[u] && vis[u] !== stamp) { vis[u] = stamp; q[tail++] = u; }
+        }
+        while (head < tail && cnt < MINLEN - 1) {
+          u = q[head++]; cnt++;
+          r = (u / N) | 0; x = u % N;
+          if (r > 0 && !used[u - N] && vis[u - N] !== stamp) { vis[u - N] = stamp; q[tail++] = u - N; }
+          if (r < N - 1 && !used[u + N] && vis[u + N] !== stamp) { vis[u + N] = stamp; q[tail++] = u + N; }
+          if (x > 0 && !used[u - 1] && vis[u - 1] !== stamp) { vis[u - 1] = stamp; q[tail++] = u - 1; }
+          if (x < N - 1 && !used[u + 1] && vis[u + 1] !== stamp) { vis[u + 1] = stamp; q[tail++] = u + 1; }
+        }
+        if (cnt < MINLEN - 1) return false;
+      }
+      return true;
+    }
+
+    if (!feasible(0)) return { ok: false, pf: null, exact: true };
+    // 제약이 큰 색(이웃이 적거나 두 말 사이가 가까운 색)부터 먼저 탐색한다
+    pairs.sort(function (p1, p2) {
+      var d1 = Math.min(deg(p1.a), deg(p1.b)), d2 = Math.min(deg(p2.a), deg(p2.b));
+      return d1 - d2 || md(p1.a, p1.b) - md(p2.a, p2.b);
+    });
+
+    function runPass(passLimit, tight) {
+      var nodes = 0, aborted = false, sol = { p: {}, x: {} }, freeLeft = freeTotal;
+      function solveSingle(sIdx) {
+        if (sIdx === singles.length) return true;
+        var sg = singles[sIdx], path = [sg.a];
+        function dfsS(u) {
+          if (++nodes > passLimit) { aborted = true; return false; }
+          if (path.length === MINLEN) {
+            sol.p[sg.k] = path.slice(); sol.x[sg.k] = u;
+            if (solveSingle(sIdx + 1)) return true;
+            delete sol.p[sg.k]; delete sol.x[sg.k];
+            return false;
+          }
+          var nb = nbs(u).filter(function (v) { return !used[v]; });
+          nb.sort(function (a, b) { return deg(a) - deg(b); });
+          for (var i = 0; i < nb.length; i++) {
+            var v = nb[i];
+            used[v] = 1; path.push(v); freeLeft--;
+            if (dfsS(v)) return true;
+            used[v] = 0; path.pop(); freeLeft++;
+            if (aborted) return false;
+          }
+          return false;
+        }
+        return dfsS(sg.a);
+      }
+      function solvePair(pIdx) {
+        if (pIdx === pairs.length) return solveSingle(0);
+        var remP = pairs.length - pIdx, remS = singles.length;
+        if (freeLeft < remP * (MINLEN - 2) + remS * (MINLEN - 1)) return false;
+        if (pIdx > 0 && !feasible(pIdx)) return false;
+        var pr = pairs[pIdx], path = [pr.a];
+        var remAll = remP + remS;
+        var maxLen = tight ? Math.max(10, Math.floor(freeLeft / remAll) + 4) : (freeLeft + 2);
+        function dfsP(u) {
+          if (++nodes > passLimit) { aborted = true; return false; }
+          var len = path.length;
+          if (len >= MINLEN - 1 && adj(u, pr.b)) {
+            path.push(pr.b); sol.p[pr.k] = path.slice();
+            if (solvePair(pIdx + 1)) return true;
+            path.pop(); delete sol.p[pr.k];
+            if (aborted) return false;
+          }
+          if (len >= maxLen) return false;
+          var nb = nbs(u).filter(function (v) { return !used[v]; });
+          if (len < MINLEN - 1) {
+            nb.sort(function (a, b) { return deg(a) - deg(b) || md(a, pr.b) - md(b, pr.b); });
+          } else {
+            nb.sort(function (a, b) { return md(a, pr.b) - md(b, pr.b) || deg(a) - deg(b); });
+          }
+          for (var i = 0; i < nb.length; i++) {
+            var v = nb[i];
+            // 남은 빈 칸으로 목표까지 닿을 최소 거리도 못 채우면 스킵
+            if (len + md(v, pr.b) > maxLen) continue;
+            used[v] = 1; path.push(v); freeLeft--;
+            if (dfsP(v)) return true;
+            used[v] = 0; path.pop(); freeLeft++;
+            if (aborted) return false;
+          }
+          return false;
+        }
+        return dfsP(pr.a);
+      }
+      var ok = solvePair(0);
+      return { ok: ok, pf: ok ? sol : null, exact: !aborted };
+    }
+
+    var p1 = runPass(Math.floor(limit * 0.6), true);
+    if (p1.ok && checkProof(st, p1.pf).ok) return { ok: true, pf: p1.pf, exact: true };
+    var p2 = runPass(limit, false);
+    if (p2.ok && checkProof(st, p2.pf).ok) return { ok: true, pf: p2.pf, exact: true };
+    return { ok: false, pf: null, exact: p2.exact };
+  }
+
+  /* 해답이 100% 보장되는 혼자하기 퍼즐 판을 만든다(길 먼저 배치 → 양 끝에만 말 배치) */
+  function genPuzzle(seed, diff) {
+    seed = (+seed || 0) >>> 0;
+    diff = diff === 'easy' || diff === 'hard' ? diff : 'normal';
+    var mp = genMap(seed), base = mkState(mp.blk, mp.voids), playable = [], c;
+    for (c = 0; c < NN; c++) if (base.at[c] === -1) playable.push(c);
+    var P = playable.length, maxPairs = Math.min(NC, Math.floor(P / MINLEN));
+    var want = diff === 'easy' ? Math.max(2, Math.min(maxPairs, Math.round(P / 13)))
+      : diff === 'hard' ? Math.max(4, Math.min(maxPairs, Math.floor(P / 7.5)))
+      : Math.max(3, Math.min(maxPairs, Math.round(P / 9.5)));
+    var R = rng((seed ^ 0x2468ace1) >>> 0), best = null;
+
+    for (var att = 0; att < 50; att++) {
+      var occ = new Uint8Array(NN);
+      for (c = 0; c < NN; c++) if (base.at[c] !== -1) occ[c] = 1;
+      var paths = [];
+      var freeDeg = function (u) { return nbs(u).filter(function (v) { return !occ[v]; }).length; };
+      for (var p = 0; p < want; p++) {
+        var cands = [];
+        for (var i = 0; i < playable.length; i++) {
+          var u = playable[i];
+          if (!occ[u] && freeDeg(u) >= 1) cands.push(u);
+        }
+        if (!cands.length) break;
+        // 가장자리(이웃이 적은 칸)부터 채워야 판이 조각나지 않고 많이 들어간다
+        cands.sort(function (a, b) { return freeDeg(a) - freeDeg(b); });
+        var topK = Math.min(cands.length, 6);
+        var start = cands[Math.floor(R() * topK)];
+        var tgtLen = MINLEN + Math.floor(R() * (diff === 'hard' ? 4 : diff === 'normal' ? 3 : 2));
+        var path = [start]; occ[start] = 1;
+        while (path.length < tgtLen) {
+          var cur = path[path.length - 1], prev = path.length >= 2 ? path[path.length - 2] : -1;
+          var nb = nbs(cur).filter(function (v) { return !occ[v]; });
+          if (!nb.length) break;
+          nb.sort(function (a, b) {
+            var da = freeDeg(a), db = freeDeg(b);
+            // 직선보다 꺾이는 길을 약간 선호해 흥미로운 배치로 만든다
+            var ta = prev >= 0 && (a - cur) === (cur - prev) ? 0.6 : 0;
+            var tb = prev >= 0 && (b - cur) === (cur - prev) ? 0.6 : 0;
+            return (da + ta + R() * 0.9) - (db + tb + R() * 0.9);
+          });
+          var nx = nb[0];
+          occ[nx] = 1; path.push(nx);
+        }
+        if (path.length >= MINLEN) {
+          paths.push(path);
+        } else {
+          for (var j = 0; j < path.length; j++) occ[path[j]] = 0;
+        }
+      }
+      if (!best || paths.length > best.length) best = paths;
+      if (best.length >= want) break;
+    }
+
+    // 색 번호를 무작위로 섞어 매 판 다양한 색이 나오게 한다
+    var cols = [], k;
+    for (k = 0; k < NC; k++) cols.push(k);
+    for (k = cols.length - 1; k > 0; k--) { var s = Math.floor(R() * (k + 1)), tmp = cols[k]; cols[k] = cols[s]; cols[s] = tmp; }
+    var st = mkState(mp.blk, mp.voids), sol = { p: {}, x: {} };
+    (best || []).forEach(function (path, idx) {
+      var col = cols[idx];
+      put(st, path[0], col); put(st, path[path.length - 1], col);
+      sol.p[col] = path.slice();
+    });
+    return { st: st, sol: sol, shape: mp.shape, walls: mp.blk.length, pairs: (best || []).length };
+  }
+
+  /* AI 대전: 현재 판을 보고 놓기('put') 또는 불가능 선언('call')을 결정한다 */
+  function aiDecide(d, diff, seed) {
+    diff = diff === 'easy' || diff === 'hard' ? diff : 'normal';
+    var R = rng(((+seed || 1) ^ Math.imul((d.n || 0) + 17, 0x9e3779b1)) >>> 0);
+    var st = d.st, free = [], avail = [], singles = [], c, k;
+    for (c = 0; c < NN; c++) if (st.at[c] === -1) free.push(c);
+    for (k = 0; k < NC; k++) { if (st.cnt[k] < 2) avail.push(k); if (st.cnt[k] === 1) singles.push(k); }
+
+    // 1. 상대가 놓은 판이 이미 불가능한지 확인한다
+    if (d.n >= 1) {
+      var check = solveBoard(st, diff === 'hard' ? 22000 : 12000);
+      if (!check.ok && (check.exact || diff === 'hard')) {
+        var callProb = diff === 'hard' ? 0.96 : diff === 'normal' ? 0.78 : 0.45;
+        if (R() < callProb) return { act: 'call' };
+      }
+    }
+    if (d.need < 1 || free.length < d.need || avail.length < d.need) return d.n >= 1 ? { act: 'call' } : null;
+
+    function pickCandidate(tactical) {
+      var cs = [], ks = [], i, idx;
+      // 색 고르기: 1개 놓인 색의 짝을 맞추면 2-말 제약이 생겨 판이 팽팽해진다
+      var poolK = avail.slice();
+      for (i = 0; i < d.need; i++) {
+        var pickK;
+        if (tactical && singles.length && R() < 0.55) {
+          var sPool = singles.filter(function (x) { return ks.indexOf(x) < 0 && poolK.indexOf(x) >= 0; });
+          pickK = sPool.length ? sPool[Math.floor(R() * sPool.length)] : poolK[Math.floor(R() * poolK.length)];
+        } else {
+          pickK = poolK[Math.floor(R() * poolK.length)];
+        }
+        ks.push(pickK);
+        poolK.splice(poolK.indexOf(pickK), 1);
+      }
+      var poolC = free.slice();
+      for (i = 0; i < d.need; i++) {
+        idx = Math.floor(R() * poolC.length);
+        cs.push(poolC[idx]); poolC.splice(idx, 1);
+      }
+      var flat = [];
+      for (i = 0; i < d.need; i++) flat.push(cs[i], ks[i]);
+      return flat;
+    }
+
+    var tries = diff === 'hard' ? 28 : diff === 'normal' ? 14 : 5;
+    var best = null, bestScore = -1e9, bestPf = null, fallback = null;
+    for (var t = 0; t < tries; t++) {
+      var cand = pickCandidate(diff !== 'easy');
+      if (!turnOk(st, cand, d.need)) continue;
+      if (!fallback) fallback = cand;
+      // 쉬움 난이도에서는 일정 확률로 깊은 검증 없이 둔다(플레이어가 불가능 선언으로 잡을 기회 제공)
+      if (diff === 'easy' && R() < 0.35) return { act: 'put', t: cand, pf: null };
+      var nx = { at: st.at.slice(), cnt: st.cnt.slice() };
+      for (var j = 0; j < cand.length; j += 2) put(nx, cand[j], cand[j + 1]);
+      var res = solveBoard(nx, diff === 'hard' ? 10000 : 6000);
+      if (res.ok) {
+        // 어려움은 짝이 완성되는 수·판이 좁아지는 수를 선호해 압박한다
+        var sc = R();
+        for (var m = 0; m < cand.length; m += 2) if (st.cnt[cand[m + 1]] === 1) sc += (diff === 'hard' ? 2.5 : 1);
+        if (sc > bestScore) { bestScore = sc; best = cand; bestPf = res.pf; }
+        if (diff === 'normal' && t >= 4) break;
+      }
+    }
+    if (best) return { act: 'put', t: best, pf: bestPf };
+    if (d.n >= 1 && (diff === 'hard' || (diff === 'normal' && R() < 0.8))) return { act: 'call' };
+    return fallback ? { act: 'put', t: fallback, pf: null } : null;
+  }
+
+  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, shape: function () { return SHAPE; }, SHAPES: SHAPES, SHAPE_LIST: SHAPE_LIST, voidsOf: voidsOf, genMap: genMap, solveBoard: solveBoard, genPuzzle: genPuzzle, aiDecide: aiDecide, N: N, NC: NC, MINLEN: MINLEN, WIN: WIN, NAMES: NAMES, HEX: HEX, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
   var api = { rules: rules };
   root.SSDLink = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -258,20 +546,21 @@
 
   /* ---------- 화면과 연결 ---------- */
   var A = null;               // index.html 이 넘겨준 도우미
-  var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' };
-  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
+  var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' }, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' };
+  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, pz: null, pzStreak: 0, epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
   var LK = fresh();
   var $ = function (id) { return document.getElementById(id); };
   var pidOf = function (q) { return typeof q.pid === 'string' ? q.pid.slice(0, 16) : ''; };
   var nm = function (p, role) { var n = p && typeof p.name === 'string' ? p.name.trim().slice(0, 8) : ''; return n || role; };
   var proofMs = function () { return typeof window.__ssdProofMs === 'number' ? window.__ssdProofMs : 300000; };
   function on() { return !!A && A.getMode() === 'link'; }
-  var okBn = function (v) { return (+v === 8 || +v === 9) ? +v : 7; }, okNb = function (v) { v = +v; return (v === -1 || (v >= 0 && v <= 12 && (v | 0) === v)) ? v : 4; };
+  var okBn = function (v) { return (+v === 8 || +v === 9) ? +v : 7; }, okNb = function (v) { v = +v; return (v === -1 || (v >= 0 && v <= 12 && (v | 0) === v)) ? v : 4; }, okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
   /* 이 방의 판 설정: 방장이 정한 값을 따른다 */
   function cfgOf(p) { return p ? { n: okBn(p.bn), nb: okNb(p.nb), sh: okShape(p.sh) } : { n: LK.bn, nb: LK.nb, sh: LK.sh }; }
   var nbTxt = function (v) { return v === -1 ? '랜덤' : (v ? v + '개' : '없음'); };
   var boardTxt = function () { return '판 ' + LK.bn + '×' + LK.bn + (LK.sh !== 'sq' ? ' · ' + SHAPES[LK.sh] : '') + ' · 벽 ' + nbTxt(LK.nb); };
   function myRec(r) { while (LK.rec.length <= r) LK.rec.push({}); return LK.rec[r]; }
+  function aiRecOf(r) { while (LK.aiRec.length <= r) LK.aiRec.push({}); return LK.aiRec[r]; }
 
   function peerOf(want, pid, okf) {
     if (!LK.R) return null;
@@ -315,6 +604,14 @@
     return d;
   }
   function view() {
+    if (LK.solo === 'puzzle' && LK.pz) {
+      return { phase: LK.pz.solved ? 'pzdone' : 'puzzle', st: LK.pz.st, shape: LK.pz.shape, walls: LK.pz.walls, pf: LK.pf, lastTurn: [] };
+    }
+    if (LK.solo === 'ai') {
+      var da = replay(LK.seed, LK.rec, LK.aiRec, cfgOf(null));
+      da.ep = LK.epoch;
+      return da;
+    }
     if (LK.role === 'S') return viewWatch();
     if (!LK.R) return { phase: LK.status || 'connecting' };
     if (full()) return { phase: 'full' };
@@ -374,7 +671,55 @@
     else if (d.phase === 'end' && was) A.say(d.forfeit ? (d.winner === me ? '상대가 나가서 내가 이겼어요' : '게임 중에 나가 있어서 졌어요') : d.winner === me ? '내가 이겼어요!' : '상대가 이겼어요', 'win');
     return d;
   }
-  function commit() { sync(); push(); render(); }
+  function commit() { sync(); push(); render(); if (LK.solo === 'ai') aiSchedule(); }
+  /* AI 대전: AI 차례(놓기·증명·선후공)가 오면 잠시 생각한 뒤 자동으로 진행한다 */
+  function aiSchedule() {
+    if (LK.aiT) { clearTimeout(LK.aiT); LK.aiT = null; }
+    if (!on() || LK.solo !== 'ai') return;
+    var d = view();
+    if (d.phase === 'place' && d.mover === 'B') {
+      LK.aiT = setTimeout(function () {
+        LK.aiT = null;
+        if (!on() || LK.solo !== 'ai') return;
+        var cur = view();
+        if (cur.phase !== 'place' || cur.mover !== 'B') return;
+        var dec = aiDecide(cur, LK.diff, LK.seed ^ (cur.round * 1013) ^ (cur.n * 37));
+        if (!dec) return;
+        if (dec.act === 'call') { aiRecOf(cur.round).call = cur.n; LK.aiPf = null; }
+        else if (dec.act === 'put') {
+          var r = aiRecOf(cur.round); if (!Array.isArray(r.t)) r.t = [];
+          r.t[cur.n >> 1] = dec.t; LK.aiPf = dec.pf || null;
+        }
+        commit();
+      }, 650);
+    } else if (d.phase === 'prove' && d.prover === 'B') {
+      LK.aiT = setTimeout(function () {
+        LK.aiT = null;
+        if (!on() || LK.solo !== 'ai') return;
+        var cur = view();
+        if (cur.phase !== 'prove' || cur.prover !== 'B') return;
+        var pf = LK.aiPf && checkProof(cur.st, LK.aiPf).ok ? LK.aiPf : null;
+        if (!pf) {
+          var res = solveBoard(cur.st, LK.diff === 'hard' ? 40000 : 25000);
+          if (res.ok) pf = res.pf;
+        }
+        var r = aiRecOf(cur.round);
+        if (pf) { r.pf = pf; r.pr = 'ok'; }
+        else { r.pf = {}; r.pr = 'no'; }
+        LK.aiPf = null;
+        commit();
+      }, 900);
+    } else if (d.phase === 'pick' && d.picker === 'B') {
+      LK.aiT = setTimeout(function () {
+        LK.aiT = null;
+        if (!on() || LK.solo !== 'ai') return;
+        var cur = view();
+        if (cur.phase !== 'pick' || cur.picker !== 'B') return;
+        aiRecOf(cur.round).pk = Math.random() < 0.55 ? 'f' : 's';
+        commit();
+      }, 700);
+    }
+  }
 
   /* 상대가 방에서 나갔다: 시작 전이면 자리를 비우고(방장이 나갔으면 방이 사라진다), 게임 중이면 나간 사람이 진다 */
   function gone() {
@@ -401,12 +746,17 @@
   }
   setInterval(function () {
     if (!on()) return;
+    if (LK.solo === 'puzzle') {
+      if (LK.pz && !LK.pz.solved) { var pel = $('lkLeft'); if (pel) pel.textContent = A.dclock(Date.now() - LK.pz.t0); }
+      if (LK.arm && Date.now() - LK.armAt > 4000) { LK.arm = ''; render(); }
+      return;
+    }
     A.setGauge('lkGauge', leftFrac());
     var el = $('lkLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (LK.arm && Date.now() - LK.armAt > 4000) { LK.arm = ''; render(); }
-    if (LK.role === 'S' || !LK.R) return;
+    if (LK.role === 'S' || (!LK.R && LK.solo !== 'ai')) return;
     // 시작 전이든 게임 중이든, 연결만 끊긴 상대는 3분 기다린다(폰 화면이 꺼지거나 다른 앱으로 넘어간 것일 수 있다)
-    if (LK.oppAway && LK.awayAt && Date.now() - LK.awayAt > AWAY_MS) { LK.awayAt = 0; gone(); return; }
+    if (LK.R && LK.oppAway && LK.awayAt && Date.now() - LK.awayAt > AWAY_MS) { LK.awayAt = 0; gone(); return; }
     if (!LK.gAt || Date.now() - LK.gAt < curLim()) return;
     // 단계 시간이 끝났다
     var d = view(), me = LK.role;
@@ -414,6 +764,38 @@
     else if (d.phase === 'prove' && d.prover === me) { var r = myRec(d.round); r.pf = LK.pf; r.pr = 'no'; commit(); }
     else if (d.phase === 'pick' && d.picker === me) { myRec(d.round).pk = 'f'; commit(); }
   }, 250);
+
+  /* 혼자하기: AI 대전 또는 퍼즐 모드 시작 */
+  function newPuzzle() {
+    setBoard(LK.bn, LK.nb, LK.sh);
+    LK.seed = typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647);
+    var pz = genPuzzle(LK.seed, LK.diff);
+    LK.pz = { st: pz.st, sol: pz.sol, shape: pz.shape, walls: pz.walls, pairs: pz.pairs, solved: false, revealed: false, t0: Date.now(), tEnd: 0 };
+    LK.pf = { p: {}, x: {} }; LK.act = -1; LK.arm = ''; LK.drag = false;
+    A.say('모든 색을 6칸 이상 길로 겹치지 않게 이으세요');
+    render();
+  }
+  async function startSolo(kind, opt) {
+    opt = opt || {};
+    await A.leaveOthers();
+    if (LK.R || LK.status || LK.solo) await leave();
+    LK.solo = kind === 'puzzle' ? 'puzzle' : 'ai';
+    LK.role = 'A'; LK.name = A.myName() || '나';
+    LK.bn = okBn(opt.bn); LK.nb = okNb(opt.nb); LK.sh = okShape(opt.sh);
+    LK.diff = okDiff(opt.diff);
+    if (opt.lim) LK.lim = opt.lim;
+    A.setMode('link');
+    var b = document.body.classList; b.remove('home', 'race', 'ctl', 'watch'); b.add('link');
+    if (LK.solo === 'puzzle') {
+      LK.pzStreak = 0;
+      newPuzzle();
+    } else {
+      LK.rec = []; LK.aiRec = []; LK.aiPf = null;
+      LK.seed = typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647);
+      A.say('AI 대전 시작! (' + DIFF[LK.diff] + ')');
+      commit();
+    }
+  }
 
   async function start(role, code, opt) {
     opt = opt || {};
@@ -439,6 +821,7 @@
   }
   async function leave() {
     if (LK.pushT) { clearTimeout(LK.pushT); LK.pushT = null; }
+    if (LK.aiT) { clearTimeout(LK.aiT); LK.aiT = null; }
     // 선수가 스스로 나갈 때는 '나갔다'를 먼저 알린다
     if (LK.R && LK.role !== 'S') { LK.left = true; push(); await new Promise(function (r) { setTimeout(r, 300); }); }
     try { if (LK.unsub) LK.unsub(); } catch (e) { /* 이미 끊김 */ }
@@ -495,10 +878,40 @@
   function render() {
     if (!on()) return;
     var d = view(), me = LK.role, S = me === 'S', e = A.esc, who = '', board = '', ctrl = '';
-    var info = (S ? '관전 화면' : '컬러링크') + ' · ' + (LK.rn || '방 ' + LK.code) + (S ? '' : ' · ' + LK.name) + (LK.oppAway ? ' · 상대 연결이 끊겼어요(돌아오면 이어져요)' : '');
-    var name = function (r) { return S ? e(nm(r === 'A' ? d.a : d.b, r)) : r === me ? e(LK.name || me) : e(nm(d.o, r)); };
+    var info = LK.solo === 'puzzle' ? ('컬러링크 퍼즐 · ' + DIFF[LK.diff] + ' · 연속 성공 ' + LK.pzStreak)
+      : LK.solo === 'ai' ? ('컬러링크 AI 대전 (' + DIFF[LK.diff] + ') · ' + boardTxt())
+      : (S ? '관전 화면' : '컬러링크') + ' · ' + (LK.rn || '방 ' + LK.code) + (S ? '' : ' · ' + LK.name) + (LK.oppAway ? ' · 상대 연결이 끊겼어요(돌아오면 이어져요)' : '');
+    var name = function (r) {
+      if (LK.solo === 'ai') return r === 'A' ? e(LK.name || '나') : 'AI (' + DIFF[LK.diff] + ')';
+      return S ? e(nm(r === 'A' ? d.a : d.b, r)) : r === me ? e(LK.name || me) : e(nm(d.o, r));
+    };
     var mine = function (r) { return !S && r === me; };
     var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
+    if (LK.solo === 'puzzle' && LK.pz) {
+      var pz = LK.pz, mapTagP = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + ' · 벽 ' + (d.walls ? d.walls + '개' : '없음');
+      var elap = A.dclock((pz.solved ? pz.tEnd : Date.now()) - pz.t0);
+      var subP = LK.bn + '×' + LK.bn + mapTagP + ' · ' + pz.pairs + '색 · 경과 <span id="lkLeft">' + elap + '</span>';
+      who = (pz.solved ? (pz.revealed ? '정답 보기' : '퍼즐 완성!') : '모든 색을 6칸 이상 길로 이으세요') + '<small>' + subP + '</small>';
+      var pDraw = !pz.solved, pAct = pDraw ? LK.act : -1;
+      var belowP = '<div class="lkp" id="lkChips">' + chipsHtml(d, LK.pf, pAct, pDraw) + '</div><small class="lktip">' + (pDraw ? '색을 고르거나 판의 말을 눌러 칸을 끌어 선을 이으세요. 양 끝 말 포함 6칸 이상이어야 짝에 이어져요.' : '다음 퍼즐에 도전하거나 다시 풀어 보세요.') + '</small>';
+      if (pDraw) {
+        var curP = LK.act >= 0 ? (LK.pf.p[LK.act] || []) : [];
+        ctrl = '<button type="button" class="ghost" data-lk="clr"' + (curP.length ? '' : ' disabled') + '>이 색 지우기</button>'
+          + '<button type="button" class="ghost" data-lk="clra"' + (Object.keys(LK.pf.p).length ? '' : ' disabled') + '>전부 지우기</button>'
+          + '<button type="button" class="ghost" data-lk="pzsol">' + (LK.arm === 'pzsol' ? '한 번 더 누르면 정답 표시' : '정답 보기') + '</button>'
+          + '<button type="button" class="new" data-lk="pznext">새 퍼즐</button>';
+      } else {
+        ctrl = '<button type="button" class="go" data-lk="pznext">다음 퍼즐</button><button type="button" class="ghost" data-lk="pzretry">다시 풀기</button><button type="button" class="ghost" data-lk="tolist">대기방으로</button>';
+      }
+      board = boardHtml(d, { pf: LK.pf, act: pAct, draw: pDraw, pend: [] }) + belowP;
+      if (LK.drag && pDraw && $('lkSvg') && $('lkChips')) {
+        $('lkSvg').innerHTML = svgInner(LK.pf, pAct); $('lkChips').innerHTML = chipsHtml(d, LK.pf, pAct, true); $('ctrl').innerHTML = ctrl;
+        return;
+      }
+      A.paint(who, board, ctrl, info, false, {});
+      if (LK.shake >= 0) { var pcell = document.querySelector('.lkc[data-c="' + LK.shake + '"]'); if (pcell) pcell.classList.add('no'); LK.shake = -1; }
+      return;
+    }
     if (d.phase === 'noroom') {
       board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
     } else if (d.phase === 'full') {
@@ -552,7 +965,8 @@
         }
         if (pv) below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, -1, false) + '</div>';
       }
-      if (!S && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button>';
+      if (!S && !LK.solo && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button>';
+      if (LK.solo === 'ai') ctrl += '<button type="button" class="ghost" data-lk="tolist">나가기</button>';
       board = boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend }) + below;
       // 끄는 동안에는 판을 새로 만들지 않고 선과 칩만 바꾼다(손가락 밑의 칸이 사라지면 끌기가 끊긴다)
       if (LK.drag && draw && $('lkSvg') && $('lkChips')) {
@@ -570,7 +984,23 @@
     if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
     if (a === 'towatch') { start('S', LK.code); return; }
     if (a === 'tolist') { leave().then(function () { A.showList(); }); return; }
-    if (me === 'S' || !LK.R) return;
+    if (me === 'S' || (!LK.R && !LK.solo)) return;
+    if (LK.solo === 'puzzle') {
+      if (a === 'col') { LK.act = k; render(); return; }
+      if (a === 'clr') { if (LK.act >= 0) { LK.pf = pfClear(LK.pf, LK.act); render(); } return; }
+      if (a === 'clra') { LK.pf = { p: {}, x: {} }; render(); return; }
+      if (a === 'pzsol' && LK.pz && !LK.pz.solved) {
+        if (LK.arm !== 'pzsol') { LK.arm = 'pzsol'; LK.armAt = Date.now(); render(); return; }
+        LK.pf = pfCopy(LK.pz.sol); LK.pz.revealed = true; LK.pz.solved = true; LK.pz.tEnd = Date.now(); LK.pzStreak = 0; LK.arm = '';
+        A.say('정답 길을 표시했어요. 새 퍼즐에 도전해 보세요'); render(); return;
+      }
+      if (a === 'pznext') { newPuzzle(); return; }
+      if (a === 'pzretry' && LK.pz) {
+        LK.pf = { p: {}, x: {} }; LK.pz.solved = false; LK.pz.revealed = false; LK.pz.t0 = Date.now(); LK.pz.tEnd = 0; LK.act = -1; LK.arm = '';
+        A.say('처음부터 다시 이어 보세요'); render(); return;
+      }
+      return;
+    }
     if (a === 'go') {
       if (me !== 'A' || d.phase !== 'lobby' || LK.oppAway) return;
       LK.go = LK.epoch; LK.rec = []; LK.seed = typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647);
@@ -578,6 +1008,11 @@
     }
     if (a === 'new') {
       if (me !== 'A' || d.phase !== 'end') return;
+      if (LK.solo === 'ai') {
+        LK.epoch++; LK.rec = []; LK.aiRec = []; LK.aiPf = null; LK.pend = []; LK.sel = -1; LK.pf = { p: {}, x: {} }; LK.pfKey = ''; LK.act = -1; LK.arm = '';
+        LK.seed = typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647);
+        A.say('새 AI 대전 시작!'); commit(); return;
+      }
       var o = opp();
       if (!o || LK.oppAway) { LK.oppPid = ''; LK.lastOpp = null; LK.oppAway = false; LK.oppLeft = false; }
       reset(Math.max(LK.epoch, o ? +o.epoch || 0 : 0) + 1); LK.go = -1;
@@ -627,8 +1062,17 @@
   }
   /* 증명 그림을 바꾸고, 상대와 관전 화면에 0.4초 안에 전한다 */
   function setPf(d, pf) {
-    LK.pf = pf; myRec(d.round).pf = pfCopy(pf);
-    if (!LK.pushT) LK.pushT = setTimeout(function () { LK.pushT = null; push(); }, 400);
+    LK.pf = pf;
+    if (LK.solo === 'puzzle' && LK.pz) {
+      if (!LK.pz.solved && checkProof(LK.pz.st, pf).ok) {
+        LK.pz.solved = true; LK.pz.tEnd = Date.now(); LK.drag = false; LK.act = -1;
+        if (!LK.pz.revealed) LK.pzStreak++;
+        A.say('퍼즐 완성! ' + A.dclock(LK.pz.tEnd - LK.pz.t0) + ' 만에 풀었어요', 'win');
+      }
+      return;
+    }
+    myRec(d.round).pf = pfCopy(pf);
+    if (!LK.solo && !LK.pushT) LK.pushT = setTimeout(function () { LK.pushT = null; push(); }, 400);
   }
   function ownerOf(pf, c) { for (var k in pf.p) if (pf.p[k].indexOf(c) >= 0) return +k; return -1; }
   function tryStep(d, k, c, loud) {
@@ -638,8 +1082,13 @@
     setPf(d, r.pf); return true;
   }
   function lastOf(k) { var p = LK.pf.p[k] || []; return p.length ? p[p.length - 1] : -1; }
-  function cellOf(el) { var b = el && el.closest ? el.closest('.lkc') : null; return b ? +b.dataset.c : -1; }
-  function proving() { if (!on() || LK.role === 'S' || !LK.R) return null; var d = view(); return d.phase === 'prove' && d.prover === LK.role ? d : null; }
+  function cellOf(el) { var b = el && el.closest ? el.closest('.lkc') : null; return b && b.dataset.c !== undefined ? +b.dataset.c : -1; }
+  function proving() {
+    if (!on() || LK.role === 'S' || (!LK.R && !LK.solo)) return null;
+    var d = view();
+    if (LK.solo === 'puzzle') return d.phase === 'puzzle' ? d : null;
+    return d.phase === 'prove' && d.prover === LK.role ? d : null;
+  }
   function down(d, c) {
     var st = d.st, k = st.at[c] >= 0 ? st.at[c] : ownerOf(LK.pf, c);
     if (k >= 0 && k !== LK.act) {
@@ -720,12 +1169,13 @@
     var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s);
   };
   api.start = start;
+  api.startSolo = startSolo;
   api.leave = leave;
   api.render = render;
-  api.active = function () { return !!(LK.R || LK.status); };
+  api.active = function () { return !!(LK.R || LK.status || LK.solo); };
   /* 대기방 목록에 올릴 내 방 정보(내가 방장일 때만) */
   api.info = function () {
-    if (!on() || !LK.R || LK.role !== 'A' || !LK.made) return null;
+    if (!on() || LK.solo || !LK.R || LK.role !== 'A' || !LK.made) return null;
     var d = view(), o = opp();
     return { g: 'room', code: LK.code, kind: 'link', rn: LK.rn, host: LK.name, n: o && !LK.oppLeft ? 2 : 1, max: 2, L: LK.bn, lv: LK.nb, sh: LK.sh, lim: LK.lim, ph: LK.ph || '', st: ['connecting', 'wait', 'lobby'].indexOf(d.phase) >= 0 ? 'wait' : 'play' };
   };
