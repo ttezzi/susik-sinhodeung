@@ -180,15 +180,96 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('컬러링크 증명 선 레이어(.lks z-index:2, .lkst z-index:3)가 모든 맵 모양에서 칸 배경 위에 표시된다', linkSrc.includes('.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2') && linkSrc.includes('.lkst{position:relative;z-index:3'));
   ok('결과 팝업(showResult) 및 옵션 변경(askMake 프리셋) 함수가 index.html에 구현되어 있다', html.includes('function showResult(') && html.includes('function askMake(preset)') && html.includes('레벨 · 옵션 변경') && html.includes('대기실로 이동'));
   ok('악마 로고 SVG · 사이트명 홈 이동 · 게임 중 이동 확인 팝업(confirmNav)이 구현되어 있다', html.includes('class="brand" id="homeBtn"') && html.includes('function confirmNav(') && !html.includes('>처음으로</button>'));
+  ok('당겨서 새로고침 차단(overscroll-behavior-y · touchmove) 및 새로고침 경고(beforeunload)가 적용되어 있다', html.includes('overscroll-behavior-y:none') && html.includes("addEventListener('touchmove'") && html.includes("addEventListener('beforeunload'"));
+
+  // 컬러링크 혼자하기 새로고침 복구(sessionStorage -> boot) 검증
+  const store = {};
+  global.sessionStorage = { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
+  await SSDLink.startSolo('ai', { bn: 8, nb: 4, sh: 'oct', diff: 'hard', lim: 4 });
+  const savedLk = store['ssd-lk-solo'];
+  const bootedLk = !!savedLk && SSDLink.boot() && SSDLink.peek().phase === 'place';
+  ok('컬러링크 혼자하기(AI 대전) 새로고침 시 이전 게임판으로 자동 복구된다', bootedLk);
 
   await SSDLink.leave();
 
-  // 숨은낱말 AI 대전 모듈 로드 및 시작 확인
+  // 숨은낱말 AI 대전 모듈 로드 및 실전 진행(선택 → 힌트 → AI 추리 → 채점 → 새로고침 복구) 검증
+  let wdClick = null;
+  const origAdd = global.document.addEventListener;
+  global.document.addEventListener = (ev, fn) => { if (ev === 'click') wdClick = fn; };
+  global.fetch = async (u) => {
+    const b = fs.readFileSync(path.join(root, u));
+    return { ok: true, text: async () => b.toString('utf8'), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) };
+  };
   delete require.cache[require.resolve(path.join(root, 'word.js'))];
   const SSDWord = require(path.join(root, 'word.js'));
-  const bin = fs.readFileSync(path.join(root, 'words/vec.bin'));
-  SSDWord.rules.setData(fs.readFileSync(path.join(root, 'words/vocab.txt'), 'utf8'), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), fs.readFileSync(path.join(root, 'words/pool.txt'), 'utf8'));
+  global.document.addEventListener = origAdd;
   ok('SSDWord.startSolo 함수가 정상 노출되어 있다', typeof SSDWord.startSolo === 'function');
+
+  // 숨은낱말 UI/흐름 실제 초기화 + 단계바·역할배너·공개힌트보드·새로고침 복구 동작 검수
+  let wdPaint = null;
+  SSDWord.init({
+    paint: (who, board, ctrl, info) => { wdPaint = { who, board, ctrl, info }; },
+    sync: () => {},
+    say: () => {},
+    esc: s => String(s),
+    getRoom: async () => null,
+    newCode: () => 'wxyz',
+    gauge: (id) => `<span class="gauge" id="${id}"><i></i></span>`,
+    setGauge: () => {},
+    dclock: () => '03:00',
+    limMs: m => m * 60000,
+    showList: () => {},
+    askName: () => {},
+    showResult: () => {},
+    reopenResult: () => {},
+    openMake: () => {},
+    confirmNav: () => {},
+    getMode: () => mode,
+    setMode: m => { mode = m; },
+    myName: () => '검수자',
+    leaveOthers: async () => {}
+  });
+  await SSDWord.startSolo({ max: 3, diff: 'normal', lim: 3 });
+  await new Promise(r => setTimeout(r, 80));
+  const wdPk1 = SSDWord.peek();
+  const wdUiPickOk = wdPk1.phase === 'pick'
+    && (els.wdSteps && els.wdSteps.innerHTML.includes('① 낱말 선택'))
+    && (els.wdRole && els.wdRole.innerHTML.includes('STEP 1'))
+    && (els.wdForm && els.wdForm.innerHTML.includes('id="wdPick"'));
+  ok('숨은낱말 AI 대전: 낱말 선택 단계에서 4단계 진행바·역할 안내·5개 카드가 정상 렌더링된다', wdUiPickOk);
+
+  // 1번 낱말 선택 → 내 출제(힌트) 단계 진입 → 힌트 1개 제출 → 그만 내기 → 공개된 힌트 보드 확인
+  const fireWd = (a, ds = {}) => wdClick && wdClick({ target: { closest: () => ({ dataset: Object.assign({ wd: a }, ds), disabled: false }) } });
+  fireWd('pick', { i: '0' });
+  fireWd('pickok');
+  const wdPk2 = SSDWord.peek();
+  const wdHintRoleOk = wdPk2.phase === 'hint' && wdPk2.setter === 0
+    && (els.wdRole && els.wdRole.innerHTML.includes('수비 · 내가 출제자'))
+    && (els.wdSteps && els.wdSteps.innerHTML.includes('cur">② 힌트 제시'));
+  ok('숨은낱말 AI 대전: 낱말 확정 후 내가 출제자(수비) 힌트 단계로 자연스럽게 전환된다', wdHintRoleOk);
+
+  const hintCand = SSDWord.rules.suggest('사', [wdPk2.sec[0]], 5)[0] || '바다';
+  els.wdIn = Object.assign(mkEl('wdIn'), { value: hintCand, dataset: { wdin: 'hint' } });
+  fireWd('hint');
+  const wdLeadOk = (els.wdRole && els.wdRole.innerHTML.includes('지금 끝내면 공개될 힌트'))
+    && (els.wdLive && els.wdLive.innerHTML.includes('wdhb'));
+  ok('숨은낱말 힌트 UI: 유사도 온도 게이지(.wdhb)와 공개 예정 힌트 미리보기가 표시된다', wdLeadOk);
+
+  if (SSDWord.peek().phase === 'hint') fireWd('hend');
+  const wdCluesOk = SSDWord.peek().phase === 'guess'
+    && (els.wdLive && els.wdLive.innerHTML.includes('공개된 힌트 모아보기'))
+    && (els.wdLive && els.wdLive.innerHTML.includes('wdbar'));
+  ok('숨은낱말 추리 UI: 힌트 종료 시 공개된 힌트 모아보기(.wdclues)와 유사도 막대가 표시된다', wdCluesOk);
+
+  // 숨은낱말 AI 대전 새로고침 복구(ssd-wd-solo -> boot) 검증
+  const savedWd = store['ssd-wd-solo'];
+  const bootedWd = !!savedWd && SSDWord.boot() && ['hint', 'guess', 'pick'].includes(SSDWord.peek().phase);
+  ok('숨은낱말 혼자하기(AI 대전) 새로고침 시 이전 진행 상태가 자동 복구된다', bootedWd);
+  await SSDWord.leave();
+
+  const wordSrc = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
+  ok('수식신호등·컬러링크·숨은낱말 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다', html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo'));
+  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(게임 선택 → 인원·옵션)가 구현되어 있다', html.includes('id="rulesBox"') && html.includes('data-rtab="word"') && html.includes('data-mkgame="math"') && html.includes('STEP 2 / 2'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

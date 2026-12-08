@@ -20,8 +20,9 @@ module.exports = async function (h) {
   await H.goto(base);
   await toList(H, '한솔');
   await click(H, '[data-act="lmake"]');
+  await H.waitForSelector('[data-mkgame="word"]', { timeout: 20000 });
+  await click(H, '[data-mkgame="word"]');
   await H.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
-  await click(H, '[data-mk="kind"][data-v="word"]');
   ok('방 만들기에 숨은낱말이 있고, 인원은 7명까지 고를 수 있다', await shown(H, '#mkMax') && !(await shown(H, '[data-mk="max"][data-v="8"]')) && await shown(H, '[data-mk="max"][data-v="7"]') && !(await shown(H, '#mkBn')));
   await click(H, '[data-mk="max"][data-v="3"]');
   await click(H, '[data-act="mkgo"]');

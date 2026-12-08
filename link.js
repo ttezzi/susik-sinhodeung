@@ -692,7 +692,16 @@
     else if (d.phase === 'end' && was) A.say(d.forfeit ? (d.winner === me ? '상대가 나가서 내가 이겼어요' : '게임 중에 나가 있어서 졌어요') : d.winner === me ? '내가 이겼어요!' : '상대가 이겼어요', 'win');
     return d;
   }
-  function commit() { sync(); push(); render(); if (LK.solo === 'ai') aiSchedule(); }
+  function saveSolo() {
+    if (!LK.solo) return;
+    try {
+      var data = LK.solo === 'puzzle'
+        ? { solo: 'puzzle', bn: LK.bn, nb: LK.nb, sh: LK.sh, diff: LK.diff, name: LK.name, seed: LK.seed, pz: LK.pz, pf: LK.pf, pzId: LK.pzId, pzStreak: LK.pzStreak }
+        : { solo: 'ai', bn: LK.bn, nb: LK.nb, sh: LK.sh, diff: LK.diff, lim: LK.lim, name: LK.name, epoch: LK.epoch, seed: LK.seed, rec: LK.rec, aiRec: LK.aiRec, gKey: LK.gKey, gAt: LK.gAt };
+      sessionStorage.setItem('ssd-lk-solo', JSON.stringify(data));
+    } catch (e) { /* 저장 못 해도 게임은 된다 */ }
+  }
+  function commit() { sync(); push(); saveSolo(); render(); if (LK.solo === 'ai') aiSchedule(); }
   /* AI 대전: AI 차례(놓기·증명·선후공)가 오면 잠시 생각한 뒤 자동으로 진행한다 */
   function aiSchedule() {
     if (LK.aiT) { clearTimeout(LK.aiT); LK.aiT = null; }
@@ -834,6 +843,7 @@
     LK.pz = { st: pz.st, sol: pz.sol, shape: pz.shape, walls: pz.walls, pairs: pz.pairs, solved: false, revealed: false, t0: Date.now(), tEnd: 0 };
     LK.pf = { p: {}, x: {} }; LK.act = -1; LK.arm = ''; LK.drag = false;
     A.say('모든 색을 6칸 이상 길로 겹치지 않게 이으세요');
+    saveSolo();
     render();
   }
   async function startSolo(kind, opt) {
@@ -890,7 +900,7 @@
     try { if (LK.R) await LK.R.leave(); } catch (e) { /* 이미 끊김 */ }
     Object.assign(LK, fresh());
     document.body.classList.remove('watch', 'link');
-    try { sessionStorage.removeItem('ssd-lk'); } catch (e) { /* 없음 */ }
+    try { sessionStorage.removeItem('ssd-lk'); sessionStorage.removeItem('ssd-lk-solo'); } catch (e) { /* 없음 */ }
     if (/^#[cx]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
   }
   function watchUrl() { return location.href.split('#')[0] + '#x-' + LK.code; }
@@ -1124,16 +1134,18 @@
     }
     if (LK.solo === 'puzzle') {
       if (a === 'col') { LK.act = k; render(); return; }
-      if (a === 'clr') { if (LK.act >= 0) { LK.pf = pfClear(LK.pf, LK.act); render(); } return; }
-      if (a === 'clra') { LK.pf = { p: {}, x: {} }; render(); return; }
+      if (a === 'clr') { if (LK.act >= 0) { LK.pf = pfClear(LK.pf, LK.act); saveSolo(); render(); } return; }
+      if (a === 'clra') { LK.pf = { p: {}, x: {} }; saveSolo(); render(); return; }
       if (a === 'pzsol' && LK.pz && !LK.pz.solved) {
         if (LK.arm !== 'pzsol') { LK.arm = 'pzsol'; LK.armAt = Date.now(); render(); return; }
         LK.pf = pfCopy(LK.pz.sol); LK.pz.revealed = true; LK.pz.solved = true; LK.pz.tEnd = Date.now(); LK.pzStreak = 0; LK.arm = '';
+        saveSolo();
         A.say('정답 길을 표시했어요. 새 퍼즐에 도전해 보세요'); render(); return;
       }
       if (a === 'pznext') { newPuzzle(); return; }
       if (a === 'pzretry' && LK.pz) {
         LK.pf = { p: {}, x: {} }; LK.pz.solved = false; LK.pz.revealed = false; LK.pz.t0 = Date.now(); LK.pz.tEnd = 0; LK.act = -1; LK.arm = '';
+        saveSolo();
         A.say('처음부터 다시 이어 보세요'); render(); return;
       }
       return;
@@ -1218,6 +1230,7 @@
         if (!LK.pz.revealed) LK.pzStreak++;
         A.say('퍼즐 완성! ' + A.dclock(LK.pz.tEnd - LK.pz.t0) + ' 만에 풀었어요', 'win');
       }
+      saveSolo();
       return;
     }
     myRec(d.round).pf = pfCopy(pf);
@@ -1340,12 +1353,39 @@
     A.askName(function () { start('B', code, { ph: m[3] || '' }); });
     return true;
   };
-  /* 새로고침한 방장: 주소에 방 코드가 없으므로 저장해 둔 것으로 되살린다 */
+  /* 새로고침 복구: 온라인 방장 방 또는 진행 중이던 혼자하기(AI 대전·퍼즐)를 이어서 연다 */
   api.boot = function () {
+    if (!A) return false;
     var s = readSession();
-    if (!A || !s || s.role !== 'A' || !s.made || !/^[a-z0-9]{4,8}$/.test(s.code || '')) return false;
-    start('A', s.code, { restore: s });
-    return true;
+    if (s && s.role === 'A' && s.made && /^[a-z0-9]{4,8}$/.test(s.code || '')) {
+      start('A', s.code, { restore: s });
+      return true;
+    }
+    var ss = null;
+    try { ss = JSON.parse(sessionStorage.getItem('ssd-lk-solo') || 'null'); } catch (e) {}
+    if (!ss || (ss.solo !== 'ai' && ss.solo !== 'puzzle')) return false;
+    LK = fresh();
+    LK.solo = ss.solo; LK.role = 'A'; LK.name = typeof ss.name === 'string' ? ss.name.slice(0, 8) : (A.myName() || '나');
+    LK.bn = okBn(ss.bn); LK.nb = okNb(ss.nb); LK.sh = okShape(ss.sh); LK.diff = okDiff(ss.diff);
+    if ([3, 4, 5].indexOf(+ss.lim) >= 0) LK.lim = +ss.lim;
+    LK.seed = +ss.seed || 0;
+    A.setMode('link');
+    var b = document.body.classList; b.remove('home', 'race', 'ctl', 'watch'); b.add('link');
+    if (ss.solo === 'puzzle' && ss.pz && ss.pz.st && Array.isArray(ss.pz.st.at)) {
+      setBoard(LK.bn, LK.nb, LK.sh);
+      LK.pz = ss.pz; LK.pf = sanePf(ss.pf); LK.pzId = +ss.pzId || 1; LK.pzStreak = +ss.pzStreak || 0;
+      render(); A.say('이전 퍼즐 판으로 돌아왔어요');
+      return true;
+    }
+    if (ss.solo === 'ai') {
+      LK.epoch = +ss.epoch || 0;
+      LK.rec = Array.isArray(ss.rec) ? ss.rec.slice(0, 5) : [];
+      LK.aiRec = Array.isArray(ss.aiRec) ? ss.aiRec.slice(0, 5) : [];
+      LK.gKey = typeof ss.gKey === 'string' ? ss.gKey : ''; LK.gAt = +ss.gAt || 0;
+      commit(); A.say('이전 AI 대전 판으로 돌아왔어요');
+      return true;
+    }
+    return false;
   };
   api.peek = function () { var d = view(); return { phase: d.phase, round: d.round, n: d.n, mover: d.mover, need: d.need, caller: d.caller, prover: d.prover, picker: d.picker, winner: d.winner, score: d.score, role: LK.role, seed: LK.seed }; };
 })(typeof window !== 'undefined' ? window : globalThis);

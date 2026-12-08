@@ -291,6 +291,12 @@
     else if (d.phase === 'end' && was) A.say(d.alone ? '다른 사람이 모두 나가서 게임이 끝났어요' : '게임이 끝났어요', 'win');
     return d;
   }
+  function saveSolo() {
+    if (W.solo !== 'ai') return;
+    try {
+      sessionStorage.setItem('ssd-wd-solo', JSON.stringify({ solo: 'ai', max: W.max, diff: W.diff, lim: W.lim, name: W.name, epoch: W.epoch, seats: W.seats, rec: W.rec, deal: W.deal, sec: W.sec, hw: W.hw, ai: W.ai, gKey: W.gKey, gAt: W.gAt }));
+    } catch (e) { /* 저장 못 해도 게임은 된다 */ }
+  }
   function commit() {
     var d = sync();
     // 모든 공격자가 답을 다 냈으면 출제자 기기가 setInterval을 기다리지 않고 즉시 채점한다(모바일 백그라운드 멈춤 방지)
@@ -299,6 +305,7 @@
       d = sync();
     }
     push();
+    saveSolo();
     render();
     if (W.solo === 'ai') aiSchedule();
   }
@@ -583,7 +590,7 @@
     try { if (W.R) await W.R.leave(); } catch (e) { /* 이미 끊김 */ }
     W = fresh(); saved = '';
     document.body.classList.remove('watch', 'word');
-    try { sessionStorage.removeItem('ssd-wd'); } catch (e) { /* 없음 */ }
+    try { sessionStorage.removeItem('ssd-wd'); sessionStorage.removeItem('ssd-wd-solo'); } catch (e) { /* 없음 */ }
     if (/^#[nm]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
   }
   function watchUrl() { return location.href.split('#')[0] + '#m-' + W.code; }
@@ -597,13 +604,153 @@
     W.sig = sig; $('board').__wd = sig; $('who').__h = who; $('ctrl').__h = ctrl;
     return true;
   }
-  var badge = function (v, word, cls) { return '<span class="wdh' + (cls || '') + (v >= CUT ? ' hot' : v >= 60 ? ' warm' : '') + '" data-s="' + v + '">' + (word ? '<b>' + word + '</b>' : '<b class="q">?</b>') + '<i>' + v + '</i></span>'; };
+  function heatOf(v) {
+    if (v >= CUT) return { cls: 'hot', label: '95↑ 즉시공개', emoji: '🚨' };
+    if (v >= 70) return { cls: 'high', label: '매우 가까움', emoji: '🔥' };
+    if (v >= 45) return { cls: 'warm', label: '적당함', emoji: '🌤️' };
+    return { cls: 'cool', label: '멀어요', emoji: '❄️' };
+  }
+  function bestHintIdx(scores) {
+    var at = -1;
+    for (var i = 0; i < scores.length; i++) if (at < 0 || scores[i] > scores[at]) at = i;
+    return at;
+  }
+  var badge = function (v, word, cls) {
+    var ht = heatOf(v), w = Math.max(4, Math.min(100, v));
+    return '<span class="wdh ' + ht.cls + (cls || '') + '" data-s="' + v + '">'
+      + '<span class="wdht">' + (word ? '<b>' + word + '</b>' : '<b class="q">?</b>') + '<i>' + v + '</i></span>'
+      + '<span class="wdhb"><i style="width:' + w + '%"></i></span></span>';
+  };
+  function stepsHtml(d) {
+    var ord = ['pick', 'hint', 'guess', 'end'];
+    var lbl = ['① 낱말 선택', '② 힌트 제시', '③ 정답 추리', '④ 게임 결과'];
+    var idx = ord.indexOf(d.phase);
+    var pill = d.phase === 'end' ? '최종 결과'
+      : ((d.round + 1) + '라운드' + (d.round ? ' ×2' : '') + (d.phase === 'pick' ? '' : ' · ' + (d.stage + 1) + '차/3'));
+    return '<div class="wdstp-row">' + lbl.map(function (t, i) {
+      var st = i < idx ? ' done' : i === idx ? ' cur' : '';
+      return '<span class="wdstp' + st + '">' + (i < idx ? '✓ ' : '') + t + '</span>';
+    }).join('') + '<span class="wdstp-pill">' + pill + '</span></div>';
+  }
+  function roleBannerHtml(d, turn, st, e, S) {
+    var seats = d.seats, me = d.me, nm = function (i) { return e(seats[i].n); };
+    if (d.phase === 'end') return '';
+    if (d.phase === 'pick') {
+      var needMe = d.need.indexOf(me) >= 0;
+      if (needMe) {
+        return '<div class="wdrole pick"><span class="wdrb">🎯 STEP 1 · 숨은 낱말 고르기</span>'
+          + '<strong>5개 중 상대가 맞히기 어려울 것 같은 낱말 1개를 고르세요</strong>'
+          + '<small>내가 고른 낱말은 다른 사람에게 비공개로 유지됩니다.</small></div>';
+      }
+      if (!S && me >= 0 && W.sec[d.round]) {
+        return '<div class="wdrole wait"><span class="wdrb">🔒 선택 완료</span>'
+          + '<strong>내 숨은 낱말 <span class="wdw">' + e(W.sec[d.round]) + '</span> 확정!</strong>'
+          + '<small>다른 사람이 고를 때까지 잠시 기다려 주세요.</small></div>';
+      }
+      return '<div class="wdrole wait"><span class="wdrb">👀 낱말 선택 중</span><strong>참가자들이 각자 숨은 낱말을 고르고 있어요</strong></div>';
+    }
+    var setMe = d.setter === me, gain = d.round ? 2 : 1, win = (d.stage + 1) * gain;
+    if (d.phase === 'hint') {
+      if (setMe) {
+        var words = W.hw[d.round + '.' + d.stage] || [], bi = bestHintIdx(st.s);
+        var lead = bi >= 0
+          ? '<div class="wdlead">★ 지금 끝내면 공개될 힌트: <b>' + e(words[bi] || '') + '</b> <em>' + st.s[bi] + '점 · ' + heatOf(st.s[bi]).emoji + ' ' + heatOf(st.s[bi]).label + '</em></div>'
+          : '<div class="wdlead empty">💡 아직 낸 힌트가 없어요. 1개 이상 입력한 뒤 그만 내기를 누르거나, 최대 ' + HMAX + '개까지 탐색할 수 있어요.</div>';
+        return '<div class="wdrole def"><span class="wdrb">🛡️ 수비 · 내가 출제자 (' + (d.stage + 1) + '차)</span>'
+          + '<strong>내 숨은 낱말 <span class="wdw">' + e(W.sec[d.round] || '') + '</span> 을(를) 방어하세요!</strong>'
+          + '<small>95점 미만으로 힌트를 내어 상대가 못 맞히면 <b>+' + win + '점</b> · 상대가 맞히면 상대 <b>+' + gain + '점</b> (95점 이상은 즉시 공개!)</small>'
+          + lead + '</div>';
+      }
+      var topV = st.s.length ? Math.max.apply(null, st.s) : -1;
+      return '<div class="wdrole wait"><span class="wdrb">👀 관찰 · ' + nm(d.setter) + ' 님 출제 (' + (d.stage + 1) + '차)</span>'
+        + '<strong>' + nm(d.setter) + ' 님이 힌트를 고르는 중 (' + st.s.length + '/' + HMAX + '개 시도)</strong>'
+        + '<small>지금은 유사도 점수(0~99)만 보입니다. 힌트가 끝나면 가장 높은 점수의 힌트 1개가 공개돼요!'
+        + (topV >= 0 ? ' (현재 최고 ' + topV + '점 · ' + heatOf(topV).label + ')' : '') + '</small></div>';
+    }
+    if (setMe) {
+      return '<div class="wdrole def"><span class="wdrb">🛡️ 수비 · 상대 추리 대기 (' + (d.stage + 1) + '차)</span>'
+        + '<strong>내 숨은 낱말 <span class="wdw">' + e(W.sec[d.round] || '') + '</span> — 상대가 추리 중이에요</strong>'
+        + '<small>아무도 못 맞히면 방어 성공 <b>+' + win + '점</b> · 누군가 맞히면 정답자 <b>+' + gain + '점</b></small></div>';
+    }
+    var needG = d.need.indexOf(me) >= 0;
+    if (needG) {
+      return '<div class="wdrole atk"><span class="wdrb">⚔️ 공격 · 정답 추리 (' + (d.stage + 1) + '차)</span>'
+        + '<strong>' + nm(d.setter) + ' 님의 숨은 낱말을 맞히세요! (정답 +' + gain + '점)</strong>'
+        + '<small>아래 공개된 힌트와 유사도(%)를 보고 연관된 한글 명사를 입력하세요. 못 맞히면 출제자 +' + win + '점!</small></div>';
+    }
+    return '<div class="wdrole wait"><span class="wdrb">✓ 답 제출 완료</span>'
+      + '<strong>정답을 냈어요! 다른 사람들이 다 낼 때까지 기다려 주세요</strong>'
+      + '<small>모두 제출하면 정답 여부가 한꺼번에 공개됩니다.</small></div>';
+  }
+  function lastResultHtml(d, e) {
+    if (d.phase === 'end') return '';
+    var found = null, turn = d.turns[d.turns.length - 1];
+    if (turn && !turn.done) {
+      for (var k = turn.stages.length - 1; k >= 0; k--) {
+        if (turn.stages[k].w) { found = { t: turn, k: k, st: turn.stages[k] }; break; }
+      }
+    }
+    if (!found) {
+      for (var ti = d.turns.length - 1; ti >= 0; ti--) {
+        var pt = d.turns[ti];
+        if (!pt.done) continue;
+        if (pt.cut) { found = { t: pt, cut: true }; break; }
+        for (var pk = pt.stages.length - 1; pk >= 0; pk--) {
+          if (pt.stages[pk].w) { found = { t: pt, k: pk, st: pt.stages[pk] }; break; }
+        }
+        if (found) break;
+      }
+    }
+    if (!found) return '';
+    var nm = function (i) { return e(d.seats[i].n); };
+    if (found.cut) {
+      return '<div class="wdlast"><em>직전 결과 · ' + (found.t.r + 1) + 'R ' + nm(found.t.s) + ' 님</em><p>출제자가 자리에 없어 차례가 넘어갔어요.</p></div>';
+    }
+    var st = found.st, hit = st.w.length > 0, cls = hit ? ' hit' : ' def';
+    var head = hit
+      ? '✅ ' + st.w.map(nm).join(', ') + ' 님 정답! (+' + st.pts + '점)' + (st.open ? ' · 숨은 낱말 <span class="wdw">' + e(st.open) + '</span>' : '')
+      : '🛡️ 방어 성공! ' + nm(found.t.s) + ' 님 +' + st.pts + '점' + (st.open ? ' · 숨은 낱말 <span class="wdw">' + e(st.open) + '</span>' : ' → ' + (found.k + 2) + '차 진행');
+    var ans = [];
+    d.seats.forEach(function (s, i) {
+      if (i === found.t.s) return;
+      var g = st.g[i], g2 = st.g2 && st.g2[i], ok = st.w.indexOf(i) >= 0;
+      if (g === undefined) return;
+      var txt = g ? (e(g) + (g2 ? ' / ' + e(g2) : '')) : '답 없음';
+      ans.push('<span class="wdla' + (ok ? ' ok' : '') + '">' + e(s.n) + ': <b>' + txt + '</b> ' + (ok ? '○' : '✕') + '</span>');
+    });
+    return '<div class="wdlast' + cls + '"><em>📢 직전 채점 · ' + (found.t.r + 1) + 'R ' + nm(found.t.s) + ' 님 ' + (found.k + 1) + '차</em>'
+      + '<p>' + head + '</p>' + (ans.length ? '<div class="wdlas">' + ans.join('') + '</div>' : '') + '</div>';
+  }
+  function cluesBoardHtml(d, turn, e) {
+    var rows = [];
+    for (var k = 0; k < turn.stages.length; k++) {
+      var st = turn.stages[k];
+      if (!st.end || !st.rv) continue;
+      var v = st.ri >= 0 ? st.s[st.ri] : 0, ht = heatOf(v), w = Math.max(4, Math.min(100, v));
+      rows.push('<div class="wdclue ' + ht.cls + '">'
+        + '<span class="wdc-k">' + (k + 1) + '차</span>'
+        + '<b class="wdc-w">' + e(st.rv) + '</b>'
+        + '<div class="wdc-bar"><span class="wdbar"><i style="width:' + w + '%"></i></span>'
+        + '<small>' + ht.emoji + ' ' + ht.label + '</small></div>'
+        + '<strong class="wdc-s">' + v + '<em>점</em></strong></div>');
+    }
+    if (!rows.length) return '';
+    return '<div class="wdclues"><div class="wdclues-hd"><b>🔎 공개된 힌트 모아보기</b><small>점수가 높을수록 숨은 낱말과 가까워요</small></div>' + rows.join('') + '</div>';
+  }
   function stageHtml(d, turn, k, e) {
-    var st = turn.stages[k], mine = turn.s === d.me, words = mine ? W.hw[turn.r + '.' + k] || [] : [], h = '<div class="wdst" data-k="' + k + '"><em>' + (k + 1) + '차</em><div class="wdhs">';
-    st.s.forEach(function (v, i) { var open = st.end && i === st.ri; h += badge(v, mine ? e(words[i] || '') : open ? e(st.rv) : '', open ? ' open' : ''); });
+    var st = turn.stages[k], mine = turn.s === d.me, words = mine ? W.hw[turn.r + '.' + k] || [] : [];
+    var leadIdx = !st.end ? bestHintIdx(st.s) : -1;
+    var h = '<div class="wdst' + (!st.w ? ' cur' : '') + '" data-k="' + k + '"><em>' + (k + 1) + '차</em><div class="wdhs">';
+    st.s.forEach(function (v, i) {
+      var open = st.end && i === st.ri, best = !st.end && i === leadIdx;
+      h += badge(v, mine ? e(words[i] || '') : open ? e(st.rv) : '', (open ? ' open' : '') + (best ? ' best' : ''));
+    });
     if (!st.s.length) h += '<small>' + (st.end ? '힌트 없음' : '아직 힌트가 없어요') + '</small>';
     h += '</div>';
-    if (st.end && st.rv) h += '<p class="wdrv">공개된 힌트 <b>' + e(st.rv) + '</b> ' + (st.ri >= 0 ? st.s[st.ri] : '') + '점</p>';
+    if (st.end && st.rv) {
+      var rvV = st.ri >= 0 ? st.s[st.ri] : 0, rht = heatOf(rvV);
+      h += '<p class="wdrv">공개된 힌트 <b>' + e(st.rv) + '</b> ' + rvV + '점 <span class="wdtag ' + rht.cls + '">' + rht.emoji + ' ' + rht.label + '</span></p>';
+    }
     var gs = [];
     d.seats.forEach(function (s, i) {
       if (i === turn.s) return;
@@ -617,7 +764,9 @@
     return h + '</div>';
   }
   function turnHtml(d, turn, e, live) {
-    var mine = turn.s === d.me, h = '<div class="wdt' + (live ? ' live' : '') + '" data-r="' + turn.r + '" data-s="' + turn.s + '"><h3>' + (turn.r + 1) + '라운드 · ' + e(d.seats[turn.s].n) + ' 님 출제' + (turn.r ? ' <small>점수 두 배</small>' : '') + '</h3>';
+    var mine = turn.s === d.me, h = '';
+    if (live) h += cluesBoardHtml(d, turn, e);
+    h += '<div class="wdt' + (live ? ' live' : '') + '" data-r="' + turn.r + '" data-s="' + turn.s + '"><h3>' + (turn.r + 1) + '라운드 · ' + e(d.seats[turn.s].n) + ' 님 출제' + (turn.r ? ' <small>점수 두 배</small>' : '') + '</h3>';
     if (mine) h += '<p class="wdsec">내 숨은 낱말 <b>' + e(W.sec[turn.r] || '') + '</b></p>';
     else if (turn.open) h += '<p class="wdsec">숨은 낱말은 <b>' + e(turn.open) + '</b></p>';
     else if (turn.cut) h += '<p class="wdsec">출제자가 자리에 없어 넘어갔어요</p>';
@@ -638,22 +787,30 @@
       var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === W.pid && !S ? ' me' : '') + '">' + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
       board = '<div class="curtain"><p class="invite">' + (W.role === 'A' ? '숨은낱말 방을 만들었어요' : '숨은낱말 방') + '</p><div class="code" data-code="' + e(W.code) + '">' + e(W.rn || W.code) + '</div><div class="pl" id="wdPl">' + pl + '</div>'
         + '<small>' + n + '/' + W.max + '명 · 힌트 시간 ' + W.lim + '분 · ' + (W.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (W.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
-        + '<small class="wdhow">낱말 다섯 개 중 하나를 숨기고, 차례로 출제자가 되어 힌트를 내요. 다른 사람에게는 힌트의 유사도 점수만 보이고, 가장 가까운 힌트 하나만 공개돼요. 남의 숨은 낱말을 맞히면 1점, 아무도 못 맞히면 출제자가 1·2·3점. 2라운드는 두 배예요.</small>'
+        + '<div class="wdguide"><b>진행 순서 한눈에 보기</b>'
+        + '<span>① 각자 5개 중 <b>숨은 낱말 1개</b> 선택 (비공개)</span>'
+        + '<span>② 출제자가 <b>95점 미만</b> 힌트 제시 → 최고 점수 1개 공개</span>'
+        + '<span>③ 나머지가 공개된 힌트와 유사도(%)를 보고 <b>정답 추리</b></span>'
+        + '<span>④ 맞히면 추리자 <b>+1점</b> · 못 맞히면 출제자 <b>+1/2/3점</b> (2R 2배!)</span></div>'
         + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + (S ? '' : copy) + '<small class="wdsrc">낱말 자료: fastText (CC BY-SA 3.0) · open-korean-text (Apache 2.0)</small></div>';
     }
     if (board) { frame('', board, back, info, 'c|' + board + back + info); return; }
 
-    // 게임 화면: 점수판 · 지금 차례 · 입력 · 지난 차례
+    // 게임 화면: 단계바 · 점수판 · 역할 안내 · 직전 채점 · 지금 차례 · 입력 · 지난 기록
     var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranks(d.score);
     var sc = seats.map(function (s, i) { return '<span class="wdp' + (i === me ? ' me' : '') + (i === d.setter && d.phase !== 'end' ? ' set' : '') + (d.left[i] ? ' left' : isAway(s.p) ? ' away' : '') + '" data-i="' + i + '">' + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + nm(i) + ' <b>' + d.score[i] + '</b><em class="wdpc" title="남은 피스(추가 정답권)">◆' + (d.pieces ? d.pieces[i] : 0) + '</em>' + (d.left[i] ? ' <small>나감</small>' : isAway(s.p) ? ' <small>끊김</small>' : '') + '</span>'; }).join('');
     var clock = ' · 남은 시간 <span id="wdLeft"></span>', bar = A.gauge('wdGauge', 1), sub = (d.round + 1) + '라운드', turn = d.turns[d.turns.length - 1], st = cur(d), form = '', live = '';
+    var steps = stepsHtml(d), roleHtml = roleBannerHtml(d, turn, st, e, S), lastHtml = lastResultHtml(d, e);
     if (data === 'fail' && !S) form = '<p class="wdnote bad">낱말 사전을 불러오지 못했어요. 인터넷을 확인해 주세요.</p><button type="button" class="go sm" data-wd="reload">사전 다시 불러오기</button>';
     if (d.phase === 'pick') {
       var needMe = d.need.indexOf(me) >= 0;
       who = (needMe ? '숨은 낱말을 고르세요' : S ? '모두 숨은 낱말을 고르는 중' : '다른 사람이 고르는 중 · 기다려 주세요') + '<small>' + sub + (d.round ? ' · 점수 두 배' : '') + clock + '</small>' + bar;
       if (needMe && !form) {
         if (!W.deal.length) form = '<p class="wdnote">낱말 사전을 불러오는 중…</p>';
-        else form = '<div class="wdpick" id="wdPick">' + W.deal.map(function (w, i) { var used = d.round && w === W.sec[0]; return '<button type="button" class="chip' + (i === W.pickSel ? ' on' : '') + '" data-wd="pick" data-i="' + i + '"' + (used ? ' disabled' : '') + '>' + e(w) + '</button>'; }).join('') + '</div><button type="button" class="go" data-wd="pickok"' + (W.pickSel >= 0 ? '' : ' disabled') + '>이 낱말로 정하기</button><small class="wdtip">남이 맞히기 어려운 낱말일수록 유리해요. 2라운드에는 남은 네 개 중에서 다시 골라요.</small>';
+        else {
+          var selW = W.pickSel >= 0 ? W.deal[W.pickSel] : '';
+          form = '<div class="wdpick" id="wdPick">' + W.deal.map(function (w, i) { var used = d.round && w === W.sec[0]; return '<button type="button" class="chip' + (i === W.pickSel ? ' on' : '') + '" data-wd="pick" data-i="' + i + '"' + (used ? ' disabled' : '') + '>' + e(w) + '</button>'; }).join('') + '</div><button type="button" class="go" data-wd="pickok"' + (W.pickSel >= 0 ? '' : ' disabled') + '>' + (selW ? '\'' + e(selW) + '\' 숨은 낱말로 정하기' : '이 낱말로 정하기') + '</button><small class="wdtip">남이 맞히기 어려운 낱말일수록 유리해요. 2라운드에는 남은 네 개 중에서 다시 골라요.</small>';
+        }
       } else if (!S && me >= 0 && W.sec[d.round]) form = '<p class="wdsec">내 숨은 낱말 <b>' + e(W.sec[d.round]) + '</b></p>';
       live = '<p class="wdnote">고르는 중: ' + d.need.map(nm).join(', ') + '</p>';
     } else if (d.phase === 'hint' || d.phase === 'guess') {
@@ -661,7 +818,11 @@
       sub += ' · ' + nm(d.setter) + ' 님 출제 · ' + stg + ' (맞히면 ' + gain + '점 · 못 맞히면 출제자 ' + win + '점)';
       if (d.phase === 'hint') {
         who = (setMe ? '힌트를 내세요 (' + st.s.length + '/' + HMAX + ')' : nm(d.setter) + ' 님이 힌트를 내는 중') + '<small>' + sub + clock + '</small>' + bar;
-        if (setMe && !form) form = data !== 'ok' ? '<p class="wdnote">낱말 사전을 불러오는 중…</p>' : '<div class="wdform"><input id="wdIn" class="namein" data-wdin="hint" maxlength="8" placeholder="한글 명사 힌트" autocomplete="off" autocapitalize="off" enterkeyhint="send"><button type="button" class="go" data-wd="hint">힌트 내기</button></div><div class="wdsug" id="wdSug"></div><button type="button" class="ghost" data-wd="hend"' + (st.s.length ? '' : ' disabled') + '>힌트 그만 내기</button><small class="wdtip">사전에 있는 한글 명사를 입력하거나 아래 추천 낱말을 눌러 힌트를 내세요. ' + CUT + '점 이상이면 즉시 공개되고, 그만 내면 가장 높은 점수의 힌트가 공개돼요.</small>';
+        if (setMe && !form) {
+          var hWords = W.hw[d.round + '.' + d.stage] || [], bIdx = bestHintIdx(st.s);
+          var endLbl = bIdx >= 0 ? ('힌트 그만 내기 · \'' + e(hWords[bIdx] || '') + '\' ' + st.s[bIdx] + '점 공개') : '힌트 그만 내기';
+          form = data !== 'ok' ? '<p class="wdnote">낱말 사전을 불러오는 중…</p>' : '<div class="wdform"><input id="wdIn" class="namein" data-wdin="hint" maxlength="8" placeholder="한글 명사 힌트 입력" autocomplete="off" autocapitalize="off" enterkeyhint="send"><button type="button" class="go" data-wd="hint">힌트 내기</button></div><div class="wdsug" id="wdSug"></div><button type="button" class="ghost wdend" data-wd="hend"' + (st.s.length ? '' : ' disabled') + '>' + endLbl + '</button><small class="wdtip">한글 명사를 입력하거나 추천 낱말을 눌러 유사도를 확인하세요. ' + CUT + '점 이상은 즉시 공개, 그만 내면 ★ 최고 점수 1개가 공개됩니다.</small>';
+        }
       } else {
         var needG = d.need.indexOf(me) >= 0;
         var canPiece = needG && d.pieces && d.pieces[me] > 0 && turn && !turn.usedPiece[me];
@@ -681,14 +842,15 @@
       if (W.role === 'A') ctrl = '<button type="button" class="go" data-wd="new">새 게임</button>';
       if (!S) ctrl += '<button type="button" class="ghost" data-wd="respop">결과 보기</button><button type="button" class="ghost" data-wd="tolist">목록으로</button>';
     }
-    var past = d.turns.filter(function (t) { return t.done; }).reverse().map(function (t) { return turnHtml(d, t, e, false); }).join('');
-    var log = past ? '<h4 class="wdlh">지난 차례</h4>' + past : '';
+    var pastTurns = d.turns.filter(function (t) { return t.done; }).reverse();
+    var past = pastTurns.map(function (t) { return turnHtml(d, t, e, false); }).join('');
+    var log = past ? '<details class="wdhist"' + (d.phase === 'end' ? ' open' : '') + '><summary>📜 지난 출제 기록 (' + pastTurns.length + '건)</summary>' + past + '</details>' : '';
     if (!S && !W.solo && d.phase !== 'end') ctrl += copy;
     if (W.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-wd="tolist">나가기</button>';
     ctrl += back;
-    var fresh1 = frame(who, '<div class="wdsc" id="wdSc"></div><div id="wdLive"></div><div id="wdForm"></div><div id="wdLog"></div>', ctrl, info, 'g');
+    var fresh1 = frame(who, '<div class="wdsteps" id="wdSteps"></div><div class="wdsc" id="wdSc"></div><div id="wdRole"></div><div id="wdLast"></div><div id="wdLive"></div><div id="wdForm"></div><div id="wdLog"></div>', ctrl, info, 'g');
     if (!fresh1) { put('who', who); put('ctrl', ctrl); if ($('info').textContent !== info) $('info').textContent = info; }
-    put('wdSc', sc); put('wdLive', live);
+    put('wdSteps', steps); put('wdSc', sc); put('wdRole', roleHtml); put('wdLast', lastHtml); put('wdLive', live);
     var had = $('wdForm').__h; put('wdForm', form); put('wdLog', log);
     if (had !== form) { var inp = $('wdIn'); if (inp) try { inp.focus({ preventScroll: true }); } catch (x) { /* 못 잡아도 된다 */ } }
     A.setGauge('wdGauge', leftFrac());
@@ -803,34 +965,81 @@
   }, true);
 
   var CSS = 'body.word .pad,body.word .set{display:none}'
-    + '.wdsc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:12px}'
+    + '.wdsteps{margin:0 auto 10px;max-width:600px}'
+    + '.wdstp-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#0c0c11}'
+    + '.wdstp{font-size:12px;color:var(--sub);padding:3px 8px;border-radius:12px;border:1px solid transparent}'
+    + '.wdstp.done{color:#8ad4af;border-color:rgba(53,201,139,.25)}'
+    + '.wdstp.cur{color:#17130a;background:linear-gradient(180deg,var(--gold2),var(--gold));font-weight:900}'
+    + '.wdstp-pill{margin-left:auto;font-size:11px;font-weight:700;color:var(--gold2);padding:3px 8px;border-radius:12px;background:rgba(200,164,92,.14);border:1px solid rgba(200,164,92,.35)}'
+    + '.wdsc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}'
     + '.wdp{padding:5px 11px;border:1px solid var(--line);border-radius:18px;font-size:14px;color:var(--ink)}'
     + '.wdp b{color:var(--gold2);font:900 16px/1 var(--serif);margin-left:2px}.wdp i{font-style:normal;color:var(--sub);margin-right:5px;font-size:12px}.wdpc{font-style:normal;color:var(--gold);font-size:12px;margin-left:5px}'
-    + '.wdsug{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:460px}'
-    + '.wdsg{min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:16px;background:var(--panel2);color:var(--ink);font-size:13px}.wdsg:hover{border-color:var(--gold);color:var(--gold2)}'
     + '.wdp.me{border-color:var(--gold)}.wdp.set{background:var(--panel2);box-shadow:0 0 0 2px var(--gold2)}.wdp.away,.wdp.left{opacity:.5}'
-    + '.wdt{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0 auto 10px;max-width:520px;text-align:left}'
+    + '.wdrole{max-width:600px;margin:0 auto 10px;padding:11px 14px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:6px;background:var(--panel2);text-align:left;display:grid;gap:4px}'
+    + '.wdrole.def{border-left-color:var(--gold2);background:linear-gradient(135deg,rgba(200,164,92,.12),var(--panel2))}'
+    + '.wdrole.atk{border-left-color:var(--g);background:linear-gradient(135deg,rgba(53,201,139,.12),var(--panel2))}'
+    + '.wdrole.pick{border-left-color:var(--gold2)}.wdrole.wait{border-left-color:#6b665c}'
+    + '.wdrb{font-size:11px;font-weight:900;letter-spacing:.05em;color:var(--gold2)}'
+    + '.wdrole.atk .wdrb{color:#7fe0b3}'
+    + '.wdrole strong{font:900 16px/1.35 var(--serif);color:var(--ink)}'
+    + '.wdrole small{font-size:12.5px;line-height:1.45;color:var(--sub)}.wdrole small b{color:var(--gold2)}'
+    + '.wdw{display:inline-block;padding:2px 8px;margin:0 2px;border-radius:4px;background:rgba(236,215,164,.16);border:1px solid var(--gold);color:var(--gold2);font:900 16px/1.2 var(--serif)}'
+    + '.wdlead{margin-top:4px;padding:6px 9px;border-radius:4px;background:#0c0c11;border:1px solid rgba(200,164,92,.35);font-size:13px;color:var(--ink)}'
+    + '.wdlead b{color:var(--gold2);font:900 15px/1 var(--serif);margin:0 3px}.wdlead em{font-style:normal;color:var(--sub);font-size:12px}.wdlead.empty{color:var(--sub);border-style:dashed}'
+    + '.wdlast{max-width:600px;margin:0 auto 10px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#101016;text-align:left;display:grid;gap:5px}'
+    + '.wdlast.hit{border-color:rgba(53,201,139,.45);background:rgba(53,201,139,.07)}'
+    + '.wdlast.def{border-color:rgba(200,164,92,.45);background:rgba(200,164,92,.07)}'
+    + '.wdlast em{font-style:normal;font-size:11px;font-weight:700;color:var(--sub)}.wdlast p{margin:0;font-size:14px;font-weight:700;color:var(--ink);line-height:1.4}'
+    + '.wdlas{display:flex;flex-wrap:wrap;gap:5px}.wdla{font-size:12px;padding:2px 7px;border:1px solid var(--line);border-radius:4px;color:var(--sub)}.wdla b{color:var(--ink)}.wdla.ok{border-color:var(--g);color:#7fe0b3}.wdla.ok b{color:#7fe0b3}'
+    + '.wdclues{max-width:600px;margin:0 auto 10px;padding:10px 12px;border:1px solid var(--gold);border-radius:6px;background:linear-gradient(180deg,#171510,#111117);display:grid;gap:7px;text-align:left}'
+    + '.wdclues-hd{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px}.wdclues-hd b{font:900 14px/1.2 var(--serif);color:var(--gold2)}.wdclues-hd small{font-size:11.5px;color:var(--sub)}'
+    + '.wdclue{display:grid;grid-template-columns:auto minmax(64px,auto) 1fr auto;align-items:center;gap:8px;padding:7px 9px;border-radius:5px;background:#0c0c11;border:1px solid var(--line)}'
+    + '.wdc-k{font-size:11px;font-weight:700;color:var(--sub);padding:2px 6px;border-radius:4px;background:var(--panel2)}'
+    + '.wdc-w{font:900 18px/1.1 var(--serif);color:var(--gold2)}'
+    + '.wdc-bar{display:grid;gap:3px;min-width:72px}.wdc-bar small{font-size:11px;color:var(--sub)}'
+    + '.wdbar{display:block;height:7px;border-radius:4px;background:#1c1c26;overflow:hidden}.wdbar i{display:block;height:100%;border-radius:4px;background:#6ba3d6}'
+    + '.wdclue.warm .wdbar i{background:var(--y)}.wdclue.high .wdbar i{background:#ff8a4c}.wdclue.hot .wdbar i{background:var(--r)}'
+    + '.wdc-s{font:900 18px/1 var(--serif);color:var(--ink);font-variant-numeric:tabular-nums}.wdc-s em{font-style:normal;font-size:11px;color:var(--sub);margin-left:1px}'
+    + '.wdclue.high .wdc-s{color:#ff9e66}.wdclue.hot .wdc-s{color:#ff8b93}'
+    + '.wdguide{display:grid;gap:5px;text-align:left;max-width:440px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45}'
+    + '.wdguide b{color:var(--gold2)}.wdguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
+    + '.wdsug{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:480px}'
+    + '.wdsg{min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:16px;background:var(--panel2);color:var(--ink);font-size:13px}.wdsg:hover{border-color:var(--gold);color:var(--gold2)}'
+    + '.wdt{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0 auto 10px;max-width:600px;text-align:left;background:var(--panel)}'
     + '.wdt.live{border-color:var(--gold)}'
-    + '.wdt h3{margin:0 0 6px;font:900 16px/1.3 var(--serif);color:var(--gold2)}.wdt h3 small{font:400 12px/1 sans-serif;color:var(--sub);margin-left:6px}'
+    + '.wdt h3{margin:0 0 6px;font:900 15px/1.3 var(--serif);color:var(--gold2)}.wdt h3 small{font:400 12px/1 sans-serif;color:var(--sub);margin-left:6px}'
     + '.wdsec{margin:4px 0 8px;font-size:14px;color:var(--sub);text-align:center}.wdsec b{color:var(--ink);font:900 20px/1 var(--serif);margin-left:6px}'
-    + '.wdst{border-top:1px dashed var(--line);padding:8px 0 4px}.wdst em{font-style:normal;font-weight:700;font-size:13px;color:var(--sub);margin-right:8px;float:left;line-height:34px}'
-    + '.wdhs{display:flex;flex-wrap:wrap;gap:5px;min-height:34px;align-items:center}.wdhs small{color:var(--sub);font-size:13px}'
-    + '.wdh{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid var(--line);border-radius:4px;font-size:14px;background:#0c0c11}'
-    + '.wdh b{font-weight:700}.wdh b.q{color:var(--sub)}.wdh i{font-style:normal;font:900 15px/1 var(--serif);color:var(--sub)}'
-    + '.wdh.warm i{color:var(--y)}.wdh.hot i{color:var(--r)}.wdh.open{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2)}'
-    + '.wdrv{margin:8px 0 2px;font-size:14px;color:var(--sub)}.wdrv b{color:var(--gold2);font:900 19px/1 var(--serif);margin:0 4px}'
+    + '.wdst{border-top:1px dashed var(--line);padding:8px 0 5px}.wdst.cur{background:rgba(200,164,92,.04);margin:0 -6px;padding:8px 6px 6px;border-radius:4px}'
+    + '.wdst>em{font-style:normal;font-weight:700;font-size:12px;color:var(--sub);margin-right:8px;float:left;line-height:36px}'
+    + '.wdhs{display:flex;flex-wrap:wrap;gap:6px;min-height:36px;align-items:center}.wdhs small{color:var(--sub);font-size:13px}'
+    + '.wdh{display:inline-flex;flex-direction:column;gap:3px;min-width:58px;padding:5px 8px 4px;border:1px solid var(--line);border-radius:5px;font-size:14px;background:#0c0c11}'
+    + '.wdht{display:flex;align-items:center;justify-content:space-between;gap:6px}'
+    + '.wdh b{font-weight:700}.wdh b.q{color:var(--sub)}.wdh i{font-style:normal;font:900 15px/1 var(--serif);color:#8eb9e2}'
+    + '.wdh.warm i{color:var(--y)}.wdh.high i{color:#ff8a4c}.wdh.hot i{color:var(--r)}'
+    + '.wdhb{display:block;height:4px;width:100%;border-radius:2px;background:#1c1c26;overflow:hidden}'
+    + '.wdhb i{display:block;height:100%;background:#6ba3d6}'
+    + '.wdh.warm .wdhb i{background:var(--y)}.wdh.high .wdhb i{background:#ff8a4c}.wdh.hot .wdhb i{background:var(--r)}'
+    + '.wdh.best{border-color:rgba(236,215,164,.7);box-shadow:0 0 0 1px rgba(236,215,164,.45)}'
+    + '.wdh.open{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2)}'
+    + '.wdrv{margin:8px 0 2px;font-size:14px;color:var(--sub);display:flex;align-items:center;flex-wrap:wrap;gap:5px}.wdrv b{color:var(--gold2);font:900 18px/1 var(--serif)}'
+    + '.wdtag{font-size:11px;padding:2px 7px;border-radius:10px;background:#1a1a24;color:var(--sub);border:1px solid var(--line)}'
+    + '.wdtag.warm{color:var(--y);border-color:rgba(246,205,82,.35)}.wdtag.high{color:#ff9e66;border-color:rgba(255,138,76,.4)}.wdtag.hot{color:#ff8b93;border-color:rgba(221,90,99,.45)}'
     + '.wdgs{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.wdg{font-size:13px;padding:3px 8px;border:1px solid var(--line);border-radius:4px}.wdg small{color:var(--sub)}'
     + '.wdg.hit{border-color:var(--g);color:#7fe0b3}.wdg.miss{opacity:.75}'
     + '.wdres{margin:6px 0 0;font-size:13px;font-weight:700;color:var(--gold2)}'
     + '#wdForm{display:grid;gap:10px;justify-items:center;margin:14px 0}'
-    + '.wdform{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;width:100%}.wdform .namein{width:min(220px,100%)}'
-    + '.wdpick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.wdpick .chip{font:900 18px/1 var(--serif);min-height:52px;padding:0 16px}'
-    + '.wdtip,.wdhow{display:block;text-align:center;color:var(--sub);font-size:13px;max-width:460px;line-height:1.5}'
+    + '.wdform{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;width:100%}.wdform .namein{width:min(240px,100%)}'
+    + '.wdend{border-color:var(--gold);color:var(--gold2)}'
+    + '.wdpick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.wdpick .chip{position:relative;font:900 18px/1 var(--serif);min-height:52px;padding:0 18px}'
+    + '.wdpick .chip:disabled{opacity:.42}.wdpick .chip:disabled::after{content:"1R 사용";display:block;font:700 10px/1 sans-serif;color:var(--sub);margin-top:4px}'
+    + '.wdtip,.wdhow{display:block;text-align:center;color:var(--sub);font-size:12.5px;max-width:480px;line-height:1.5}'
     + '.wdnote{text-align:center;color:var(--sub);font-size:14px;margin:6px 0}.wdnote.bad{color:#ff8b93}'
-    + '.wdlh{margin:16px 0 8px;text-align:center;font:700 13px/1 sans-serif;color:var(--sub);letter-spacing:.1em}'
+    + '.wdhist{max-width:600px;margin:14px auto 0;text-align:left}'
+    + '.wdhist summary{cursor:pointer;list-style:none;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:13px;font-weight:700;color:var(--sub);text-align:center}'
+    + '.wdhist summary::-webkit-details-marker{display:none}.wdhist[open] summary{border-color:var(--gold);color:var(--gold2);margin-bottom:8px}'
     + '.wdsrc{display:block;text-align:center;color:#6b665c;font-size:11px;margin-top:14px}'
-    + '@media (max-width:480px){.wdpick .chip{min-height:46px;font-size:16px;padding:0 13px}.wdform .namein{width:100%}}'
-    + '@media (min-width:640px){.wdt{max-width:600px;padding:12px 16px}}';
+    + '@media (max-width:480px){.wdpick .chip{min-height:46px;font-size:16px;padding:0 13px}.wdform .namein{width:100%}.wdstp-pill{margin-left:0}.wdclue{grid-template-columns:auto 1fr auto;row-gap:4px}.wdc-bar{grid-column:1 / -1}}'
+    + '@media (min-width:640px){.wdt{padding:12px 16px}}';
 
   api.init = function (h) {
     A = h;
@@ -858,11 +1067,32 @@
     A.askName(function () { start('B', code, { ph: m[3] || '' }); });
     return true;
   };
-  /* 새로고침한 방장: 주소에 방 코드가 없으므로 저장해 둔 것으로 되살린다 */
+  /* 새로고침 복구: 온라인 방장 방 또는 진행 중이던 숨은낱말 AI 대전을 이어서 연다 */
   api.boot = function () {
+    if (!A) return false;
     var s = readSession();
-    if (!A || !s || s.role !== 'A' || !s.made || !/^[a-z0-9]{4,8}$/.test(s.code || '')) return false;
-    start('A', s.code, { restore: s });
+    if (s && s.role === 'A' && s.made && /^[a-z0-9]{4,8}$/.test(s.code || '')) {
+      start('A', s.code, { restore: s });
+      return true;
+    }
+    var ss = null;
+    try { ss = JSON.parse(sessionStorage.getItem('ssd-wd-solo') || 'null'); } catch (e) {}
+    if (!ss || ss.solo !== 'ai' || !Array.isArray(ss.seats) || ss.seats.length < 2) return false;
+    W = fresh();
+    W.solo = 'ai'; W.role = 'A'; W.name = typeof ss.name === 'string' ? ss.name.slice(0, 8) : (A.myName() || '나');
+    W.lim = okLim(ss.lim); W.max = Math.max(2, Math.min(4, +ss.max || ss.seats.length)); W.diff = okDiff(ss.diff);
+    W.epoch = +ss.epoch || 0; W.seats = seatList(ss.seats); W.seatsEp = W.epoch; W.go = W.epoch;
+    var r = obj(ss.rec), c = clean(r); W.rec = { v: +r.v || 0, pk: c.pk, h: c.h, g: c.g, g2: c.g2, j: c.j, sk: c.sk };
+    W.deal = Array.isArray(ss.deal) ? ss.deal.map(norm).slice(0, DEAL) : [];
+    W.sec = Array.isArray(ss.sec) ? ss.sec.map(norm).slice(0, ROUNDS) : [];
+    W.hw = obj(ss.hw);
+    W.ai = Array.isArray(ss.ai) ? ss.ai : [];
+    W.gKey = typeof ss.gKey === 'string' ? ss.gKey : ''; W.gAt = +ss.gAt || 0;
+    A.setMode('word');
+    var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'watch'); b.add('word');
+    if (data !== 'ok') { loadData(); render(); }
+    else soloReady();
+    A.say('이전 숨은낱말 AI 대전으로 돌아왔어요');
     return true;
   };
   api.peek = function () { var d = view(); return { phase: d.phase, round: d.round, setter: d.setter, stage: d.stage, me: d.me, need: d.need, score: d.score, n: d.seats ? d.seats.length : 0, role: W.role, data: data, sec: W.sec.slice(), deal: W.deal.slice(), hints: cur(d) ? cur(d).s.slice() : [], rv: cur(d) ? cur(d).rv : '' }; };

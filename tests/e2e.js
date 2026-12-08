@@ -67,12 +67,15 @@ function ok(name, cond, detail) {
     await setVal(pg, '#nameIn', name); await click(pg, '[data-act="enter"]');
     await pg.waitForSelector('.list', { timeout: 20000 });
   };
-  // 방 만들기: 종류(solo/online/race), 인원, 단계별 시간, 비밀번호
+  // 방 만들기: 1단계 게임 선택 → 2단계 인원·옵션 선택
   const makeRoom = async (pg, name, o) => {
     await toList(pg, name);
     await click(pg, '[data-act="lmake"]');
+    const g = o.kind === 'link' ? 'link' : o.kind === 'word' ? 'word' : 'math';
+    await pg.waitForSelector(`[data-mkgame="${g}"]`, { timeout: 20000 });
+    await click(pg, `[data-mkgame="${g}"]`);
     await pg.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
-    await click(pg, `[data-mk="kind"][data-v="${o.kind}"]`);
+    if (g === 'math') await click(pg, `[data-mk="kind"][data-v="${o.kind}"]`);
     if (o.max) await click(pg, `[data-mk="max"][data-v="${o.max}"]`);
     if (o.lim) await click(pg, `[data-mk="lim"][data-v="${o.lim}"]`);
     if (o.bn) await click(pg, `[data-mk="bn"][data-v="${o.bn}"]`);
@@ -105,8 +108,10 @@ function ok(name, cond, detail) {
   await until(S, '.list', /방 만들기/);
   ok('게임 아이디를 적으면 대기방 목록과 "방 만들기"가 나온다', /대기방/.test(await txt(S, '.list .invite')) && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));
   await click(S, '[data-act="lmake"]');
+  await S.waitForSelector('[data-mkgame="math"]', { timeout: 20000 });
+  ok('방을 만들 때 1단계에서 수식신호등·컬러링크·숨은낱말 게임을 먼저 고른다', (await S.$$eval('[data-mkgame]', cs => cs.map(c => c.dataset.mkgame).join('|'))) === 'math|link|word');
+  await click(S, '[data-mkgame="math"]');
   await S.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
-  ok('방을 만들 때 혼자하기·둘이하기·여러 명이 하기·컬러링크·숨은낱말 가운데 고른다', (await S.$$eval('[data-mk="kind"]', cs => cs.map(c => c.textContent).join('|'))) === '혼자하기|둘이하기|여러 명이 하기|컬러링크|숨은낱말');
   await click(S, '[data-mk="kind"][data-v="race"]');
   ok('여러 명이 하기를 고르면 인원(2~8명)·단계별 시간(3~5분)·비밀번호 선택을 정할 수 있고, 비밀번호 칸은 선택 시에만 나온다', (await S.$$eval('[data-mk="max"]', cs => cs.map(c => c.textContent).join(' '))) === '2명 3명 4명 5명 6명 7명 8명' && await shown(S, '#mkMax') && (await S.$$eval('[data-mk="lim"]', cs => cs.map(c => c.textContent).join(' '))) === '3분 4분 5분' && !(await shown(S, '#pwIn')));
   await click(S, '[data-mk="pwOn"][data-v="1"]');
