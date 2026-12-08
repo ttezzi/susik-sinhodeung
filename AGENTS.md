@@ -1,0 +1,61 @@
+# AGENTS.md — 악마들의 계획 (`susik-sinhodeung`)
+
+빌드 도구 없이 정적 HTML/JS로 동작하는 3종 실시간 멀티플레이·AI 대전 웹 게임 저장소입니다.
+- **수식신호등**: `index.html` (화면·로직), `net.js` (MQTT 기반 실시간 동기화)
+- **컬러링크**: `link.js` (`rules` 순수 함수 + UI/AI/퍼즐/온라인)
+- **숨은낱말**: `word.js` (`rules` 순수 함수 + UI/AI/온라인), `words/` (사전·벡터 데이터)
+
+상세 게임 규칙 이력은 [CLAUDE.md](./CLAUDE.md)를 참고하고, 이 파일은 모든 코딩 에이전트가 반드시 지켜야 하는 **운영 규칙·검증 명령·불변조건**의 기준 문서입니다.
+
+## 주요 명령어
+
+```bash
+npm run build          # index.html 배포 시각(KST) 및 스크립트 ?v= 캐시 버전 갱신
+npm run verify         # 4단계 자동 검수 (정적·규칙 단위·수식 생성·AI/복구 시뮬레이션)
+npm run check:harness  # 하네스 드리프트·불변조건·실패 메모리 규격 검사
+npm run release        # build + verify + check:harness 전체 실행 (작업 마무리 필수)
+npm test               # verify + Chrome 기반 전체 E2E (tests/e2e.js, Chrome 필요)
+```
+
+## 소유권 및 수정 금지 경로
+
+- `vendor/mqtt.min.js`: 외부 번들 파일. **직접 수정 금지**.
+- `words/vocab.txt`, `words/vec.bin`, `words/pool.txt`: `tools/build-words.py` 생성물. **수동 편집 금지** (후보 수정은 `tools/pool.txt` 편집 후 재생성).
+- `words/README.md` 및 `word.js` 내 출처 표기(`fastText (CC BY-SA 3.0)`, `open-korean-text (Apache 2.0)`): **삭제 금지**.
+- `.github/workflows/`: 현재 GitHub OAuth 토큰에 `workflow` 스코프가 없으므로 워크플로 파일을 추가하지 않는다. 검증은 로컬 `npm run release`로 수행한다.
+
+## 핵심 불변조건 (위반 금지)
+
+1. **비밀 정보 비노출**
+   - 수식신호등 둘이하기: 게임 종료 전까지 비밀 수식이 기기 밖으로 전송되지 않아야 한다.
+   - 숨은낱말: `W.sec`(숨은 낱말)와 공개 전 `W.hw`(힌트 단어)는 `push()` 페이로드나 타인 DOM에 절대 노출하지 않는다.
+2. **한글 IME 입력창 보호 (`word.js`)**
+   - 게임 화면은 `frame()`과 `put()`으로 변경된 영역만 부분 갱신한다.
+   - `#wdIn`이 포함된 `#wdForm`을 입력 도중 무조건 다시 그리지 않는다.
+3. **모바일 연결 끊김 유예 (3분)**
+   - 대기실·게임 중 연결 끊김(화면 꺼짐·앱 전환)으로 인한 탈락 기준은 **3분(`180000ms`) 미만으로 줄이지 않는다**.
+4. **결정론적 게임 상태**
+   - 수식신호등(`gen(seeded(seed))`), 컬러링크(`rules.replay`), 숨은낱말(`rules.replay`)은 동일 입력에 대해 모든 기기에서 100% 동일한 결과를 생성해야 한다.
+5. **컬러링크 특수 맵 SVG 레이어 순서 (`link.js`)**
+   - 증명 선 SVG(`.lks`)는 `z-index: 2`, 말(`.lkst`)은 `position: relative; z-index: 3`을 유지해 특수 맵 칸 배경에 가려지지 않게 한다.
+6. **스크립트 캐시 무효화 (`index.html`)**
+   - `net.js`, `link.js`, `word.js` 태그는 모두 동일한 `?v=` 쿼리를 가져야 하며, `npm run release`로 자동 갱신한다.
+7. **캡처 금지 & 배포 게이트**
+   - 스크린샷/캡처 파일은 생성하지 않는다.
+   - 커밋과 푸시(`publish → origin/main`)는 **사용자가 명시적으로 요청했을 때만** 수행한다.
+   - 커밋 이메일은 반드시 GitHub 비공개 주소(`@users.noreply.github.com`)를 사용한다.
+
+## 변경 시 검증 기대치
+
+- `link.js` 규칙·입력 수정 시: `tests/link-rules.js` 및 `tools/verify.js` 검증 추가 후 `npm run release` 통과 확인.
+- `word.js` 규칙·UI 수정 시: `tests/word-rules.js` 및 `tools/verify.js` 검증 추가 후 `npm run release` 통과 확인.
+- `index.html` / `net.js` 온라인·UI 흐름 수정 시: `tools/verify.js`와 `tests/e2e.js` 선택자 정합성 확인 후 `npm run release` 통과 확인.
+
+## 실패 메모리 기록 규칙
+
+사용자 눈에 보이는 버그, 재발 위험이 높은 실수, 환경 제약으로 인한 실패를 해결하면 `docs/failures/NNN-<slug>.md`에 기록한다.
+모든 실패 문서는 반드시 아래 4개 섹션을 포함해야 하며(`npm run check:harness`가 검사):
+- `## Summary`
+- `## Root Cause`
+- `## Prevention` (자동 검사 스크립트 또는 수동 리뷰 포인트 명시)
+- `## Evidence`

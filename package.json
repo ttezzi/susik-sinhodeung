@@ -4,8 +4,9 @@
   "scripts": {
     "build": "node tools/build.js",
     "verify": "node tools/verify.js",
-    "release": "node tools/build.js && node tools/verify.js",
-    "test": "node tools/verify.js && node tests/e2e.js"
+    "check:harness": "node tools/check-harness.js",
+    "release": "node tools/build.js && node tools/verify.js && node tools/check-harness.js",
+    "test": "node tools/verify.js && node tools/check-harness.js && node tests/e2e.js"
   },
   "devDependencies": { "puppeteer-core": "^24.0.0" }
 }
