@@ -654,7 +654,9 @@
     + '.lkchip .lkst{width:30px;font-size:14px;box-shadow:none}'
     + '.lkchip.ok{border-color:var(--g);color:#7fe0b3}.lkchip.on{border-color:var(--gold2);box-shadow:0 0 0 2px var(--gold2)}'
     + '.lkchip:disabled{opacity:.3;cursor:not-allowed}'
-    + '.lktip{display:block;text-align:center;color:var(--sub);font-size:13px;margin-top:10px}';
+    + '.lktip{display:block;text-align:center;color:var(--sub);font-size:13px;margin-top:10px}'
+    + '@media (max-width:480px){.lkst{font-size:clamp(11px,3.6vw,18px)}.lkchip{min-height:40px;padding:3px 9px 3px 5px;font-size:12px}.lkchip .lkst{width:26px;font-size:12px}}'
+    + '@media (min-width:640px){.lkb{width:min(100%,480px)}body.watch .lkb{width:min(100%,620px)}}';
 
   api.init = function (h) {
     A = h;

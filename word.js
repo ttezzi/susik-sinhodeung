@@ -540,7 +540,9 @@
     + '.wdtip,.wdhow{display:block;text-align:center;color:var(--sub);font-size:13px;max-width:460px;line-height:1.5}'
     + '.wdnote{text-align:center;color:var(--sub);font-size:14px;margin:6px 0}.wdnote.bad{color:#ff8b93}'
     + '.wdlh{margin:16px 0 8px;text-align:center;font:700 13px/1 sans-serif;color:var(--sub);letter-spacing:.1em}'
-    + '.wdsrc{display:block;text-align:center;color:#6b665c;font-size:11px;margin-top:14px}';
+    + '.wdsrc{display:block;text-align:center;color:#6b665c;font-size:11px;margin-top:14px}'
+    + '@media (max-width:480px){.wdpick .chip{min-height:46px;font-size:16px;padding:0 13px}.wdform .namein{width:100%}}'
+    + '@media (min-width:640px){.wdt{max-width:600px;padding:12px 16px}}';
 
   api.init = function (h) {
     A = h;
