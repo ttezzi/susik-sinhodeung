@@ -290,14 +290,14 @@ details li{margin:5px 0}
     <li>게임 중에 방에서 나가면 져요(연결만 끊긴 경우에는 3분 안에 돌아오면 이어져요). 관전 화면에서는 판과 증명하는 선이 그대로 보여요.</li>
   </ul>
 </details>
-<footer class="ver">최근 배포: 2026-12-08 14:55 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-08 15:00 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js"></script>
-<script src="link.js"></script>
-<script src="word.js"></script>
+<script src="net.js?v=20261208-5"></script>
+<script src="link.js?v=20261208-5"></script>
+<script src="word.js?v=20261208-5"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -626,7 +626,12 @@ function mkPick(b){
 }
 function mkGo(){
   if(mk.kind==='solo'){mode='solo';newGame();return}
-  if(mk.kind==='link'&&mk.lkMode!=='online'){say('');SSDLink.startSolo(mk.lkMode,{bn:mk.bn,nb:mk.nb,sh:mk.sh,diff:mk.diff,lim:mk.lim});return}
+  if(mk.kind==='link'&&mk.lkMode!=='online'){
+    say('');
+    if(typeof SSDLink.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
+    SSDLink.startSolo(mk.lkMode,{bn:mk.bn,nb:mk.nb,sh:mk.sh,diff:mk.diff,lim:mk.lim}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
+    return;
+  }
   const el=$('pwIn'),pw=mk.pwOn&&el?el.value.trim():'';
   if(mk.pwOn&&!/^\d{4}$/.test(pw)){say('비밀번호는 숫자 4자리로 적어 주세요','bad');return}
   say('');
