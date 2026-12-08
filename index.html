@@ -279,7 +279,7 @@ details li{margin:5px 0}
   <summary>컬러링크 규칙</summary>
   <ul>
     <li><b>컬러링크</b>는 두 사람이 하는 게임이에요. 대기방에서 방을 만들 때 ‘컬러링크’를 골라요.</li>
-    <li>말은 14가지 색이 2개씩이고, 판 크기(7×7 또는 8×8)와 벽 개수(없음~10개)는 방을 만들 때 골라요. 라운드마다 막힌 칸의 자리가 달라져요.</li>
+    <li>말은 14가지 색이 2개씩이고, 판 크기(7×7·8×8·9×9), 맵 모양(사각형·팔각형·십자형·도넛형·모래시계·랜덤), 벽 개수(없음~10개·랜덤)는 방을 만들 때 골라요. 라운드마다 막힌 칸의 자리가 달라져요.</li>
     <li>번갈아 말을 놓아요. 라운드의 첫 차례에는 1개, 그 뒤로는 <b>서로 다른 색 2개</b>를 빈 칸에 놓아요. 놓는 시간은 차례마다 정해져 있고(3~5분), 넘기면 그 라운드를 져요.</li>
     <li>같은 색 말 두 개는 <b>길</b>로 이을 수 있어야 해요. 길은 가로·세로로 이웃한 빈 칸을 지나고, 양 끝 말을 포함해 <b>6칸 이상</b>이어야 하며, 다른 길과 칸을 같이 쓸 수 없어요. 막힌 칸과 다른 말은 지날 수 없어요. 하나만 놓인 색도 짝을 놓아 이을 수 있어야 해요.</li>
     <li>상대가 놓은 판을 이을 수 없다고 생각하면 내 차례에 말을 놓지 말고 <b>불가능 선언</b>을 해요.</li>
@@ -289,7 +289,7 @@ details li{margin:5px 0}
     <li>게임 중에 방에서 나가면 져요(연결만 끊긴 경우에는 3분 안에 돌아오면 이어져요). 관전 화면에서는 판과 증명하는 선이 그대로 보여요.</li>
   </ul>
 </details>
-<footer class="ver">최근 배포: 2026-12-08 14:26 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-08 14:40 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -306,16 +306,16 @@ const LV={
   3:{name:'나눗셈까지',ops:['+','−','×','÷'],genOps:['÷'],n:1,ex:'56÷7=8'},
   4:{name:'혼합계산까지',ops:['+','−','×','÷'],genOps:['+','−','×','÷'],n:2,ex:'2+3×4=14',min:7}
 };
-const LENS=[5,6,7,8,9],LIMS=[3,4,5],TRIES=6,NAMES=['A','B'],OPS=['+','−','×','÷'];
+const LENS=[5,6,7,8,9],LIMS=[3,4,5],SOLO_LIMS=[0,1,2,3,4,5],TRIES=6,NAMES=['A','B'],OPS=['+','−','×','÷'];
 const KEYS=['1','2','3','4','5','6','7','8','9','0','+','−','×','÷','='];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let L=6,lv=1,mode='home',streak=0,cur=[],sel=0;
+let L=6,lv=1,soloLim=3,soloStepAt=0,mode='home',streak=0,cur=[],sel=0;
 let P=[],turn=0,phase='play',setIdx=0,passTo='play';
 const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1,joinAt:0};
 let myName='',afterName=null;try{myName=(localStorage.getItem('ssd-name')||'').slice(0,8)}catch(e){}
-try{const t=JSON.parse(localStorage.getItem('ssd-set')||'{}');if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;if(LV[lv].min&&L<LV[lv].min)lv=3;streak=t.streak||0}catch(e){}
-function save(){try{localStorage.setItem('ssd-set',JSON.stringify({L,lv,streak}))}catch(e){}}
+try{const t=JSON.parse(localStorage.getItem('ssd-set')||'{}');if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;if(LV[lv].min&&L<LV[lv].min)lv=3;if(SOLO_LIMS.includes(t.soloLim))soloLim=t.soloLim;streak=t.streak||0}catch(e){}
+function save(){try{localStorage.setItem('ssd-set',JSON.stringify({L,lv,soloLim,streak}))}catch(e){}}
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 
 function calc(nums,ops){
@@ -333,24 +333,55 @@ function calc(nums,ops){
 function seeded(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function gen(R){
   R=R||Math.random;const rnd=(a,b)=>a+Math.floor(R()*(b-a+1));
-  // 선택한 단계 이하(1~lv단계)의 문제가 모두 출제될 수 있다
+  const pickNum=(hi)=>{const r=R();return L>=8&&r<(hi?.15:.25)?rnd(100,999):r<.52?rnd(1,9):rnd(10,99)};
+  // 선택한 단계 이하(1~lv단계)의 문제가 모두 출제될 수 있고, 나눗셈·혼합계산도 다양한 패턴으로 만든다
   for(let a=0;a<600;a++){
-    const subLv=rnd(1,lv),C=LV[subLv],P2=C.genOps||C.ops;
-    const ops=[];
-    if(subLv===4){
-      const hi=['×','÷'][rnd(0,1)],lo=['+','−'][rnd(0,1)];
-      if(R()<.5){ops[0]=hi;ops[1]=lo}else{ops[0]=lo;ops[1]=hi}
+    const subLv=rnd(1,lv),ops=[];
+    if(subLv===1){
+      ops.push(R()<.5?'+':'−');
+    }else if(subLv===2){
+      ops.push('×');
+    }else if(subLv===3){
+      ops.push('÷');
     }else{
-      for(let i=0;i<C.n;i++)ops.push(P2[rnd(0,P2.length-1)]);
+      const pat=R();
+      if(L>=9&&pat<.12){
+        for(let i=0;i<3;i++)ops.push(OPS[rnd(0,3)]);
+      }else if(pat<.60){
+        const hi=['×','÷'][rnd(0,1)],lo=['+','−'][rnd(0,1)];
+        if(R()<.5){ops[0]=hi;ops[1]=lo}else{ops[0]=lo;ops[1]=hi}
+      }else if(pat<.82){
+        ops.push(['+','−'][rnd(0,1)],['+','−'][rnd(0,1)]);
+      }else{
+        ops.push(['×','÷'][rnd(0,1)],['×','÷'][rnd(0,1)]);
+      }
     }
-    for(let t=0;t<500;t++){
-      const nums=[];for(let i=0;i<=C.n;i++){const r=R();nums.push(L>=8&&r<.2?rnd(100,999):r<.55?rnd(1,9):rnd(10,99))}
+    const nOps=ops.length;
+    for(let t=0;t<400;t++){
+      const nums=[];
+      if(nOps===1&&ops[0]==='÷'){
+        const b=rnd(2,L>=8?29:15),q=rnd(2,L>=8?45:25);
+        nums.push(b*q,b);
+      }else if(nOps===1&&ops[0]==='×'){
+        const m=R();
+        if(L>=8&&m<.45){nums.push(rnd(10,35),rnd(10,25))}
+        else if(m<.75){const x=rnd(2,9),y=rnd(10,99);if(R()<.5)nums.push(x,y);else nums.push(y,x)}
+        else{nums.push(rnd(2,9),rnd(2,9))}
+      }else{
+        for(let i=0;i<=nOps;i++)nums.push(pickNum(nOps>=2));
+        // 나눗셈이 섞인 식은 나누어떨어지도록 피제수를 보정해 다양한 나눗셈 혼합식이 나오게 한다
+        for(let i=0;i<nOps;i++)if(ops[i]==='÷'){
+          const b=rnd(2,12),q=rnd(2,nOps>=3?9:18);
+          if(i===0||ops[i-1]==='+'||ops[i-1]==='−'){nums[i]=b*q;nums[i+1]=b}
+        }
+      }
       if(ops.some((o,i)=>(o==='×'&&nums[i]===1)||((o==='×'||o==='÷')&&nums[i+1]===1)))continue;
+      if(nOps===1&&ops[0]==='−'&&nums[0]===nums[1]&&R()<.85)continue;
       const r=calc(nums,ops);if(r===null)continue;
-      let s='';nums.forEach((v,i)=>{s+=v;if(i<ops.length)s+=ops[i]});
+      let s='';nums.forEach((v,i)=>{s+=v;if(i<nOps)s+=ops[i]});
       if(s.length+1+String(r).length!==L)continue;
-      // = 는 어디에든 올 수 있다: 열에 셋은 '숫자 = 수식' 꼴로 낸다
-      return R()<.3?r+'='+s:s+'='+r;
+      // = 는 어디에든 올 수 있다: 열에 넷은 '숫자 = 수식' 꼴로 낸다
+      return R()<.4?r+'='+s:s+'='+r;
     }
   }
   return null;
@@ -404,10 +435,11 @@ function renderSettings(){
   const guest=(mode==='online'&&(ON.role==='B'||(ON.role==='A'&&!!ctlPeer())||(ON.role==='S'&&!ON.ctl)))||(mode==='race'&&(!RC.host||rcView().phase==='run'));
   $('lenChips').innerHTML=LENS.map(n=>`<button type="button" class="chip${n===L?' on':''}" data-len="${n}"${guest?' disabled':''}>${n}칸</button>`).join('');
   $('lvChips').innerHTML=Object.keys(LV).map(k=>{const c=LV[k],dis=guest||(c.min&&L<c.min);return `<button type="button" class="chip${+k===lv?' on':''}" data-lv="${k}"${dis?' disabled':''}>${k}단계</button>`}).join('');
-  const curLim=mode==='online'?ON.lim:RC.limit;
-  $('limChips').innerHTML=LIMS.map(n=>`<button type="button" class="chip${n===curLim?' on':''}" data-lim="${n}"${guest?' disabled':''}>${n}분</button>`).join('');
+  const curLim=mode==='solo'?soloLim:mode==='online'?ON.lim:RC.limit;
+  const limArr=mode==='solo'?SOLO_LIMS:LIMS;
+  $('limChips').innerHTML=limArr.map(n=>`<button type="button" class="chip${n===curLim?' on':''}" data-lim="${n}"${guest?' disabled':''}>${n?n+'분':'없음'}</button>`).join('');
   const c=LV[lv];
-  $('lvDesc').textContent=`${L}칸 · ${lv}단계 ${c.name} · 기호 ${c.ops.join(' ')} · 예) ${c.ex}`+(lv>1?` · 1~${lv}단계 출제`:'')+(lv===4?' (7칸 이상)':'')+(mode==='race'||mode==='online'?` · 단계마다 ${curLim}분`:'')+(guest?' · 방장이 정한 설정':'');
+  $('lvDesc').textContent=`${L}칸 · ${lv}단계 ${c.name} · 기호 ${c.ops.join(' ')} · 예) ${c.ex}`+(lv>1?` · 1~${lv}단계 출제`:'')+(lv===4?' (7칸 이상)':'')+(mode==='race'||mode==='online'?` · 단계마다 ${curLim}분`:mode==='solo'?(curLim?` · 단계마다 ${curLim}분`:' · 시간 제한 없음'):'')+(guest?' · 방장이 정한 설정':'');
 }
 function tilesDone(g,res,lit){let h='';for(let i=0;i<L;i++){const r=res?res[i]:'';h+=`<div class="t ${r||'f wait'}${lit&&r?' lit':''}" style="animation-delay:${i*70}ms">${esc(g[i]||'')}</div>`}return h}
 function tilesInput(){let h='';const k=greens();for(let i=0;i<L;i++){const ch=cur[i]||'';h+=`<button type="button" class="t${ch?' f':''}${ch&&k[i]===ch?' pre':''}${i===sel?' sel':''}" data-cell="${i}" aria-label="${i+1}번 칸">${esc(ch)}</button>`}return h}
@@ -450,7 +482,7 @@ function syncChrome(){
   // '새 게임'은 판이 끝났을 때만, 직접 방을 만든 선수(또는 한 기기로)에게만 보인다. 그 밖에는 '처음으로'를 쓴다
   const canNew=(mode==='local'&&phase==='end')||(mode==='online'&&ON.role==='A'&&!ctlPeer()&&derive().phase==='end');
   b.toggle('nonew',!canNew);
-  b.toggle('haslim',mode==='online'||mode==='race');
+  b.toggle('haslim',mode==='solo'||mode==='online'||mode==='race');
   b.toggle('home',mode==='home');b.toggle('naming',mode==='name'||mode==='list');b.toggle('noset',set==='no');b.toggle('roset',set==='ro');
 }
 /* ---------- 대기방 목록(공용 게시판) ----------
@@ -502,7 +534,7 @@ function bdRooms(){
     if(p.sameTab||q.g!=='room'||!/^[a-z0-9]{4}$/.test(q.code||''))continue;
     if(!m[q.code]||p.updatedAt>m[q.code].at)m[q.code]={at:p.updatedAt,q};
   }
-  return Object.keys(m).map(c=>{const q=m[c].q;return {code:c,kind:q.kind==='race'?'race':q.kind==='link'?'link':q.kind==='word'?'word':'online',rn:String(q.rn||'게임방').slice(0,14),host:String(q.host||'').slice(0,8),n:Math.max(0,Math.min(8,+q.n||0)),max:Math.max(2,Math.min(8,+q.max||2)),L:+q.L,lv:+q.lv,lim:+q.lim,ph:typeof q.ph==='string'?q.ph.slice(0,12):'',st:q.st==='play'?'play':'wait'}})
+  return Object.keys(m).map(c=>{const q=m[c].q;return {code:c,kind:q.kind==='race'?'race':q.kind==='link'?'link':q.kind==='word'?'word':'online',rn:String(q.rn||'게임방').slice(0,14),host:String(q.host||'').slice(0,8),n:Math.max(0,Math.min(8,+q.n||0)),max:Math.max(2,Math.min(8,+q.max||2)),L:+q.L,lv:+q.lv,sh:typeof q.sh==='string'?q.sh.slice(0,8):'sq',lim:+q.lim,ph:typeof q.ph==='string'?q.ph.slice(0,12):'',st:q.st==='play'?'play':'wait'}})
     .sort((a,b)=>(a.st===b.st?0:a.st==='wait'?-1:1)||(a.rn<b.rn?-1:a.rn>b.rn?1:0)||(a.code<b.code?-1:1));
 }
 function showList(){
@@ -514,7 +546,9 @@ function renderList(){
   const rooms=bdRooms();
   const rows=rooms.map(r=>{
     const full=r.n>=r.max,can=r.st==='wait'&&!full;
-    const desc=r.kind==='word'?`숨은낱말 · ${r.n}/${r.max}명 · 힌트 시간 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:r.kind==='link'?`컬러링크 · ${r.n}/${r.max}명 · 판 ${r.L===8?8:7}×${r.L===8?8:7} · 벽 ${r.lv>0&&r.lv<=12?r.lv+'개':'없음'} · 차례마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:`${r.kind==='online'?'둘이하기':'여러 명이 하기'} · ${r.n}/${r.max}명 · ${LENS.includes(r.L)?r.L:'?'}칸 · ${LV[r.lv]?r.lv:'?'}단계 · 단계마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`;
+    const shMap=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
+    const lkN=r.L===9?9:r.L===8?8:7,lkSh=shMap[r.sh]&&r.sh!=='sq'?' · '+shMap[r.sh]:'',lkW=r.lv===-1?'랜덤':(r.lv>0&&r.lv<=12?r.lv+'개':'없음');
+    const desc=r.kind==='word'?`숨은낱말 · ${r.n}/${r.max}명 · 힌트 시간 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:r.kind==='link'?`컬러링크 · ${r.n}/${r.max}명 · 판 ${lkN}×${lkN}${lkSh} · 벽 ${lkW} · 차례마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:`${r.kind==='online'?'둘이하기':'여러 명이 하기'} · ${r.n}/${r.max}명 · ${LENS.includes(r.L)?r.L:'?'}칸 · ${LV[r.lv]?r.lv:'?'}단계 · 단계마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`;
     return `<div class="rm" data-code="${r.code}"><div class="rmt"><b>${r.ph?'<em>잠금</em>':''}${esc(r.rn)}</b><span>${desc}</span><i class="st ${r.st}${full?' full':''}">${r.st==='play'?'게임 중 · 관전만 할 수 있어요':full?'가득 참 · 관전만 할 수 있어요':'대기 중'}</i></div><div class="rmb">${can?`<button type="button" class="go sm" data-act="lj" data-code="${r.code}">입장</button>`:''}<button type="button" class="ghost" data-act="lw" data-code="${r.code}">관전</button></div></div>`;
   }).join('');
   const body=!BD.R?'<small class="empty">방 목록을 불러오는 중…</small>':(rows||'<small class="empty">대기 중인 방이 없어요. 방을 만들어 보세요.</small>');
@@ -550,37 +584,44 @@ function pwOk(){
   const r=pend;pend=null;listJoin(r,r.ph);
 }
 /* 방 만들기: 종류·인원·단계별 시간·비밀번호를 고른다. 방 이름은 자동으로 붙는다 */
-let mk={kind:'online',max:4,lim:3,bn:7,nb:4};
+let mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',pwOn:0};
 function askMake(){
-  mode='name';mk={kind:'online',max:4,lim:3,bn:7,nb:4};say('');
+  mode='name';mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',pwOn:0};say('');
   const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
+  const shLab={sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
   paint('',`<div class="curtain"><p class="invite">방 만들기</p>
     <div class="pick"><b>게임 종류</b><span class="srow">${chips('kind',['solo','online','race','link','word'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기',link:'컬러링크',word:'숨은낱말'})[v])}</span></div>
     <div class="pick" id="mkMax" hidden><b>인원 (다 차지 않아도 2명부터 시작할 수 있어요)</b><span class="srow">${chips('max',[2,3,4,5,6,7,8],v=>v+'명')}</span></div>
-    <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8],v=>v+'×'+v)}</span></div>
-    <div class="pick" id="mkNb" hidden><b>벽 (막힌 칸) 개수</b><span class="srow">${chips('nb',[0,2,4,6,8,10],v=>v?v+'개':'없음')}</span></div>
+    <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8,9],v=>v+'×'+v)}</span></div>
+    <div class="pick" id="mkSh" hidden><b>맵 모양</b><span class="srow">${chips('sh',['sq','oct','plus','ring','notch','rnd'],v=>shLab[v])}</span></div>
+    <div class="pick" id="mkNb" hidden><b>벽 (막힌 칸) 개수</b><span class="srow">${chips('nb',[0,2,4,6,8,10,-1],v=>v===-1?'랜덤':v?v+'개':'없음')}</span></div>
     <div class="pick" id="mkLim"><b>단계별 시간</b><span class="srow">${chips('lim',LIMS,v=>v+'분')}</span></div>
-    <div class="pick" id="mkPw"><b>비밀번호 (선택 · 숫자 4자리)</b><input id="pwIn" class="namein code4" maxlength="4" inputmode="numeric" placeholder="없으면 비워 두세요" autocomplete="off"></div>
+    <div class="pick" id="mkPw"><b>비밀번호</b><span class="srow">${chips('pwOn',[0,1],v=>v?'사용':'없음')}</span><input id="pwIn" class="namein code4" maxlength="4" inputmode="numeric" placeholder="숫자 4자리" autocomplete="off" hidden></div>
     <small id="mkTip">방 이름은 자동으로 붙어요. 관전은 비밀번호 없이도 할 수 있어요.</small>
     <button type="button" class="go" data-act="mkgo">방 만들기</button><button type="button" class="ghost" data-act="lback">목록으로</button></div>`,'','',false,{});
 }
 function mkPick(b){
-  const id=b.dataset.mk,v=id==='kind'?b.dataset.v:+b.dataset.v;mk[id]=v;
+  const id=b.dataset.mk,v=(id==='kind'||id==='sh')?b.dataset.v:+b.dataset.v;mk[id]=v;
   document.querySelectorAll(`[data-mk="${id}"]`).forEach(c=>c.classList.toggle('on',c===b));
+  if(id==='pwOn'){
+    const el=$('pwIn');
+    if(el){el.hidden=!mk.pwOn;if(mk.pwOn)try{el.focus()}catch(e){}else el.value=''}
+    return;
+  }
   $('mkMax').hidden=mk.kind!=='race'&&mk.kind!=='word';
   // 숨은낱말은 7명까지다
   if(mk.kind==='word'&&mk.max>7)mk.max=7;
   document.querySelectorAll('[data-mk="max"]').forEach(c=>{c.hidden=mk.kind==='word'&&+c.dataset.v>7;c.classList.toggle('on',+c.dataset.v===mk.max)});
-  $('mkBn').hidden=mk.kind!=='link';$('mkNb').hidden=mk.kind!=='link';$('mkLim').hidden=mk.kind==='solo';$('mkPw').hidden=mk.kind==='solo';$('mkTip').hidden=mk.kind==='solo';
+  $('mkBn').hidden=mk.kind!=='link';$('mkSh').hidden=mk.kind!=='link';$('mkNb').hidden=mk.kind!=='link';$('mkLim').hidden=mk.kind==='solo';$('mkPw').hidden=mk.kind==='solo';$('mkTip').hidden=mk.kind==='solo';
 }
 function mkGo(){
   if(mk.kind==='solo'){mode='solo';newGame();return}
-  const el=$('pwIn'),pw=el?el.value.trim():'';
-  if(pw&&!/^\d{4}$/.test(pw)){say('비밀번호는 숫자 4자리로 적어 주세요','bad');return}
+  const el=$('pwIn'),pw=mk.pwOn&&el?el.value.trim():'';
+  if(mk.pwOn&&!/^\d{4}$/.test(pw)){say('비밀번호는 숫자 4자리로 적어 주세요','bad');return}
   say('');
   const code=newCode(),ph=pw?hashPw(code,pw):'',rn=randName();
   if(mk.kind==='word')SSDWord.start('A',code,{made:true,lim:mk.lim,max:mk.max,rn,ph});
-  else if(mk.kind==='link')SSDLink.start('A',code,{made:true,lim:mk.lim,rn,ph,bn:mk.bn,nb:mk.nb});
+  else if(mk.kind==='link')SSDLink.start('A',code,{made:true,lim:mk.lim,rn,ph,bn:mk.bn,nb:mk.nb,sh:mk.sh});
   else if(mk.kind==='online')startOnline('A',code,{made:true,lim:mk.lim,rn,ph});
   else{rcReset();RC.limit=mk.lim;RC.max=mk.max;RC.rn=rn;RC.ph=ph;startRace(code,false,true)}
 }
@@ -617,7 +658,7 @@ function render(lastRow){
   if(mode==='online')return renderOnline(lastRow);
   let who='',board='',ctrl='',info='',inputOn=false,ks={};
   if(mode==='solo'&&phase==='setup'){
-    board=`<div class="curtain"><p>칸수와 레벨을 고르세요</p><small>${L}칸 · ${lv}단계 ${LV[lv].name} · 컴퓨터가 낸 수식을 ${TRIES}번 안에 맞혀요</small><button type="button" class="go" data-act="sstart">게임 시작</button></div>`;
+    board=`<div class="curtain"><p>칸수·레벨·시간을 고르세요</p><small>${L}칸 · ${lv}단계 ${LV[lv].name} · ${soloLim?`단계마다 ${soloLim}분`:'시간 제한 없음'} · 컴퓨터가 낸 수식을 ${TRIES}번 안에 맞혀요</small><button type="button" class="go" data-act="sstart">게임 시작</button></div>`;
     paint('',board,'',`혼자하기 · 연속 성공 ${streak}`,false,{});return;
   }
   if(phase==='set'){
@@ -634,7 +675,8 @@ function render(lastRow){
     if(phase==='end'&&mode==='local')ctrl=`<div class="peekv">A의 수식 ${esc(P[0].secret)} · B의 수식 ${esc(P[1].secret)}</div>`;
   }
   info=mode==='solo'?`남은 기회 ${TRIES-(P[0]?P[0].g.length:0)} · 연속 성공 ${streak}`:'한 기기로 둘이';
-  paint(who,board,ctrl,info,inputOn,ks);
+  const topG=mode==='solo'&&phase==='play'&&soloLim?{id:'sGauge',f:soloLeft(),ms:soloRem(),label:'단계 남은 시간'}:null;
+  paint(who,board,ctrl,info,inputOn,ks,topG);
 }
 function inputPhase(){
   if(mode==='home'||mode==='name'||mode==='list'||mode==='link'||mode==='word')return '';
@@ -660,7 +702,7 @@ function soloStart(){
   if(mode!=='solo')return;
   P=[player()];P[0].secret=gen();clearInput();
   if(!P[0].secret){say('이 설정으로는 문제를 만들 수 없어요','bad');return}
-  phase='play';say(`${L}칸 · ${lv}단계 문제를 냈어요`);save();render();
+  phase='play';soloStepAt=soloLim?Date.now():0;say(`${L}칸 · ${lv}단계 문제를 냈어요`);save();render();
 }
 function shake(){const row=$('row'+(inputPhase()==='set'?0:(mode==='race'?RC.guesses.length:mode==='online'?ON.guesses.length:P[turn].g.length)));if(row){row.classList.remove('shake');void row.offsetWidth;row.classList.add('shake')}}
 function submitLocal(str){
@@ -672,9 +714,9 @@ function submitLocal(str){
   const p=P[turn],tgt=mode==='solo'?p.secret:P[1-turn].secret,res=score(str,tgt);
   p.g.push(str);p.r.push(res);clearInput();if(mode==='solo')fillGreens();
   if(mode==='solo'){
-    if(allG(res)){phase='end';streak++;say(`정답! ${p.g.length}번 만에 맞혔어요`,'win')}
-    else if(p.g.length>=TRIES){phase='end';streak=0;say(`아쉬워요. 정답은 ${p.secret}`,'bad')}
-    else say('');
+    if(allG(res)){phase='end';soloStepAt=0;streak++;say(`정답! ${p.g.length}번 만에 맞혔어요`,'win')}
+    else if(p.g.length>=TRIES){phase='end';soloStepAt=0;streak=0;say(`아쉬워요. 정답은 ${p.secret}`,'bad')}
+    else{soloStepAt=soloLim?Date.now():0;say('')}
   }else{
     const aw=P[0].r.some(allG),bw=P[1].r.some(allG);
     if(turn===0){phase='review';say(aw?'A 정답! B에게 마지막 기회가 있어요':'',aw?'win':'')}
@@ -854,7 +896,9 @@ function tick(){
   push();render();
 }
 /* 단계(수식 정하기, 한 번의 추측)마다 시간이 있다. 단계가 바뀐 순간부터 각자 기기에서 잰다 */
-const limMs=m=>typeof window.__ssdLimitMs==='number'?window.__ssdLimitMs:(LIMS.includes(m)?m:3)*60000;
+const limMs=m=>typeof window.__ssdLimitMs==='number'?window.__ssdLimitMs:(SOLO_LIMS.includes(m)&&m>0?m:3)*60000;
+const soloRem=()=>soloLim&&soloStepAt?Math.max(0,limMs(soloLim)-(Date.now()-soloStepAt)):limMs(soloLim||3);
+const soloLeft=()=>soloLim&&soloStepAt?Math.max(0,1-(Date.now()-soloStepAt)/limMs(soloLim)):1;
 function dKey(k){if(k!==ON.gKey){ON.gKey=k;ON.gAt=k?Date.now():0}}
 const dRem=()=>ON.gAt?Math.max(0,limMs(ON.lim)-(Date.now()-ON.gAt)):limMs(ON.lim);
 const dLeft=()=>ON.gAt?Math.max(0,1-(Date.now()-ON.gAt)/limMs(ON.lim)):1;
@@ -877,6 +921,16 @@ function setTopGauge(g){
   setGauge(g.id,g.f,g.ms);
 }
 setInterval(()=>{
+  if(mode==='solo'&&phase==='play'&&soloLim&&soloStepAt){
+    setGauge('sGauge',soloLeft(),soloRem());
+    if(Date.now()-soloStepAt>=limMs(soloLim)){
+      const p=P[0];p.g.push('?'.repeat(L));p.r.push('r'.repeat(L));clearInput();fillGreens();
+      if(p.g.length>=TRIES){phase='end';soloStepAt=0;streak=0;say(`시간이 끝났어요. 정답은 ${p.secret}`,'bad')}
+      else{soloStepAt=Date.now();say('시간이 끝나 이번 단계를 넘겼어요','bad')}
+      save();render(p.g.length-1);
+    }
+    return;
+  }
   if(mode!=='online')return;
   const el=$('dTime');if(el)el.textContent=dclock(dNow());
   setGauge('dGauge',dLeft(),dRem());
@@ -1454,7 +1508,7 @@ $('enterBtn').addEventListener('click',async()=>{await leaveAll();clearInput();s
 $('homeBtn').addEventListener('click',goHome);
 $('lenChips').addEventListener('click',e=>{const b=e.target.closest('[data-len]');if(!b||b.disabled)return;L=+b.dataset.len;if(LV[lv].min&&L<LV[lv].min)lv=3;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
 $('lvChips').addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b||b.disabled)return;lv=+b.dataset.lv;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
-$('limChips').addEventListener('click',e=>{const b=e.target.closest('[data-lim]');if(!b||b.disabled)return;if(mode==='race'){RC.limit=+b.dataset.lim;rcSettings()}else if(mode==='online'&&ON.role==='A'){ON.lim=+b.dataset.lim;renderSettings();push();render()}});
+$('limChips').addEventListener('click',e=>{const b=e.target.closest('[data-lim]');if(!b||b.disabled)return;if(mode==='solo'){soloLim=+b.dataset.lim;save();renderSettings();render()}else if(mode==='race'){RC.limit=+b.dataset.lim;rcSettings()}else if(mode==='online'&&ON.role==='A'){ON.lim=+b.dataset.lim;renderSettings();push();render()}});
 $('pad').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b&&!b.disabled)press(b.dataset.k)});
 $('board').addEventListener('click',e=>{
   const mkb=e.target.closest('[data-mk]');if(mkb){mkPick(mkb);return}

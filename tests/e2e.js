@@ -76,8 +76,9 @@ function ok(name, cond, detail) {
     if (o.max) await click(pg, `[data-mk="max"][data-v="${o.max}"]`);
     if (o.lim) await click(pg, `[data-mk="lim"][data-v="${o.lim}"]`);
     if (o.bn) await click(pg, `[data-mk="bn"][data-v="${o.bn}"]`);
+    if (o.sh) await click(pg, `[data-mk="sh"][data-v="${o.sh}"]`);
     if (o.nb !== undefined) await click(pg, `[data-mk="nb"][data-v="${o.nb}"]`);
-    if (o.pw) await setVal(pg, '#pwIn', o.pw);
+    if (o.pw) { await click(pg, '[data-mk="pwOn"][data-v="1"]'); await setVal(pg, '#pwIn', o.pw); }
     await click(pg, '[data-act="mkgo"]');
   };
   const rowOf = code => `.rm[data-code="${code}"]`;
@@ -107,11 +108,12 @@ function ok(name, cond, detail) {
   await S.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
   ok('방을 만들 때 혼자하기·둘이하기·여러 명이 하기·컬러링크·숨은낱말 가운데 고른다', (await S.$$eval('[data-mk="kind"]', cs => cs.map(c => c.textContent).join('|'))) === '혼자하기|둘이하기|여러 명이 하기|컬러링크|숨은낱말');
   await click(S, '[data-mk="kind"][data-v="race"]');
-  ok('여러 명이 하기를 고르면 인원(2~8명)·단계별 시간(3~5분)·비밀번호를 정할 수 있다', (await S.$$eval('[data-mk="max"]', cs => cs.map(c => c.textContent).join(' '))) === '2명 3명 4명 5명 6명 7명 8명' && await shown(S, '#mkMax') && (await S.$$eval('[data-mk="lim"]', cs => cs.map(c => c.textContent).join(' '))) === '3분 4분 5분' && await shown(S, '#pwIn'));
+  ok('여러 명이 하기를 고르면 인원(2~8명)·단계별 시간(3~5분)·비밀번호 선택을 정할 수 있고, 비밀번호 칸은 선택 시에만 나온다', (await S.$$eval('[data-mk="max"]', cs => cs.map(c => c.textContent).join(' '))) === '2명 3명 4명 5명 6명 7명 8명' && await shown(S, '#mkMax') && (await S.$$eval('[data-mk="lim"]', cs => cs.map(c => c.textContent).join(' '))) === '3분 4분 5분' && !(await shown(S, '#pwIn')));
+  await click(S, '[data-mk="pwOn"][data-v="1"]');
   await setVal(S, '#pwIn', '12'); await click(S, '[data-act="mkgo"]');
   ok('비밀번호는 숫자 4자리가 아니면 방을 만들 수 없다', /숫자 4자리/.test(await txt(S, '#msg')) && !!(await S.$('[data-act="mkgo"]')));
   await click(S, '[data-mk="kind"][data-v="solo"]');
-  ok('혼자하기를 고르면 인원·시간·비밀번호 칸이 사라진다', !(await shown(S, '#mkMax')) && !(await shown(S, '#mkLim')) && !(await shown(S, '#pwIn')));
+  ok('혼자하기를 고르면 인원·시간·비밀번호 칸이 사라진다', !(await shown(S, '#mkMax')) && !(await shown(S, '#mkLim')) && !(await shown(S, '#mkPw')));
   await click(S, '[data-act="mkgo"]');
   ok('혼자하기를 고르면 칸수·레벨 설정과 "게임 시작" 버튼이 나오고, 아직 입력은 할 수 없다', await shown(S, '#lenChips') && await shown(S, '#lvChips') && /게임 시작/.test(await txt(S, '[data-act="sstart"]')) && !(await padOn(S)) && !(await shown(S, '#home')));
   await click(S, '#lenChips [data-len="5"]'); await click(S, '#lenChips [data-len="6"]'); await click(S, '#lvChips [data-lv="2"]'); await click(S, '#lvChips [data-lv="1"]');

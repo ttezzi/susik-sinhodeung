@@ -221,8 +221,52 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
   ok('방 설정(8×8, 벽 없음)을 넘기면 그 크기의 판으로 진행된다', d8.phase === 'place' && d8.st.at.length === 64 && d8.st.at.every(v => v === -1));
   const d7 = R.replay(5, [], [], { n: 7, nb: 4 });
   ok('설정을 다시 7×7·벽 4개로 넘기면 예전과 같은 판이 나온다', d7.st.at.length === 49 && d7.st.at.filter(v => v === -2).length === 4);
-  R.setBoard(7, 4);
+
+  // 9×9 판 · 랜덤 벽 · 다양한 맵 모양
+  R.setBoard(9, 4, 'sq');
+  const b9 = R.genBoard(77);
+  st = R.mkState(b9);
+  ok('9×9 판은 81칸이고 벽 4개가 판 안에 놓인다', R.size() === 9 && st.at.length === 81 && b9.length === 4 && b9.every(c => c >= 0 && c < 81) && R.boardOk(b9));
+  ok('9×9 판의 이웃 계산: 8번과 9번 칸은 줄이 달라 이웃이 아니고, 0번과 9번은 위아래 이웃이다', !R.adj(8, 9) && R.adj(0, 9) && R.adj(79, 80));
+
+  let shapeOk = true;
+  for (const n of [7, 8, 9]) {
+    for (const sh of ['sq', 'oct', 'plus', 'ring', 'notch', 'rnd']) {
+      for (const nb of [0, 4, 8, -1]) {
+        R.setBoard(n, nb, sh);
+        for (let sd = 1; sd <= 20; sd++) {
+          const mp = R.genMap(sd);
+          if (!R.boardOk(mp.blk, mp.voids)) shapeOk = false;
+          if (mp.blk.some(c => mp.voids.includes(c))) shapeOk = false;
+        }
+      }
+    }
+  }
+  ok('7×7·8×8·9×9와 모든 맵 모양·벽 개수(랜덤 포함)에서 유효한 판이 만들어진다', shapeOk);
+
+  // 랜덤 벽(-1)은 씨앗에 따라 벽 개수가 달라지고 같은 씨앗이면 같다
+  R.setBoard(8, -1, 'sq');
+  const rw = new Set();
+  for (let sd = 1; sd <= 30; sd++) rw.add(R.genMap(sd).blk.length);
+  ok('벽 개수 랜덤(-1)은 씨앗마다 다양한 벽 개수를 만들고 같은 씨앗이면 동일하다', rw.size >= 4 && JSON.stringify(R.genMap(7)) === JSON.stringify(R.genMap(7)));
+
+  // 랜덤 모양('rnd')은 씨앗마다 다양한 모양이 나온다
+  R.setBoard(8, 4, 'rnd');
+  const rsh = new Set();
+  for (let sd = 1; sd <= 30; sd++) rsh.add(R.genMap(sd).shape);
+  ok('맵 모양 랜덤(rnd)은 씨앗마다 다양한 모양이 나온다', rsh.size >= 4);
+
+  // 맵 바깥(-3) 칸에는 말을 놓거나 증명 선이 지나갈 수 없다
+  R.setBoard(7, 0, 'plus');
+  const mpPlus = R.genMap(1);
+  st = R.mkState(mpPlus.blk, mpPlus.voids);
+  ok('십자형 맵 바깥 칸(0번)에는 말을 놓을 수 없고, 안쪽 칸(2번)에는 놓을 수 있다', st.at[0] === -3 && !R.canPlace(st, 0, 0) && R.canPlace(st, 2, 0));
+  R.put(st, 2, 0); R.put(st, 16, 0);
+  pf = R.pfStep(st, { p: {}, x: {} }, 0, 2).pf;
+  ok('증명 선도 맵 바깥 칸(1번)으로는 들어갈 수 없다', R.pfStep(st, pf, 0, 1).err === 'block');
+
+  R.setBoard(7, 4, 'sq');
 }
 
-console.log(`\n색길잇기 규칙: 통과 ${pass} / 실패 ${fail}`);
+console.log(`\n컬러링크 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

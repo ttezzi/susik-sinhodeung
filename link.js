@@ -11,11 +11,38 @@
   'use strict';
 
   /* ---------- 규칙 (순수 함수) ---------- */
-  var N = 7, NN = 49, NC = 14, MINLEN = 6, WIN = 3, NBLK = 4;
-  /* 판 크기(7×7 또는 8×8)와 벽 개수(0~12)를 바꾼다. 방마다 방장이 정한 값을 쓴다. 정하지 않으면 7×7에 벽 4개다 */
-  function setBoard(n, nb) {
-    N = +n === 8 ? 8 : 7; NN = N * N;
-    nb = +nb; NBLK = nb >= 0 && nb <= 12 && (nb | 0) === nb ? nb : 4;
+  var N = 7, NN = 49, NC = 14, MINLEN = 6, WIN = 3, NBLK = 4, SHAPE = 'sq';
+  var SHAPES = { sq: '사각형', oct: '팔각형', plus: '십자형', ring: '도넛형', notch: '모래시계', rnd: '랜덤' };
+  var SHAPE_LIST = ['sq', 'oct', 'plus', 'ring', 'notch'];
+  function okShape(s) { return SHAPES[s] ? s : 'sq'; }
+  /* 판 크기(7×7, 8×8, 9×9), 벽 개수(0~12 또는 -1 랜덤), 모양을 바꾼다. 정하지 않으면 7×7·벽 4개·사각형이다 */
+  function setBoard(n, nb, sh) {
+    N = (+n === 8 || +n === 9) ? +n : 7; NN = N * N;
+    nb = +nb; NBLK = (nb === -1 || (nb >= 0 && nb <= 12 && (nb | 0) === nb)) ? nb : 4;
+    SHAPE = sh === undefined ? 'sq' : okShape(sh);
+  }
+  /* 사각형이 아닌 맵에서 빠지는 칸(빈 공간 -3) 목록을 만든다. 모든 남은 칸은 이웃이 2개 이상이라 막다른 칸이 없다 */
+  function voidsOf(n, sh) {
+    var out = [], r, c, mid;
+    if (sh === 'oct') {
+      var cut = n >= 8 ? 2 : 1;
+      for (r = 0; r < n; r++) for (c = 0; c < n; c++) {
+        var dr = Math.min(r, n - 1 - r), dc = Math.min(c, n - 1 - c);
+        if (dr + dc < cut) out.push(r * n + c);
+      }
+    } else if (sh === 'plus') {
+      for (r = 0; r < n; r++) for (c = 0; c < n; c++) {
+        if ((r < 2 || r >= n - 2) && (c < 2 || c >= n - 2)) out.push(r * n + c);
+      }
+    } else if (sh === 'ring') {
+      if (n === 7) out.push(3 * n + 3);
+      else if (n === 8) { for (r = 3; r <= 4; r++) for (c = 3; c <= 4; c++) out.push(r * n + c); }
+      else { for (r = 3; r <= 5; r++) for (c = 3; c <= 5; c++) out.push(r * n + c); }
+    } else if (sh === 'notch') {
+      var r0 = n === 8 ? 3 : 2, r1 = n === 8 ? 4 : (n === 9 ? 6 : 4), w = n >= 8 ? 2 : 1;
+      for (r = r0; r <= r1; r++) for (c = 0; c < w; c++) { out.push(r * n + c); out.push(r * n + (n - 1 - c)); }
+    }
+    return out.sort(function (a, b) { return a - b; });
   }
   var NAMES = ['가', '나', '다', '라', '마', '바', '사', '아', '자', '차', '카', '타', '파', '하'];
   var HEX = ['#e5484d', '#f76b15', '#ffc53d', '#a6d936', '#30a46c', '#12a594', '#5ec8f2', '#3e63dd', '#8e4ec6', '#e93d82', '#f5a9c8', '#ad7f58', '#9ba1a6', '#f2f2f2'];
@@ -28,41 +55,62 @@
   function adj(a, b) { var d = Math.abs(a - b); return d === N || (d === 1 && ((a / N) | 0) === ((b / N) | 0)); }
   function other(p) { return p === 'A' ? 'B' : 'A'; }
 
-  /* 막힌 칸을 뺀 나머지가 한 덩어리이고, 막다른 칸(이웃 빈 칸이 하나뿐)이 없는가 */
-  function boardOk(blk) {
-    var free = [], i;
-    for (i = 0; i < NN; i++) if (blk.indexOf(i) < 0) free.push(i);
+  /* 막힌 칸(벽 + 맵 바깥)을 뺀 나머지가 한 덩어리이고, 막다른 칸(이웃 빈 칸이 하나뿐)이 없는가 */
+  function boardOk(blk, voids) {
+    var bad = {}, free = [], i;
+    (blk || []).forEach(function (c) { bad[c] = 1; });
+    (voids || []).forEach(function (c) { bad[c] = 1; });
+    for (i = 0; i < NN; i++) if (!bad[i]) free.push(i);
+    if (!free.length) return false;
     var seen = {}, q = [free[0]], n = 0; seen[free[0]] = 1;
-    while (q.length) { var c = q.pop(); n++; nbs(c).forEach(function (d) { if (!seen[d] && blk.indexOf(d) < 0) { seen[d] = 1; q.push(d); } }); }
+    while (q.length) { var c = q.pop(); n++; nbs(c).forEach(function (d) { if (!seen[d] && !bad[d]) { seen[d] = 1; q.push(d); } }); }
     if (n !== free.length) return false;
-    return free.every(function (c) { return nbs(c).filter(function (d) { return blk.indexOf(d) < 0; }).length >= 2; });
+    return free.every(function (c) { return nbs(c).filter(function (d) { return !bad[d]; }).length >= 2; });
   }
   var boards = {};
-  /* 씨앗값으로 막힌 칸(벽)을 정한다. 같은 값·같은 판 크기·같은 벽 개수면 어느 기기에서나 같은 판이 나온다.
-     벽이 많으면 조건(빈 칸이 한 덩어리, 막다른 칸 없음)에 맞는 판이 드물어서, 못 찾으면 벽을 하나씩 줄여 본다 */
-  function genBoard(seed) {
+  /* 씨앗값으로 맵 모양과 막힌 칸(벽)을 정한다. 같은 설정·같은 씨앗값이면 어느 기기에서나 같은 판이 나온다.
+     기본값(사각형·고정 벽 개수)에서는 예전과 완전히 같은 난수 순서를 유지한다 */
+  function genMap(seed) {
     seed = (+seed || 0) >>> 0;
-    var key = N + ':' + NBLK + ':' + seed;
-    if (boards[key]) return boards[key].slice();
-    var R = rng(seed), out = [];
-    for (var nb = NBLK; nb > 0 && !out.length; nb--) {
+    var key = N + ':' + NBLK + ':' + SHAPE + ':' + seed;
+    if (boards[key]) return { blk: boards[key].blk.slice(), voids: boards[key].voids.slice(), shape: boards[key].shape };
+    var R = rng(seed), sh = SHAPE;
+    if (sh === 'rnd') sh = SHAPE_LIST[Math.floor(R() * SHAPE_LIST.length)];
+    var voids = voidsOf(N, sh), vmap = {};
+    voids.forEach(function (c) { vmap[c] = 1; });
+    var playable = [];
+    for (var i = 0; i < NN; i++) if (!vmap[i]) playable.push(i);
+    var want = NBLK;
+    if (want === -1) {
+      var maxW = Math.min(N === 9 ? 12 : N === 8 ? 10 : 8, Math.max(0, Math.floor(playable.length * 0.2)));
+      want = Math.floor(R() * (maxW + 1));
+    }
+    var out = [];
+    for (var nb = want; nb > 0 && !out.length; nb--) {
       for (var t = 0; t < 400; t++) {
         var set = [];
-        while (set.length < nb) { var c = Math.floor(R() * NN); if (set.indexOf(c) < 0) set.push(c); }
-        if (boardOk(set)) { out = set.sort(function (a, b) { return a - b; }); break; }
+        if (!voids.length) {
+          while (set.length < nb) { var c = Math.floor(R() * NN); if (set.indexOf(c) < 0) set.push(c); }
+        } else {
+          if (nb >= playable.length - 6) break;
+          while (set.length < nb) { var c2 = playable[Math.floor(R() * playable.length)]; if (set.indexOf(c2) < 0) set.push(c2); }
+        }
+        if (boardOk(set, voids)) { out = set.sort(function (a, b) { return a - b; }); break; }
       }
     }
-    boards[key] = out;
-    return out.slice();
+    boards[key] = { blk: out, voids: voids, shape: sh };
+    return { blk: out.slice(), voids: voids.slice(), shape: sh };
   }
+  function genBoard(seed) { return genMap(seed).blk; }
   function roundSeed(seed, r) { return ((seed >>> 0) ^ Math.imul(r + 1, 0x9E3779B1)) >>> 0; }
 
-  /* 판 상태: at[칸] = -2 막힘, -1 빔, 0~13 색. cnt[색] = 놓인 개수 */
-  function mkState(blk) {
+  /* 판 상태: at[칸] = -3 맵 바깥, -2 막힘, -1 빔, 0~13 색. cnt[색] = 놓인 개수 */
+  function mkState(blk, voids) {
     var at = [], cnt = [], i;
     for (i = 0; i < NN; i++) at.push(-1);
     for (i = 0; i < NC; i++) cnt.push(0);
-    (blk || []).forEach(function (c) { if (isCell(c)) at[c] = -2; });
+    (voids || []).forEach(function (c) { if (isCell(c)) at[c] = -3; });
+    (blk || []).forEach(function (c) { if (isCell(c) && at[c] !== -3) at[c] = -2; });
     return { at: at, cnt: cnt };
   }
   function canPlace(st, c, k) { return isCell(c) && isCol(k) && st.at[c] === -1 && st.cnt[k] < 2; }
@@ -144,7 +192,7 @@
     if (i >= 0) { p = p.slice(0, i + 1); return out('back'); }
     if (pathDone(st, pf, k)) return { err: 'done' };
     if (!adj(p[p.length - 1], c)) return { err: 'far' };
-    if (st.at[c] === -2) return { err: 'block' };
+    if (st.at[c] === -2 || st.at[c] === -3) return { err: 'block' };
     if (st.at[c] >= 0 && st.at[c] !== k) return { err: 'stone' };
     for (var j in pf.p) if (+j !== k && pf.p[j].indexOf(c) >= 0) return { err: 'cross' };
     // 양 끝 말을 포함해 6칸이 안 되면 짝 말에 이을 수 없다(더 돌아서 가야 한다)
@@ -166,7 +214,7 @@
      기록(라운드마다): t = 내 차례들, call = 불가능을 선언한 차례 번호, pf·pr = 증명 그림과 결과('ok'|'no'),
      out = 시간 초과로 진 차례 번호, pk = 선공('f')·후공('s') 선택 */
   function replay(seed, recA, recB, cfg) {
-    if (cfg) setBoard(cfg.n, cfg.nb);
+    if (cfg) setBoard(cfg.n, cfg.nb, cfg.sh);
     seed = (+seed || 0) >>> 0;
     var rec = { A: Array.isArray(recA) ? recA : [], B: Array.isArray(recB) ? recB : [] };
     var score = { A: 0, B: 0 }, hist = [], first = rng(seed ^ 0x5bd1e995)() < 0.5 ? 'A' : 'B', loser = null, prev = null;
@@ -174,10 +222,10 @@
     for (var r = 0; r < WIN * 2 - 1; r++) {
       if (r > 0) {
         var pk = recOf(rec, loser, r).pk;
-        if (pk !== 'f' && pk !== 's') return out({ phase: 'pick', round: r, picker: loser, st: prev.st, pf: prev.pf, lastTurn: [] });
+        if (pk !== 'f' && pk !== 's') return out({ phase: 'pick', round: r, picker: loser, st: prev.st, pf: prev.pf, shape: prev.shape, walls: prev.walls, lastTurn: [] });
         first = pk === 'f' ? loser : other(loser);
       }
-      var st = mkState(genBoard(roundSeed(seed, r))), n = 0, lastTurn = [], P, need;
+      var mp = genMap(roundSeed(seed, r)), st = mkState(mp.blk, mp.voids), n = 0, lastTurn = [], P, need;
       for (; ; n++) {
         P = n % 2 === 0 ? first : other(first);
         need = needOf(st, n);
@@ -191,18 +239,18 @@
         pf = sanePf(rQ.pf);
         if (rQ.pr === 'ok' && checkProof(st, pf).ok) { win = Q; why = 'proved'; }
         else if (rQ.pr === 'ok' || rQ.pr === 'no') { win = P; why = 'noproof'; }
-        else return out({ phase: 'prove', round: r, first: first, st: st, n: n, caller: P, prover: Q, pf: pf, lastTurn: lastTurn });
+        else return out({ phase: 'prove', round: r, first: first, st: st, shape: mp.shape, walls: mp.blk.length, n: n, caller: P, prover: Q, pf: pf, lastTurn: lastTurn });
       } else if (rP.out === n) { win = Q; why = 'timeout'; }
-      else return out({ phase: 'place', round: r, first: first, st: st, n: n, mover: P, need: need, pf: pf, lastTurn: lastTurn });
+      else return out({ phase: 'place', round: r, first: first, st: st, shape: mp.shape, walls: mp.blk.length, n: n, mover: P, need: need, pf: pf, lastTurn: lastTurn });
       score[win]++; loser = other(win);
       hist.push({ round: r, win: win, why: why, first: first });
-      prev = { round: r, st: st, pf: pf, win: win, why: why };
+      prev = { round: r, st: st, pf: pf, shape: mp.shape, walls: mp.blk.length, win: win, why: why };
       if (score[win] >= WIN) break;
     }
-    return out({ phase: 'end', round: prev.round, winner: prev.win, st: prev.st, pf: prev.pf, lastTurn: [] });
+    return out({ phase: 'end', round: prev.round, winner: prev.win, st: prev.st, pf: prev.pf, shape: prev.shape, walls: prev.walls, lastTurn: [] });
   }
 
-  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, N: N, NC: NC, MINLEN: MINLEN, WIN: WIN, NAMES: NAMES, HEX: HEX, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
+  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, shape: function () { return SHAPE; }, SHAPES: SHAPES, SHAPE_LIST: SHAPE_LIST, voidsOf: voidsOf, genMap: genMap, N: N, NC: NC, MINLEN: MINLEN, WIN: WIN, NAMES: NAMES, HEX: HEX, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
   var api = { rules: rules };
   root.SSDLink = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -211,17 +259,18 @@
   /* ---------- 화면과 연결 ---------- */
   var A = null;               // index.html 이 넘겨준 도우미
   var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' };
-  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
+  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
   var LK = fresh();
   var $ = function (id) { return document.getElementById(id); };
   var pidOf = function (q) { return typeof q.pid === 'string' ? q.pid.slice(0, 16) : ''; };
   var nm = function (p, role) { var n = p && typeof p.name === 'string' ? p.name.trim().slice(0, 8) : ''; return n || role; };
   var proofMs = function () { return typeof window.__ssdProofMs === 'number' ? window.__ssdProofMs : 300000; };
   function on() { return !!A && A.getMode() === 'link'; }
-  var okBn = function (v) { return +v === 8 ? 8 : 7; }, okNb = function (v) { v = +v; return v >= 0 && v <= 12 && (v | 0) === v ? v : 4; };
+  var okBn = function (v) { return (+v === 8 || +v === 9) ? +v : 7; }, okNb = function (v) { v = +v; return (v === -1 || (v >= 0 && v <= 12 && (v | 0) === v)) ? v : 4; };
   /* 이 방의 판 설정: 방장이 정한 값을 따른다 */
-  function cfgOf(p) { return p ? { n: okBn(p.bn), nb: okNb(p.nb) } : { n: LK.bn, nb: LK.nb }; }
-  var boardTxt = function () { return '판 ' + LK.bn + '×' + LK.bn + ' · 벽 ' + (LK.nb ? LK.nb + '개' : '없음'); };
+  function cfgOf(p) { return p ? { n: okBn(p.bn), nb: okNb(p.nb), sh: okShape(p.sh) } : { n: LK.bn, nb: LK.nb, sh: LK.sh }; }
+  var nbTxt = function (v) { return v === -1 ? '랜덤' : (v ? v + '개' : '없음'); };
+  var boardTxt = function () { return '판 ' + LK.bn + '×' + LK.bn + (LK.sh !== 'sq' ? ' · ' + SHAPES[LK.sh] : '') + ' · 벽 ' + nbTxt(LK.nb); };
   function myRec(r) { while (LK.rec.length <= r) LK.rec.push({}); return LK.rec[r]; }
 
   function peerOf(want, pid, okf) {
@@ -285,17 +334,17 @@
   function push() {
     if (!LK.R) return;
     var pr = LK.role === 'S' ? { g: 'lk', code: LK.code, role: 'S' }
-      : { g: 'lk', code: LK.code, role: LK.role, name: LK.name, made: LK.made, rn: LK.rn, ph: LK.ph || '', left: LK.left, fw: LK.fw, lim: LK.lim, bn: LK.bn, nb: LK.nb, epoch: LK.epoch, go: LK.role === 'A' ? LK.go : null, seed: LK.role === 'A' ? LK.seed : null, pid: LK.pid, opp: LK.oppPid || null, rec: LK.rec };
+      : { g: 'lk', code: LK.code, role: LK.role, name: LK.name, made: LK.made, rn: LK.rn, ph: LK.ph || '', left: LK.left, fw: LK.fw, lim: LK.lim, bn: LK.bn, nb: LK.nb, sh: LK.sh, epoch: LK.epoch, go: LK.role === 'A' ? LK.go : null, seed: LK.role === 'A' ? LK.seed : null, pid: LK.pid, opp: LK.oppPid || null, rec: LK.rec };
     var js = JSON.stringify(pr);
     if (js === LK.last) return;
     LK.last = js;
     LK.R.presence(JSON.parse(js)).catch(function () { LK.last = ''; });
-    if (LK.role !== 'S') try { sessionStorage.setItem('ssd-lk', JSON.stringify({ code: LK.code, role: LK.role, made: LK.made, rn: LK.rn, ph: LK.ph, lim: LK.lim, bn: LK.bn, nb: LK.nb, name: LK.name, pid: LK.pid, oppPid: LK.oppPid, epoch: LK.epoch, seed: LK.seed, go: LK.go, seenGo: LK.seenGo, rec: LK.rec, fw: LK.fw, gKey: LK.gKey, gAt: LK.gAt })); } catch (e) { /* 저장 못 해도 게임은 된다 */ }
+    if (LK.role !== 'S') try { sessionStorage.setItem('ssd-lk', JSON.stringify({ code: LK.code, role: LK.role, made: LK.made, rn: LK.rn, ph: LK.ph, lim: LK.lim, bn: LK.bn, nb: LK.nb, sh: LK.sh, name: LK.name, pid: LK.pid, oppPid: LK.oppPid, epoch: LK.epoch, seed: LK.seed, go: LK.go, seenGo: LK.seenGo, rec: LK.rec, fw: LK.fw, gKey: LK.gKey, gAt: LK.gAt })); } catch (e) { /* 저장 못 해도 게임은 된다 */ }
   }
   function restore(s) {
     LK.made = !!s.made; LK.rn = typeof s.rn === 'string' ? s.rn.slice(0, 14) : ''; LK.ph = typeof s.ph === 'string' ? s.ph : '';
     if ([3, 4, 5].indexOf(s.lim) >= 0) LK.lim = s.lim;
-    LK.bn = okBn(s.bn); LK.nb = okNb(s.nb);
+    LK.bn = okBn(s.bn); LK.nb = okNb(s.nb); LK.sh = okShape(s.sh);
     LK.name = typeof s.name === 'string' ? s.name.slice(0, 8) : ''; LK.pid = typeof s.pid === 'string' ? s.pid : ''; LK.oppPid = typeof s.oppPid === 'string' ? s.oppPid : ''; LK.lockCode = s.code;
     LK.epoch = +s.epoch || 0; LK.seed = +s.seed || 0; LK.go = typeof s.go === 'number' ? s.go : -1; LK.seenGo = typeof s.seenGo === 'number' ? s.seenGo : -1;
     LK.rec = Array.isArray(s.rec) ? s.rec.slice(0, 5).map(function (x) { return x && typeof x === 'object' ? x : {}; }) : [];
@@ -344,7 +393,7 @@
     var o = opp();
     if (o) {
       var ep = +o.epoch || 0;
-      if (LK.role === 'B') { if (typeof o.rn === 'string') LK.rn = o.rn.slice(0, 14); if ([3, 4, 5].indexOf(+o.lim) >= 0) LK.lim = +o.lim; LK.bn = okBn(o.bn); LK.nb = okNb(o.nb); }
+      if (LK.role === 'B') { if (typeof o.rn === 'string') LK.rn = o.rn.slice(0, 14); if ([3, 4, 5].indexOf(+o.lim) >= 0) LK.lim = +o.lim; LK.bn = okBn(o.bn); LK.nb = okNb(o.nb); LK.sh = okShape(o.sh); }
       if (ep > LK.epoch) { reset(ep); A.say('새 게임을 준비해요'); }
       if (LK.role === 'B' && o.go === LK.epoch && ep === LK.epoch && LK.seenGo !== LK.epoch) { LK.seenGo = LK.epoch; A.say('시작!'); }
     }
@@ -371,7 +420,7 @@
     await A.leaveOthers();
     if (LK.R || LK.status) await leave();
     if (opt.restore) restore(opt.restore);
-    else { LK.made = !!opt.made; if (opt.lim) LK.lim = opt.lim; LK.rn = opt.rn || ''; LK.ph = opt.ph || ''; if (opt.made) { LK.bn = okBn(opt.bn); LK.nb = okNb(opt.nb); } }
+    else { LK.made = !!opt.made; if (opt.lim) LK.lim = opt.lim; LK.rn = opt.rn || ''; LK.ph = opt.ph || ''; if (opt.made) { LK.bn = okBn(opt.bn); LK.nb = okNb(opt.nb); LK.sh = okShape(opt.sh); } }
     A.setMode('link'); LK.role = role; LK.code = code;
     var b = document.body.classList; b.remove('home', 'race', 'ctl'); b.add('link'); b.toggle('watch', role === 'S');
     if (LK.lockCode !== code) { LK.oppPid = ''; LK.lockCode = code; }
@@ -415,9 +464,11 @@
     return h;
   }
   function boardHtml(d, o) {
-    var st = d.st, h = '<div class="lkb"><div class="lkg' + (o.draw ? ' draw' : '') + '" id="lkGrid" data-n="' + N + '" style="grid-template-columns:repeat(' + N + ',1fr);grid-template-rows:repeat(' + N + ',1fr)">';
+    var st = d.st, hasVoid = st.at.indexOf(-3) >= 0;
+    var h = '<div class="lkb' + (hasVoid ? ' shaped' : '') + '"><div class="lkg' + (o.draw ? ' draw' : '') + '" id="lkGrid" data-n="' + N + '" data-sh="' + (d.shape || 'sq') + '" style="grid-template-columns:repeat(' + N + ',1fr);grid-template-rows:repeat(' + N + ',1fr)">';
     for (var c = 0; c < NN; c++) {
       var at = st.at[c], pk = -1;
+      if (at === -3) { h += '<div class="lkc void" aria-hidden="true"></div>'; continue; }
       (o.pend || []).forEach(function (x) { if (x[0] === c) pk = x[1]; });
       h += '<button type="button" class="lkc' + (c % N === N - 1 ? ' er' : '') + (c >= NN - N ? ' eb' : '') + (at === -2 ? ' blk' : '') + (d.lastTurn && d.lastTurn.indexOf(c) >= 0 ? ' new' : '') + '" data-c="' + c + '"' + (at >= 0 ? ' data-k="' + at + '"' : pk >= 0 ? ' data-pk="' + pk + '"' : '') + ' aria-label="' + (((c / N) | 0) + 1) + '행 ' + (c % N + 1) + '열' + (at === -2 ? ' 막힌 칸' : at >= 0 ? ' ' + NAMES[at] : '') + '">' + (at >= 0 ? stone(at) : pk >= 0 ? stone(pk, ' pd') : '') + '</button>';
     }
@@ -427,7 +478,7 @@
   function chipsHtml(d, pf, act, mine) {
     var chk = checkProof(d.st, pf), h = '';
     for (var k = 0; k < NC; k++) if (d.st.cnt[k]) {
-      var r = chk.per[k], txt = r.ok ? '이음 ✓' : !r.len ? '안 이음' : r.done ? r.len + '칸 · 6칸 이상 필요' : r.len + '칸 · 잇는 중';
+      var r = chk.per[k], txt = r.ok ? '이음 ✓' : !r.len ? '안 이음' : r.done ? r.len + '칸 · 6칸 이상 필요' : (r.len < MINLEN ? r.len + '/' + MINLEN + '칸' : r.len + '칸 · 연결 가능');
       h += '<' + (mine ? 'button type="button" data-lk="col"' : 'span') + ' class="lkchip' + (k === act ? ' on' : '') + (r.ok ? ' ok' : '') + '" data-k="' + k + '" data-st="' + (r.ok ? 'ok' : r.len ? 'part' : 'none') + '">' + stone(k) + '<span>' + txt + '</span></' + (mine ? 'button' : 'span') + '>';
     }
     return h;
@@ -465,7 +516,8 @@
         board = '<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">' + name(me) + tag(me) + '</span><span class="pn">' + name(other(me)) + tag(other(me)) + '</span></div><small>' + (me === 'A' ? '시작을 누르면 1라운드가 열려요. 선공은 무작위로 정해져요.' : '방장이 시작을 누르면 1라운드가 열려요.') + ' ' + boardTxt() + ' · 놓기는 차례마다 ' + LK.lim + '분, 3점을 먼저 따면 이겨요.</small>' + (me === 'A' ? '<button type="button" class="go" data-lk="go">시작</button>' : '') + '<button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button></div>';
       }
     } else {
-      var sc = d.score, first = S ? 'A' : me, sub = (d.round + 1) + '라운드 · ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + name(other(first)) + ' · 3점 먼저';
+      var mapTag = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + (LK.nb === -1 && typeof d.walls === 'number' ? ' · 벽 ' + (d.walls ? d.walls + '개' : '없음') : '');
+      var sc = d.score, first = S ? 'A' : me, sub = (d.round + 1) + '라운드' + mapTag + ' · ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + name(other(first)) + ' · 3점 먼저';
       var away = S ? (d.awayA ? ' · ' + name('A') + ' 님 연결 끊김' : '') + (d.awayB ? ' · ' + name('B') + ' 님 연결 끊김' : '') : '';
       var clock = ' · 남은 시간 <span id="lkLeft">' + A.dclock(msLeft()) + '</span>', bar = A.gauge('lkGauge', leftFrac());
       var pf = d.pf, act = -1, draw = false, pend = [], below = '';
@@ -611,7 +663,7 @@
     if (br === r && Math.abs(bx - x) > 1) { path = []; s = x > bx ? 1 : -1; for (var i = bx + s; i !== x + s; i += s) path.push(r * N + i); }
     else if (bx === x && Math.abs(br - r) > 1) { path = []; s = r > br ? 1 : -1; for (var j = br + s; j !== r + s; j += s) path.push(j * N + x); }
     for (var q = 0; q < path.length; q++) { if (!tryStep(d, k, path[q], false)) break; ch = true; }
-    if (ch) render();
+    if (ch || LK.shake >= 0) render();
   }
   document.addEventListener('pointerdown', function (e) {
     var c = cellOf(e.target); if (c < 0) return;
@@ -636,6 +688,11 @@
 
   var CSS = 'body.link .pad,body.link .set{display:none}'
     + '.lkb{position:relative;width:min(100%,420px);aspect-ratio:1;margin:0 auto;background:#0c0c11;border:1px solid var(--gold);border-radius:6px;overflow:hidden}'
+    + '.lkb.shaped{background:transparent;border-color:transparent;overflow:visible}'
+    + '.lkb.shaped .lkc{background:#0c0c11;border:1px solid rgba(200,164,92,.28)}'
+    + '.lkb.shaped .lkc.blk{background:repeating-linear-gradient(45deg,#1b1b24 0 6px,#34343f 6px 8px)}'
+    + '.lkb.shaped .lkc.void,.lkc.void{background:transparent!important;border-color:transparent!important;pointer-events:none;cursor:default}'
+    + '[data-n="9"] .lkst{font-size:clamp(10px,3vw,17px)}'
     + 'body.watch .lkb{width:min(100%,600px)}'
     + '.lkg{position:absolute;inset:0;display:grid;z-index:1}'
     + '.lkg.draw{touch-action:none;user-select:none;-webkit-user-select:none}'
@@ -670,7 +727,7 @@
   api.info = function () {
     if (!on() || !LK.R || LK.role !== 'A' || !LK.made) return null;
     var d = view(), o = opp();
-    return { g: 'room', code: LK.code, kind: 'link', rn: LK.rn, host: LK.name, n: o && !LK.oppLeft ? 2 : 1, max: 2, L: LK.bn, lv: LK.nb, lim: LK.lim, ph: LK.ph || '', st: ['connecting', 'wait', 'lobby'].indexOf(d.phase) >= 0 ? 'wait' : 'play' };
+    return { g: 'room', code: LK.code, kind: 'link', rn: LK.rn, host: LK.name, n: o && !LK.oppLeft ? 2 : 1, max: 2, L: LK.bn, lv: LK.nb, sh: LK.sh, lim: LK.lim, ph: LK.ph || '', st: ['connecting', 'wait', 'lobby'].indexOf(d.phase) >= 0 ? 'wait' : 'play' };
   };
   /* 주소: #c-<방코드> 입장, #x-<방코드> 관전 */
   api.fromHash = function () {
