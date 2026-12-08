@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+/* 자동 검수(QA) 스크립트:
+   1. 정적 검사: HTML/JS 문법, 로컬 스크립트 파일 존재 및 캐시 버전 쿼리(?v=) 일치 확인
+   2. 규칙 단위 검사: 컬러링크(tests/link-rules.js), 숨은낱말(tests/word-rules.js)
+   3. 수식신호등 출제 검수: 1~4단계 누적 출제, 결정론, 식 유효성, 다양성
+   4. UI·흐름 스모크 검수: 컬러링크 AI 대전(선공/후공·9×9·다양한 맵) 및 퍼즐 모드 실동작 확인 */
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const root = path.join(__dirname, '..');
+let pass = 0, fail = 0;
+
+function ok(name, cond, detail) {
+  if (cond) {
+    pass++;
+    console.log('  ✓ ' + name + (detail ? ' (' + detail + ')' : ''));
+  } else {
+    fail++;
+    console.error('  ✗ ' + name + (detail ? ' → ' + detail : ''));
+  }
+}
+
+console.log('=== 1단계: 정적 · 빌드 무결성 검수 ===');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const scriptMatch = html.match(/<script>\s*\{([\s\S]*?)\}\s*<\/script>/);
+ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
+  if (!scriptMatch) return false;
+  try { new Function(scriptMatch[1]); return true; } catch (e) { console.error(e); return false; }
+})());
+
+for (const f of ['net.js', 'link.js', 'word.js']) {
+  const full = path.join(root, f);
+  const exists = fs.existsSync(full);
+  let synOk = false;
+  if (exists) {
+    try { execFileSync(process.execPath, ['--check', full], { stdio: 'pipe' }); synOk = true; } catch (e) {}
+  }
+  const tagMatch = html.match(new RegExp(`<script\\s+src="${f.replace('.', '\\.')}\\?v=([^"]+)"><\\/script>`));
+  ok(`${f} 파일 존재 · JS 문법 · 캐시 버전 쿼리 확인`, exists && synOk && !!tagMatch, tagMatch ? 'v=' + tagMatch[1] : '버전 쿼리 없음');
+}
+
+const versions = [...html.matchAll(/<script\s+src="(?:net|link|word)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
+ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 3 && new Set(versions).size === 1, versions[0] || '');
+ok('하단 최근 배포 시각(.ver)이 포함되어 있다', /<footer class="ver">최근 배포: \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(KST\)<\/footer>/.test(html));
+ok('상단 고정 시간 게이지(#topGauge) 요소가 존재한다', /<div class="topgauge" id="topGauge" hidden><\/div>/.test(html));
+
+console.log('\n=== 2단계: 게임 규칙 단위 검수 ===');
+for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js']) {
+  let ran = false, summary = '';
+  try {
+    const out = execFileSync(process.execPath, [path.join(root, testFile)], { encoding: 'utf8' });
+    const lines = out.trim().split('\n');
+    summary = lines[lines.length - 1];
+    ran = true;
+  } catch (e) {
+    summary = (e.stdout || '') + '\n' + (e.stderr || e.message);
+  }
+  ok(`${testFile} 전체 통과`, ran, summary);
+}
+
+console.log('\n=== 3단계: 수식신호등 출제 로직 검수 ===');
+(() => {
+  const script = scriptMatch[1];
+  const fnCode = script.slice(script.indexOf('const LV='), script.indexOf('function score('));
+  const run = new Function('_L', '_lv', 'const localStorage={getItem:()=>null,setItem:()=>{}};const document={getElementById:()=>null};\n' + fnCode + '\nL=_L;lv=_lv;return {LV, calc, seeded, gen, check};');
+
+  let allValid = true, detOk = true;
+  for (const [L, lv] of [[5, 1], [6, 2], [6, 3], [7, 4], [8, 4], [9, 4]]) {
+    const { gen, seeded, check } = run(L, lv);
+    const levels = new Set();
+    for (let s = 1; s <= 120; s++) {
+      const eq = gen(seeded(s));
+      if (eq !== gen(seeded(s))) detOk = false;
+      if (!eq || eq.length !== L || check(eq) !== '') allValid = false;
+      if (eq) {
+        const ops = eq.match(/[+−×÷]/g) || [];
+        if (ops.length >= 2) levels.add(4);
+        else if (ops[0] === '÷') levels.add(3);
+        else if (ops[0] === '×') levels.add(2);
+        else levels.add(1);
+      }
+    }
+    if (lv === 4 && levels.size < 4) allValid = false;
+  }
+  ok('수식 생성기: 5~9칸 · 1~4단계 누적 출제, 식 유효성, 4단계 전 구간 출제 확인', allValid);
+  ok('수식 생성기: 동일 시드 100% 결정론 일치', detOk);
+})();
+
+console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통합 동작 검수 ===');
+(async () => {
+  const els = {};
+  const mkEl = (id) => ({ id, innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, hidden: false });
+  global.document = {
+    getElementById: (id) => (els[id] = els[id] || mkEl(id)),
+    createElement: () => mkEl('x'),
+    head: { appendChild() {} },
+    body: { classList: { add() {}, remove() {}, toggle() {} } },
+    addEventListener() {},
+    querySelector: () => null,
+  };
+  global.window = global;
+  global.location = { href: 'http://localhost/', hash: '', pathname: '/', search: '' };
+  global.history = { replaceState() {} };
+  global.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+
+  delete require.cache[require.resolve(path.join(root, 'link.js'))];
+  const SSDLink = require(path.join(root, 'link.js'));
+  let mode = 'name', lastPaint = null;
+  SSDLink.init({
+    paint: (who, board, ctrl, info) => { lastPaint = { who, board, ctrl, info }; },
+    say: () => {},
+    esc: s => String(s),
+    getRoom: async () => null,
+    newCode: () => 'abcd',
+    gauge: (id) => `<span class="gauge" id="${id}"><i></i></span>`,
+    setGauge: () => {},
+    dclock: () => '03:00',
+    limMs: m => m * 60000,
+    showList: () => {},
+    askName: () => {},
+    getMode: () => mode,
+    setMode: m => { mode = m; },
+    myName: () => '검수자',
+    leaveOthers: async () => {}
+  });
+
+  ok('SSDLink.startSolo 함수가 정상 노출되어 있다', typeof SSDLink.startSolo === 'function');
+
+  // AI 대전: 다양한 판/모양/난이도에서 즉시 시작 및 AI 선공 자동 착수 확인
+  let aiInitOk = true;
+  for (const cfg of [
+    { bn: 7, nb: 4, sh: 'sq', diff: 'easy', lim: 3 },
+    { bn: 8, nb: -1, sh: 'oct', diff: 'normal', lim: 4 },
+    { bn: 9, nb: -1, sh: 'rnd', diff: 'hard', lim: 5 },
+    { bn: 7, nb: 0, sh: 'plus', diff: 'normal', lim: 3 },
+    { bn: 8, nb: 6, sh: 'ring', diff: 'hard', lim: 3 },
+    { bn: 9, nb: 8, sh: 'notch', diff: 'easy', lim: 3 },
+  ]) {
+    await SSDLink.startSolo('ai', cfg);
+    const pk = SSDLink.peek();
+    if (pk.phase !== 'place' || !lastPaint || !lastPaint.board.includes('lkGrid')) aiInitOk = false;
+  }
+  ok('컬러링크 AI 대전: 7~9판 · 모든 맵 모양 · 모든 난이도 시작 및 화면 렌더링 정상', aiInitOk);
+
+  // AI 선공 시드에서 AI 자동 착수 확인
+  let aiMoved = false;
+  for (let s = 1; s <= 10; s++) {
+    window.__lkSeed = s;
+    await SSDLink.startSolo('ai', { bn: 7, nb: 4, sh: 'sq', diff: 'normal', lim: 3 });
+    if (SSDLink.peek().mover === 'B') {
+      await new Promise(r => setTimeout(r, 800));
+      const pk2 = SSDLink.peek();
+      aiMoved = pk2.phase === 'place' && pk2.mover === 'A' && pk2.n === 1;
+      break;
+    }
+  }
+  delete window.__lkSeed;
+  ok('컬러링크 AI 대전: AI 선공 시 자동으로 말을 놓고 플레이어 차례로 넘어간다', aiMoved);
+
+  // 퍼즐 모드 시작 및 렌더링 확인
+  let pzInitOk = true;
+  for (const cfg of [
+    { bn: 7, nb: 4, sh: 'sq', diff: 'easy' },
+    { bn: 8, nb: -1, sh: 'plus', diff: 'normal' },
+    { bn: 9, nb: -1, sh: 'ring', diff: 'hard' },
+  ]) {
+    await SSDLink.startSolo('puzzle', cfg);
+    const pk = SSDLink.peek();
+    if (pk.phase !== 'puzzle' || !lastPaint || !lastPaint.ctrl.includes('pzsol')) pzInitOk = false;
+  }
+  ok('컬러링크 퍼즐: 7~9판 · 다양한 맵 모양 · 난이도별 시작 및 UI 렌더링 정상', pzInitOk);
+
+  await SSDLink.leave();
+
+  console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
+  process.exit(fail ? 1 : 0);
+})();

@@ -44,16 +44,17 @@
 - 색길잇기(`link.js`): 방을 만들 때 판 크기(7×7 또는 8×8)와 벽 개수(없음~10개)를 고른다. 기본은 7×7·벽 4개이고, 이 기본값에서는 같은 씨앗값이면 예전과 같은 판이 나와야 한다. 증명에서 양 끝 말을 포함해 6칸이 안 되면 짝 말에 선이 이어지지 않게 막는다(사용자 요청 2026-12-05)
 - 디자인은 검은 무대와 금색의 독자적인 분위기다. 방송 프로그램의 이름·로고·고유 디자인은 쓰지 않는다. 초대 문구는 "수식신호등에서 당신을 초대합니다"
 
-## 고친 뒤 반드시 할 일
+## 고친 뒤 반드시 할 일 (빌드 · 검수 단계)
 
-1. `npm test` 를 돌려 전부 통과하는지 확인한다 (인터넷과 Chrome 필요, 약 1분)
-2. 캡처(스크린샷)는 만들지 않는다. 사용자가 2026-12-05에 "이제부터 캡처 작성하지 마"라고 했다. 화면 확인이 꼭 필요하면 먼저 물어본다
-3. 온라인 로직(`derive`, `tick`, `push`, `renderWatch`, `rcView`, `rcTick`, `renderRace`)을 바꿨으면 검증 항목도 함께 늘린다
+1. `npm run release` (`node tools/build.js && node tools/verify.js`) 를 돌려 **빌드(배포 시각 + 스크립트 캐시 버전 `?v=` 자동 갱신) 및 자동 검수**를 전부 통과하는지 확인한다
+2. Chrome이 있는 환경에서는 `npm test` 로 브라우저 E2E(`tests/e2e.js`)까지 전부 통과하는지 확인한다 (인터넷과 Chrome 필요, 약 1분)
+3. 캡처(스크린샷)는 만들지 않는다. 사용자가 2026-12-05에 "이제부터 캡처 작성하지 마"라고 했다. 화면 확인이 꼭 필요하면 먼저 물어본다
+4. 온라인 로직(`derive`, `tick`, `push`, `renderWatch`, `rcView`, `rcTick`, `renderRace`)을 바꿨으면 검증 항목도 함께 늘린다
 
 ## 배포
 
 - 주소: https://ttezzi.github.io/susik-sinhodeung/ (저장소 `ttezzi/susik-sinhodeung`, 공개)
-- 올리기: `publish` 브랜치에 커밋한 뒤 `git push origin publish:main`. 올린 뒤 `npm test -- https://ttezzi.github.io/susik-sinhodeung/` 로 실제 주소를 다시 검사한다
+- 올리기: `npm run release` 통과 확인 → `publish` 브랜치에 커밋 → `git push origin publish:main`. 올린 뒤 실제 주소에서 정상 반영 여부를 확인한다
 - 커밋 이메일은 GitHub 비공개 주소(`...@users.noreply.github.com`)를 쓴다. 개인 이메일로 커밋하지 않는다
 - 올리기는 사용자가 요청했을 때만 한다
 
