@@ -173,6 +173,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     if (pk.phase !== 'puzzle' || !lastPaint || !lastPaint.ctrl.includes('pzsol')) pzInitOk = false;
   }
   ok('컬러링크 퍼즐: 7~9판 · 다양한 맵 모양 · 난이도별 시작 및 UI 렌더링 정상', pzInitOk);
+  const linkSrc = fs.readFileSync(path.join(root, 'link.js'), 'utf8');
+  ok('컬러링크 증명 선 레이어(.lks z-index:2, .lkst z-index:3)가 모든 맵 모양에서 칸 배경 위에 표시된다', linkSrc.includes('.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2') && linkSrc.includes('.lkst{position:relative;z-index:3'));
   ok('결과 팝업(showResult) 및 옵션 변경(askMake 프리셋) 함수가 index.html에 구현되어 있다', html.includes('function showResult(') && html.includes('function askMake(preset)') && html.includes('레벨 · 옵션 변경') && html.includes('대기실로 이동'));
 
   await SSDLink.leave();

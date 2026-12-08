@@ -547,7 +547,7 @@
   /* ---------- 화면과 연결 ---------- */
   var A = null;               // index.html 이 넘겨준 도우미
   var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' }, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' };
-  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, pz: null, pzId: 0, pzStreak: 0, epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
+  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, aiAct: -1, aiDonePf: null, pz: null, pzId: 0, pzStreak: 0, epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
   var LK = fresh();
   var $ = function (id) { return document.getElementById(id); };
   var pidOf = function (q) { return typeof q.pid === 'string' ? q.pid.slice(0, 16) : ''; };
@@ -693,22 +693,66 @@
         commit();
       }, 650);
     } else if (d.phase === 'prove' && d.prover === 'B') {
-      LK.aiT = setTimeout(function () {
+      var pf = LK.aiPf && checkProof(d.st, LK.aiPf).ok ? LK.aiPf : null;
+      if (!pf) {
+        var res = solveBoard(d.st, LK.diff === 'hard' ? 40000 : 25000);
+        if (res.ok) pf = res.pf;
+      }
+      LK.aiPf = null;
+      if (!pf) {
+        LK.aiDonePf = null; LK.aiAct = -1;
+        LK.aiT = setTimeout(function () {
+          LK.aiT = null;
+          if (!on() || LK.solo !== 'ai') return;
+          var cur = view();
+          if (cur.phase !== 'prove' || cur.prover !== 'B') return;
+          var r = aiRecOf(cur.round);
+          r.pf = {}; r.pr = 'no';
+          commit();
+        }, 900);
+        return;
+      }
+      // AI가 색별로 한 칸씩 선을 잇는 과정을 화면에 차례로 보여 준다
+      LK.aiDonePf = pf;
+      var steps = [], cols = Object.keys(pf.p).map(Number).sort(function (a, b) { return a - b; });
+      cols.forEach(function (k) {
+        var path = pf.p[k];
+        for (var len = 2; len <= path.length; len++) {
+          steps.push({ k: k, slice: path.slice(0, len), x: (len === path.length && pf.x && pf.x[k] !== undefined) ? pf.x[k] : undefined });
+        }
+      });
+      var prog = { p: {}, x: {} }, si = 0, roundNo = d.round;
+      function drawNext() {
         LK.aiT = null;
         if (!on() || LK.solo !== 'ai') return;
         var cur = view();
-        if (cur.phase !== 'prove' || cur.prover !== 'B') return;
-        var pf = LK.aiPf && checkProof(cur.st, LK.aiPf).ok ? LK.aiPf : null;
-        if (!pf) {
-          var res = solveBoard(cur.st, LK.diff === 'hard' ? 40000 : 25000);
-          if (res.ok) pf = res.pf;
+        if (cur.phase !== 'prove' || cur.prover !== 'B' || cur.round !== roundNo) return;
+        if (si < steps.length) {
+          var stp = steps[si++];
+          prog.p[stp.k] = stp.slice;
+          if (stp.x !== undefined) prog.x[stp.k] = stp.x;
+          aiRecOf(roundNo).pf = pfCopy(prog);
+          LK.aiAct = stp.k;
+          render();
+          LK.aiT = setTimeout(drawNext, 110);
+        } else {
+          LK.aiAct = -1;
+          aiRecOf(roundNo).pf = pfCopy(pf);
+          A.say('AI가 모든 색을 이었어요! 선 연결을 확인해 보세요');
+          render();
+          LK.aiT = setTimeout(function () {
+            LK.aiT = null;
+            if (!on() || LK.solo !== 'ai') return;
+            var cur2 = view();
+            if (cur2.phase !== 'prove' || cur2.prover !== 'B' || cur2.round !== roundNo) return;
+            var r = aiRecOf(roundNo);
+            r.pf = pfCopy(pf); r.pr = 'ok';
+            LK.aiDonePf = null;
+            commit();
+          }, 1100);
         }
-        var r = aiRecOf(cur.round);
-        if (pf) { r.pf = pf; r.pr = 'ok'; }
-        else { r.pf = {}; r.pr = 'no'; }
-        LK.aiPf = null;
-        commit();
-      }, 900);
+      }
+      LK.aiT = setTimeout(drawNext, 450);
     } else if (d.phase === 'pick' && d.picker === 'B') {
       // AI가 진 라운드는 사용자가 라운드 결과와 증명 선을 확인한 뒤 '다음 라운드 진행'을 눌러 넘어가게 한다
       return;
@@ -962,9 +1006,11 @@
       } else if (d.phase === 'prove') {
         var mp = mine(d.prover);
         if (mp) { pf = LK.pf; act = LK.act; draw = true; }
+        else if (LK.solo === 'ai' && d.prover === 'B') { act = LK.aiAct; }
         who = (mp ? '증명하세요 · 색마다 선을 이어요' : name(d.prover) + ' 님이 증명하는 중') + '<small>' + sub + ' · ' + name(d.caller) + ' 님이 불가능을 선언' + clock + away + '</small>' + bar;
         below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, act, mp) + '</div><small class="lktip">' + (mp ? '색을 고른 뒤 그 색 말에서 시작해 칸을 끌거나 하나씩 눌러 선을 이으세요. 양 끝 말을 포함해 6칸 이상이어야 하고(6칸이 안 되면 짝에 이어지지 않아요), 선끼리 겹칠 수 없어요. 하나만 놓인 색은 선 끝에 짝을 놓아요.' : '모든 색을 겹치지 않는 6칸 이상의 선으로 이으면 증명 성공이에요.') + '</small>';
         if (mp) ctrl = proveCtrl(d);
+        else if (LK.solo === 'ai' && d.prover === 'B' && LK.aiDonePf) ctrl = '<button type="button" class="ghost" data-lk="aiskip">선 연결 바로 보기</button>';
       } else {
         var pv = d.prev, res = pv ? (pv.round + 1) + '라운드: ' + name(pv.win) + ' 승 (' + WHY[pv.why] + ')' : '';
         if (d.phase === 'pick') {
@@ -1028,6 +1074,13 @@
     if (me === 'S' || (!LK.R && !LK.solo)) return;
     if (a === 'ainext' && LK.solo === 'ai' && d.phase === 'pick' && d.picker === 'B') {
       aiRecOf(d.round).pk = Math.random() < 0.55 ? 'f' : 's';
+      commit(); return;
+    }
+    if (a === 'aiskip' && LK.solo === 'ai' && d.phase === 'prove' && d.prover === 'B' && LK.aiDonePf) {
+      if (LK.aiT) { clearTimeout(LK.aiT); LK.aiT = null; }
+      var r2 = aiRecOf(d.round);
+      r2.pf = pfCopy(LK.aiDonePf); r2.pr = 'ok';
+      LK.aiDonePf = null; LK.aiAct = -1;
       commit(); return;
     }
     if (LK.solo === 'puzzle') {
@@ -1188,16 +1241,16 @@
     + '.lkb.shaped .lkc.void,.lkc.void{background:transparent!important;border-color:transparent!important;pointer-events:none;cursor:default}'
     + '[data-n="9"] .lkst{font-size:clamp(10px,3vw,17px)}'
     + 'body.watch .lkb{width:min(100%,600px)}'
-    + '.lkg{position:absolute;inset:0;display:grid;z-index:1}'
+    + '.lkg{position:absolute;inset:0;display:grid}'
     + '.lkg.draw{touch-action:none;user-select:none;-webkit-user-select:none}'
     + '.lkc{position:relative;display:grid;place-items:center;padding:0;background:transparent;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:inherit}'
     + '.lkc.er{border-right:0}.lkc.eb{border-bottom:0}'
     + '.lkc.blk{background:repeating-linear-gradient(45deg,#1b1b24 0 6px,#34343f 6px 8px);cursor:not-allowed}'
     + '.lkc.new::after{content:"";position:absolute;inset:3px;border:2px solid var(--gold2);border-radius:6px;pointer-events:none}'
     + '.lkc.no{animation:shake .3s}'
-    + '.lkst{width:74%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:900 clamp(13px,4.2vw,20px)/1 var(--serif);font-style:normal;box-shadow:0 2px 6px rgba(0,0,0,.6),inset 0 -3px 0 rgba(0,0,0,.18);pointer-events:none}'
+    + '.lkst{position:relative;z-index:3;width:74%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:900 clamp(13px,4.2vw,20px)/1 var(--serif);font-style:normal;box-shadow:0 2px 6px rgba(0,0,0,.6),inset 0 -3px 0 rgba(0,0,0,.18);pointer-events:none}'
     + '.lkst.pd{outline:2px dashed var(--gold2);outline-offset:2px;opacity:.85}'
-    + '.lks{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}'
+    + '.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}'
     + '.lkl{fill:none;stroke-width:.26;stroke-linecap:round;stroke-linejoin:round;opacity:.8}.lkl.on{stroke-width:.36;opacity:1}'
     + '.lkx text{font:900 .36px var(--serif);text-anchor:middle;dominant-baseline:central}'
     + '.lkp{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}'
