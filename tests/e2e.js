@@ -33,6 +33,8 @@ function ok(name, cond, detail) {
   const mk = async (name, vp) => {
     const ctx = await br.createBrowserContext(); const pg = await ctx.newPage();
     await pg.setViewport(vp); pg.on('pageerror', e => errs.push(name + ': ' + e.message));
+    // 게임 중 새로고침 경고(beforeunload)는 받아들이고 넘어간다
+    pg.on('dialog', d => { d.accept().catch(() => {}); });
     pages.push([name, pg]); pg.on('close', () => { const i = pages.findIndex(x => x[1] === pg); if (i >= 0) pages.splice(i, 1); });
     // 빨리풀기에서 컴퓨터가 낸 수식을 검사 스크립트가 알 수 있게 받아 둔다(일반 사용자는 이 함수가 없다)
     await pg.evaluateOnNewDocument(() => { window.__ssdDealt = t => { window.__secret = t; }; });
@@ -41,7 +43,8 @@ function ok(name, cond, detail) {
   const phone = { width: 390, height: 844, deviceScaleFactor: 2 };
   const tv = { width: 1280, height: 800, deviceScaleFactor: 1 };
   const tap = (pg, k) => pg.evaluate(k => { const b = document.querySelector('#pad [data-k="' + k + '"]'); if (!b || b.disabled) throw new Error('키 비활성: ' + k); b.click(); }, k);
-  const click = (pg, sel) => pg.evaluate(sel => { const b = document.querySelector(sel); if (!b || b.disabled) throw new Error('누를 수 없음: ' + sel); b.click(); }, sel);
+  // 게임 중에 나가는 버튼을 누르면 뜨는 이동 확인 팝업은 '이동'을 눌러 넘어간다
+  const click = (pg, sel) => pg.evaluate(sel => { const b = document.querySelector(sel); if (!b || b.disabled) throw new Error('누를 수 없음: ' + sel); b.click(); const n = document.getElementById('navPop'); if (n && !n.hidden && !b.closest('#navPop')) n.querySelector('[data-na="yes"]').click(); }, sel);
   // 칸을 하나씩 골라 넣는다(초록 칸이 미리 채워져 있어도 원하는 식이 그대로 들어간다)
   const fill = async (pg, str) => { for (let i = 0; i < str.length; i++) { await click(pg, `#board [data-cell="${i}"]`); await tap(pg, str[i]); } };
   const type = async (pg, str) => { await fill(pg, str); await tap(pg, 'ok'); };
@@ -132,6 +135,10 @@ function ok(name, cond, detail) {
   ok('추측은 식이 성립하지 않아도(8+4=13) 채점된다', (await rowsOf(S, '#board')).length === 2 && !/bad/.test(await S.$eval('#msg', e => e.className)), (await rowsOf(S, '#board'))[1]);
   await type(S, '1+2+3+');
   ok('추측은 식 모양이 아니어도(1+2+3+) 칸만 채우면 채점된다', (await rowsOf(S, '#board')).length === 3);
+  await S.evaluate(() => document.querySelector('#homeBtn').click());
+  const navAsk = await S.evaluate(() => { const n = document.getElementById('navPop'); return !!n && !n.hidden && !document.body.classList.contains('home'); });
+  await S.evaluate(() => document.querySelector('#navPop [data-na="no"]').click());
+  ok('게임 중에 "처음으로"를 누르면 나갈지 먼저 묻고, "계속 게임하기"를 누르면 게임에 남는다', navAsk && !(await hasCls(S, 'home')) && await padOn(S));
   await click(S, '#homeBtn');
   await S.waitForFunction(() => document.body.classList.contains('home'), { timeout: 5000 }).catch(() => {});
   ok('"처음으로"를 누르면 처음 화면으로 돌아간다', await hasCls(S, 'home') && await shown(S, '#home'));
