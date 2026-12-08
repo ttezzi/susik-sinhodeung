@@ -105,7 +105,7 @@ function ok(name, cond, detail) {
   ok('게임 아이디를 적으면 대기방 목록과 "방 만들기"가 나온다', /대기방/.test(await txt(S, '.list .invite')) && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));
   await click(S, '[data-act="lmake"]');
   await S.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
-  ok('방을 만들 때 혼자하기·둘이하기·여러 명이 하기·색길잇기·숨은낱말 가운데 고른다', (await S.$$eval('[data-mk="kind"]', cs => cs.map(c => c.textContent).join('|'))) === '혼자하기|둘이하기|여러 명이 하기|색길잇기|숨은낱말');
+  ok('방을 만들 때 혼자하기·둘이하기·여러 명이 하기·컬러링크·숨은낱말 가운데 고른다', (await S.$$eval('[data-mk="kind"]', cs => cs.map(c => c.textContent).join('|'))) === '혼자하기|둘이하기|여러 명이 하기|컬러링크|숨은낱말');
   await click(S, '[data-mk="kind"][data-v="race"]');
   ok('여러 명이 하기를 고르면 인원(2~8명)·단계별 시간(3~5분)·비밀번호를 정할 수 있다', (await S.$$eval('[data-mk="max"]', cs => cs.map(c => c.textContent).join(' '))) === '2명 3명 4명 5명 6명 7명 8명' && await shown(S, '#mkMax') && (await S.$$eval('[data-mk="lim"]', cs => cs.map(c => c.textContent).join(' '))) === '3분 4분 5분' && await shown(S, '#pwIn'));
   await setVal(S, '#pwIn', '12'); await click(S, '[data-act="mkgo"]');
@@ -150,7 +150,7 @@ function ok(name, cond, detail) {
   ok('방 이름이 자동으로 붙는다 (한글 두 단어 + 방)', /^\S+ \S+ 방$/.test(await txt(A, '.code')), await txt(A, '.code'));
   ok('방장 화면에 방 코드와 QR이 나온다', await A.$eval('.qr img', e => e.src.startsWith('data:image')).catch(() => false), '방 ' + code);
   await until(A, '.curtain small', /QR을 찍어 들어와요/);
-  ok('초대 화면에 "수식신호등에서 당신을 초대합니다"가 나오고, 초대 전에는 설정이 숨겨져 있다', /수식신호등에서\s*당신을 초대합니다/.test(await txt(A, '.curtain .invite')) && !(await shown(A, '.set')));
+  ok('초대 화면에 "악마들의 계획에서 당신을 초대합니다"가 나오고, 초대 전에는 설정이 숨겨져 있다', /악마들의 계획에서\s*당신을 초대합니다/.test(await txt(A, '.curtain .invite')) && !(await shown(A, '.set')));
 
   const W = await mk('중계', tv); await W.goto(base + '#w-' + code);
   await until(W, '.curtain p', /선수가 들어오기를 기다리는 중/);
@@ -312,7 +312,7 @@ function ok(name, cond, detail) {
   await makeRoom(H, '지우', { kind: 'race', max: 8 });
   const rc = await codeOf(H);
   await until(H, '.curtain', /2명 이상 모이면/);
-  ok('혼자서는 시작할 수 없고, 초대 전에는 설정이 숨겨져 있다', await H.$eval('[data-act="rcstart"]', b => b.disabled) && !(await shown(H, '.set')) && /수식신호등에서\s*당신을 초대합니다/.test(await txt(H, '.curtain .invite')) && /지우 \(방장\)/.test(await txt(H, '.pl')), '방 ' + rc);
+  ok('혼자서는 시작할 수 없고, 초대 전에는 설정이 숨겨져 있다', await H.$eval('[data-act="rcstart"]', b => b.disabled) && !(await shown(H, '.set')) && /악마들의 계획에서\s*당신을 초대합니다/.test(await txt(H, '.curtain .invite')) && /지우 \(방장\)/.test(await txt(H, '.pl')), '방 ' + rc);
   const V = await mk('중계2', tv); await V.goto(base + '#v-' + rc);
   await until(V, '.curtain p', /선수를 모으는 중/);
   ok('관전 화면: 1명일 때는 시작 버튼이 없다', !(await V.$('[data-act="rcreq"]')));

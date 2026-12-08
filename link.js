@@ -444,7 +444,7 @@
   function render() {
     if (!on()) return;
     var d = view(), me = LK.role, S = me === 'S', e = A.esc, who = '', board = '', ctrl = '';
-    var info = (S ? '관전 화면' : '색길잇기') + ' · ' + (LK.rn || '방 ' + LK.code) + (S ? '' : ' · ' + LK.name) + (LK.oppAway ? ' · 상대 연결이 끊겼어요(돌아오면 이어져요)' : '');
+    var info = (S ? '관전 화면' : '컬러링크') + ' · ' + (LK.rn || '방 ' + LK.code) + (S ? '' : ' · ' + LK.name) + (LK.oppAway ? ' · 상대 연결이 끊겼어요(돌아오면 이어져요)' : '');
     var name = function (r) { return S ? e(nm(r === 'A' ? d.a : d.b, r)) : r === me ? e(LK.name || me) : e(nm(d.o, r)); };
     var mine = function (r) { return !S && r === me; };
     var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
@@ -454,7 +454,7 @@
       board = '<div class="curtain"><p>이 방은 이미 두 사람이 게임 중이에요</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-lk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-lk="tolist">목록으로</button></div>';
     } else if (d.phase === 'connecting' || d.phase === 'wait') {
       if (S) board = '<div class="curtain"><p>방 ' + e(LK.code) + ' 관전 준비 중</p><small>' + (LK.R ? '선수들이 들어오면 여기에 보여요' : '연결 중…') + '</small></div>';
-      else if (me === 'A') board = '<div class="curtain"><p class="invite">색길잇기 방을 만들었어요</p><div class="code" data-code="' + e(LK.code) + '">' + e(LK.rn || LK.code) + '</div><small>' + (LK.ph ? '비밀번호 방 · ' : '') + (d.phase === 'connecting' ? '연결 중…' : '대기방 목록에 올라갔어요. 친구가 목록에서 이 방을 골라 들어오면 시작할 수 있어요.') + ' · ' + boardTxt() + '</small><button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button></div>';
+      else if (me === 'A') board = '<div class="curtain"><p class="invite">컬러링크 방을 만들었어요</p><div class="code" data-code="' + e(LK.code) + '">' + e(LK.rn || LK.code) + '</div><small>' + (LK.ph ? '비밀번호 방 · ' : '') + (d.phase === 'connecting' ? '연결 중…' : '대기방 목록에 올라갔어요. 친구가 목록에서 이 방을 골라 들어오면 시작할 수 있어요.') + ' · ' + boardTxt() + '</small><button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button></div>';
       else board = '<div class="curtain"><p>방 ' + e(LK.code) + '에 들어가는 중</p><small>잠시만 기다려 주세요</small></div>';
     } else if (d.phase === 'lobby') {
       if (S) {

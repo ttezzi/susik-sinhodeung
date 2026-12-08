@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08080b">
-<title>수식신호등</title>
+<title>악마들의 계획</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;900&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -178,6 +178,7 @@ details li{margin:5px 0}
 .rmt em{font-style:normal;font-size:11px;font-weight:700;color:#17130a;background:var(--gold);border-radius:3px;padding:1px 6px;margin-right:6px;vertical-align:2px}
 .rmb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .empty{padding:26px 0}
+.ver{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);text-align:center;color:var(--sub);font-size:12px;letter-spacing:.04em;opacity:.75}
 @media (hover:hover){
   .chip:hover:not(:disabled),.k:hover:not(:disabled),.new:hover:not(:disabled){border-color:var(--gold)}
   .go:hover:not(:disabled){filter:brightness(1.06)}
@@ -220,12 +221,12 @@ details li{margin:5px 0}
 
 <header>
   <div class="mini" aria-hidden="true"><i style="background:var(--r)"></i><i style="background:var(--y)"></i><i style="background:var(--g)"></i></div>
-  <div class="ttl"><h1>수식신호등</h1><p>Equation Signal</p></div>
+  <div class="ttl"><h1>악마들의 계획</h1><p>Devils' Plan</p></div>
   <button type="button" class="homebtn" id="homeBtn">처음으로</button>
 </header>
 
 <section class="hm" id="home" aria-label="시작">
-  <p class="lead">숨은 수식을 신호의 색으로 읽어 내세요<small>게임 아이디를 적고 대기방에 들어가거나 방을 만들어요</small></p>
+  <p class="lead">수식신호등 · 컬러링크 · 숨은낱말<small>게임 아이디를 적고 대기방에 들어가거나 방을 만들어요</small></p>
   <button type="button" class="go big" id="enterBtn">게임방 입장</button>
 </section>
 
@@ -260,7 +261,7 @@ details li{margin:5px 0}
     <li>곱셈·나눗셈을 덧셈·뺄셈보다 먼저 계산해요. (2+3×4=14)</li>
     <li>초록으로 맞힌 칸은 다음 줄에 <b>자동으로 채워져요</b>. 바꾸고 싶으면 그 칸을 눌러 다시 넣으면 돼요.</li>
     <li><b>혼자하기</b>: 칸수와 레벨을 고르고 ‘게임 시작’을 누르면 시작해요. 시작하면 설정은 사라지고, 그만두려면 ‘처음으로’를 눌러요.</li>
-    <li><b>게임방 입장</b>: 게임 아이디를 적으면 대기방 목록이 나와요. 들어갈 방을 고르거나, 없으면 방을 만들어요. 방을 만들 때 혼자하기·둘이하기·여러 명이 하기·색길잇기 가운데 고르고, 여러 명은 인원(2~8명)과 단계별 시간(3~5분), 필요하면 비밀번호(숫자 4자리)를 정해요. 방 이름은 자동으로 붙어요.</li>
+    <li><b>게임방 입장</b>: 게임 아이디를 적으면 대기방 목록이 나와요. 들어갈 방을 고르거나, 없으면 방을 만들어요. 방을 만들 때 혼자하기·둘이하기·여러 명이 하기·컬러링크·숨은낱말 가운데 고르고, 여러 명은 인원(2~8명)과 단계별 시간(3~5분), 필요하면 비밀번호(숫자 4자리)를 정해요. 방 이름은 자동으로 붙어요.</li>
     <li>둘이하기 방에 두 사람이 차면, 또 여러 명 방이 가득 차면 더 들어갈 수 없고 <b>관전만</b> 할 수 있어요. 게임 중인 방도 관전만 돼요. 관전은 비밀번호 없이 할 수 있어요.</li>
     <li><b>방에서 나가면</b>: 둘이하기는 게임 중에 나간 사람이 져요(연결만 끊긴 경우에는 3분 안에 돌아오면 이어져요). 여러 명이 하기는 누가 나가도 남은 사람끼리 계속하고, 방장이 나가면 먼저 들어온 사람이 방장을 이어받아요.</li>
     <li>모두 들어오면 방장이 칸수와 레벨을 정하고 시작해요. 게임 중에는 설정이 보이지 않아요.</li>
@@ -275,9 +276,9 @@ details li{margin:5px 0}
   </ul>
 </details>
 <details>
-  <summary>색길잇기 규칙</summary>
+  <summary>컬러링크 규칙</summary>
   <ul>
-    <li><b>색길잇기</b>는 두 사람이 하는 게임이에요. 대기방에서 방을 만들 때 ‘색길잇기’를 골라요.</li>
+    <li><b>컬러링크</b>는 두 사람이 하는 게임이에요. 대기방에서 방을 만들 때 ‘컬러링크’를 골라요.</li>
     <li>말은 14가지 색이 2개씩이고, 판 크기(7×7 또는 8×8)와 벽 개수(없음~10개)는 방을 만들 때 골라요. 라운드마다 막힌 칸의 자리가 달라져요.</li>
     <li>번갈아 말을 놓아요. 라운드의 첫 차례에는 1개, 그 뒤로는 <b>서로 다른 색 2개</b>를 빈 칸에 놓아요. 놓는 시간은 차례마다 정해져 있고(3~5분), 넘기면 그 라운드를 져요.</li>
     <li>같은 색 말 두 개는 <b>길</b>로 이을 수 있어야 해요. 길은 가로·세로로 이웃한 빈 칸을 지나고, 양 끝 말을 포함해 <b>6칸 이상</b>이어야 하며, 다른 길과 칸을 같이 쓸 수 없어요. 막힌 칸과 다른 말은 지날 수 없어요. 하나만 놓인 색도 짝을 놓아 이을 수 있어야 해요.</li>
@@ -288,6 +289,7 @@ details li{margin:5px 0}
     <li>게임 중에 방에서 나가면 져요(연결만 끊긴 경우에는 3분 안에 돌아오면 이어져요). 관전 화면에서는 판과 증명하는 선이 그대로 보여요.</li>
   </ul>
 </details>
+<footer class="ver">최근 배포: 2026-12-08 14:26 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -512,7 +514,7 @@ function renderList(){
   const rooms=bdRooms();
   const rows=rooms.map(r=>{
     const full=r.n>=r.max,can=r.st==='wait'&&!full;
-    const desc=r.kind==='word'?`숨은낱말 · ${r.n}/${r.max}명 · 힌트 시간 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:r.kind==='link'?`색길잇기 · ${r.n}/${r.max}명 · 판 ${r.L===8?8:7}×${r.L===8?8:7} · 벽 ${r.lv>0&&r.lv<=12?r.lv+'개':'없음'} · 차례마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:`${r.kind==='online'?'둘이하기':'여러 명이 하기'} · ${r.n}/${r.max}명 · ${LENS.includes(r.L)?r.L:'?'}칸 · ${LV[r.lv]?r.lv:'?'}단계 · 단계마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`;
+    const desc=r.kind==='word'?`숨은낱말 · ${r.n}/${r.max}명 · 힌트 시간 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:r.kind==='link'?`컬러링크 · ${r.n}/${r.max}명 · 판 ${r.L===8?8:7}×${r.L===8?8:7} · 벽 ${r.lv>0&&r.lv<=12?r.lv+'개':'없음'} · 차례마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:`${r.kind==='online'?'둘이하기':'여러 명이 하기'} · ${r.n}/${r.max}명 · ${LENS.includes(r.L)?r.L:'?'}칸 · ${LV[r.lv]?r.lv:'?'}단계 · 단계마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`;
     return `<div class="rm" data-code="${r.code}"><div class="rmt"><b>${r.ph?'<em>잠금</em>':''}${esc(r.rn)}</b><span>${desc}</span><i class="st ${r.st}${full?' full':''}">${r.st==='play'?'게임 중 · 관전만 할 수 있어요':full?'가득 참 · 관전만 할 수 있어요':'대기 중'}</i></div><div class="rmb">${can?`<button type="button" class="go sm" data-act="lj" data-code="${r.code}">입장</button>`:''}<button type="button" class="ghost" data-act="lw" data-code="${r.code}">관전</button></div></div>`;
   }).join('');
   const body=!BD.R?'<small class="empty">방 목록을 불러오는 중…</small>':(rows||'<small class="empty">대기 중인 방이 없어요. 방을 만들어 보세요.</small>');
@@ -553,7 +555,7 @@ function askMake(){
   mode='name';mk={kind:'online',max:4,lim:3,bn:7,nb:4};say('');
   const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
   paint('',`<div class="curtain"><p class="invite">방 만들기</p>
-    <div class="pick"><b>게임 종류</b><span class="srow">${chips('kind',['solo','online','race','link','word'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기',link:'색길잇기',word:'숨은낱말'})[v])}</span></div>
+    <div class="pick"><b>게임 종류</b><span class="srow">${chips('kind',['solo','online','race','link','word'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기',link:'컬러링크',word:'숨은낱말'})[v])}</span></div>
     <div class="pick" id="mkMax" hidden><b>인원 (다 차지 않아도 2명부터 시작할 수 있어요)</b><span class="srow">${chips('max',[2,3,4,5,6,7,8],v=>v+'명')}</span></div>
     <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8],v=>v+'×'+v)}</span></div>
     <div class="pick" id="mkNb" hidden><b>벽 (막힌 칸) 개수</b><span class="srow">${chips('nb',[0,2,4,6,8,10],v=>v?v+'개':'없음')}</span></div>
@@ -981,7 +983,7 @@ function renderWatch(){
   let who='',board='',topG=null;
   let ctrl=ON.ctl?'':`<button type="button" class="ghost" data-act="home">게임하러 가기</button>`;
   const time=`<span id="dTime">${dclock(dNow())}</span>`;
-  const invite=()=>`<p class="invite">수식신호등에서<br>당신을 초대합니다</p>${ON.qr?`<div class="qr"><img src="${ON.qr}" alt="참여 QR 코드"></div>`:''}<div class="code">${esc(ON.code)}</div>`;
+  const invite=()=>`<p class="invite">악마들의 계획에서<br>당신을 초대합니다</p>${ON.qr?`<div class="qr"><img src="${ON.qr}" alt="참여 QR 코드"></div>`:''}<div class="code">${esc(ON.code)}</div>`;
   const set=`${L}칸 · ${lv}단계 ${LV[lv].name}`;
   if(!started)dKey('');
   if(ON.status==='noroom'){
@@ -1036,7 +1038,7 @@ function renderOnline(lastRow){
       board=`<div class="curtain"><p>먼저 입장했어요</p><small>상대 선수가 들어오기를 기다리는 중…</small></div>`;
     }else if(me==='A'){
       const img=ON.qr?`<div class="qr"><img src="${ON.qr}" alt="참여 QR 코드"></div>`:'';
-      board=`<div class="curtain"><p class="invite">수식신호등에서<br>당신을 초대합니다</p>${img}<div class="code" data-code="${esc(ON.code)}">${esc(ON.rn||ON.code)}</div><small>${ON.ph?'비밀번호 방 · ':''}${d.phase==='connecting'?'연결 중…':'대기방 목록에 올라갔어요. 친구가 목록에서 고르거나 QR을 찍어 들어와요. 둘 다 들어오면 칸수와 레벨을 정해요.'}</small><button type="button" class="ghost" data-act="copy">참여 링크 복사</button><button type="button" class="ghost" data-act="copyw">관전 링크 복사</button><button type="button" class="ghost" data-act="tolocal">한 기기로 둘이 하기</button></div>`;
+      board=`<div class="curtain"><p class="invite">악마들의 계획에서<br>당신을 초대합니다</p>${img}<div class="code" data-code="${esc(ON.code)}">${esc(ON.rn||ON.code)}</div><small>${ON.ph?'비밀번호 방 · ':''}${d.phase==='connecting'?'연결 중…':'대기방 목록에 올라갔어요. 친구가 목록에서 고르거나 QR을 찍어 들어와요. 둘 다 들어오면 칸수와 레벨을 정해요.'}</small><button type="button" class="ghost" data-act="copy">참여 링크 복사</button><button type="button" class="ghost" data-act="copyw">관전 링크 복사</button><button type="button" class="ghost" data-act="tolocal">한 기기로 둘이 하기</button></div>`;
     }else board=`<div class="curtain"><p>방 ${esc(ON.code)}에 들어가는 중</p><small>잠시만 기다려 주세요</small></div>`;
   }else if(d.phase==='lobby'){
     const byRelay=!!ctlPeer(),iHost=me==='A'&&!byRelay;
@@ -1392,7 +1394,7 @@ function renderRace(lastRow){
 const n=v.all.length;
       if(RC.host){
         const img=RC.qr?`<div class="qr"><img src="${RC.qr}" alt="참여 QR 코드"></div>`:'';
-        board=`<div class="curtain"><p class="invite">수식신호등에서<br>당신을 초대합니다</p>${img}<div class="code">${esc(RC.code)}</div>${names(v.all)}<small>이 화면은 관전 화면이에요. 선수들이 각자 폰으로 QR을 찍고 이름을 정하면 들어와요.<br>${n<2?'2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요':`${n}명이 모였어요. 위에서 칸수·레벨·시간을 정하고 시작하세요`}</small><button type="button" class="go" data-act="rcstart"${n<2?' disabled':''}>시작</button><button type="button" class="ghost" data-act="rccopy">참여 링크 복사</button></div>`;
+        board=`<div class="curtain"><p class="invite">악마들의 계획에서<br>당신을 초대합니다</p>${img}<div class="code">${esc(RC.code)}</div>${names(v.all)}<small>이 화면은 관전 화면이에요. 선수들이 각자 폰으로 QR을 찍고 이름을 정하면 들어와요.<br>${n<2?'2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요':`${n}명이 모였어요. 위에서 칸수·레벨·시간을 정하고 시작하세요`}</small><button type="button" class="go" data-act="rcstart"${n<2?' disabled':''}>시작</button><button type="button" class="ghost" data-act="rccopy">참여 링크 복사</button></div>`;
       }else board=`<div class="curtain"><p>선수를 모으는 중</p><div class="bigt">${n}명</div>${names(v.all)}<small>${L}칸 · ${lv}단계 · 단계마다 ${RC.limit}분 · 시작하면 시간만 보여요</small>${n>=2?'<button type="button" class="go" data-act="rcreq">시작</button>':'<small>2명 이상 모이면 여기서 시작할 수 있어요</small>'}</div>`;
     }else{
       const n=v.all.length;
@@ -1400,7 +1402,7 @@ const n=v.all.length;
       const tip=RC.host?(n<2?`대기방 목록에 올라갔어요 (${n}/${RC.max}명). 2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요`:`${n}/${RC.max}명이 모였어요. 위에서 칸수·레벨·시간을 정하세요. 다 차지 않아도 시작할 수 있어요`):(v.h&&v.h.relay?'관전 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요':'방장이나 관전 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요');
       const btn=RC.host?`<button type="button" class="go" data-act="rcstart"${n<2?' disabled':''}>시작</button>`:'';
       const links=RC.host?`<button type="button" class="ghost" data-act="rccopy">참여 링크 복사</button><button type="button" class="ghost" data-act="rccopyw">관전 링크 복사</button>`:'';
-      board=`<div class="curtain"><p class="invite">${RC.host?'수식신호등에서<br>당신을 초대합니다':'초대받은 방에 들어왔어요'}</p>${img}<small>${rule}</small>${names(v.all)}<small>${tip}</small>${btn}${links}</div>`;
+      board=`<div class="curtain"><p class="invite">${RC.host?'악마들의 계획에서<br>당신을 초대합니다':'초대받은 방에 들어왔어요'}</p>${img}<small>${rule}</small>${names(v.all)}<small>${tip}</small>${btn}${links}</div>`;
     }
   }else if(RC.view){
     if(v.phase==='run'){

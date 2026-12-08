@@ -36,12 +36,12 @@ module.exports = async function (h) {
   await makeRoom(H, '가람', { kind: 'link', lim: 3 });
   const code = await codeOf(H);
   await until(H, '#board', /대기방 목록에 올라갔어요/, 30000);
-  ok('색길잇기 방을 만들면 대기 화면이 나오고 키패드·설정은 숨겨진다', /색길잇기 방을 만들었어요/.test(await txt(H, '#board')) && await hasCls(H, 'link') && !(await shown(H, '#pad')) && !(await shown(H, '.set')));
+  ok('컬러링크 방을 만들면 대기 화면이 나오고 키패드·설정은 숨겨진다', /컬러링크 방을 만들었어요/.test(await txt(H, '#board')) && await hasCls(H, 'link') && !(await shown(H, '#pad')) && !(await shown(H, '.set')));
   await W.goto(base); await toList(W, '색관전');
-  const row1 = await rowUntil(W, code, /색길잇기/, 30000).catch(() => '');
-  ok('대기방 목록에 색길잇기 방이 보인다 (1/2명, 판 7×7 · 벽 4개, 차례마다 3분, 방장 가람, 대기 중)', /색길잇기 · 1\/2명 · 판 7×7 · 벽 4개 · 차례마다 3분 · 방장 가람/.test(row1) && /대기 중/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
+  const row1 = await rowUntil(W, code, /컬러링크/, 30000).catch(() => '');
+  ok('대기방 목록에 컬러링크 방이 보인다 (1/2명, 판 7×7 · 벽 4개, 차례마다 3분, 방장 가람, 대기 중)', /컬러링크 · 1\/2명 · 판 7×7 · 벽 4개 · 차례마다 3분 · 방장 가람/.test(row1) && /대기 중/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
   await G.goto(base); await toList(G, '나래');
-  await rowUntil(G, code, /색길잇기/, 30000);
+  await rowUntil(G, code, /컬러링크/, 30000);
   await click(G, `[data-act="lj"][data-code="${code}"]`);
   await until(G, '#board', /두 사람이 모두 입장/, 30000); await until(H, '#board', /두 사람이 모두 입장/, 30000);
   ok('목록에서 입장하면 두 사람이 모이고, 시작은 방장만 누를 수 있다', !!(await H.$('[data-lk="go"]')) && !(await G.$('[data-lk="go"]')) && /가람 \(방장\)/.test(await txt(G, '#board')) && /나래/.test(await txt(H, '#board')));
@@ -244,7 +244,7 @@ module.exports = async function (h) {
   ok('방장 화면에 고른 판 설정이 나온다 (판 8×8 · 벽 없음)', /판 8×8 · 벽 없음/.test(await until(P, '#board', /판 8×8/, 20000)));
   const Q = await mk('작은손', phone); await toList(Q, '작은손');
   const prow = await rowUntil(Q, pc, /1\/2명/);
-  ok('대기방 목록에도 판 크기와 벽 개수가 나온다', /색길잇기/.test(prow) && /판 8×8 · 벽 없음/.test(prow), prow.replace(/\s+/g, ' ').slice(0, 90));
+  ok('대기방 목록에도 판 크기와 벽 개수가 나온다', /컬러링크/.test(prow) && /판 8×8 · 벽 없음/.test(prow), prow.replace(/\s+/g, ' ').slice(0, 90));
   await click(Q, `.rm[data-code="${pc}"] [data-act="lj"]`);
   await until(P, '#board', /두 사람이 모두 입장/, 30000);
   ok('들어온 사람 화면에도 같은 판 설정이 나온다', /판 8×8 · 벽 없음/.test(await until(Q, '#board', /판 8×8/, 20000)));
