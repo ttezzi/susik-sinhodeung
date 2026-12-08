@@ -132,5 +132,31 @@ console.log('\n[자리 비움 · 나감 · 이상한 기록]');
   ok('글자가 아닌 답은 안 낸 것으로 본다', st.g[1] === undefined);
 }
 
+console.log('\n[시즌 3 규칙: 피스(추가 정답권) · 자동완성 · AI]');
+{
+  // 피스(추가 정답권): 기본 2개, 한 단어당 최대 1개 사용
+  const a = rec(), b = rec(); a.pk[0] = 1; b.pk[0] = 1;
+  a.h['0.0'] = H([60], true, '파도', 0);
+  b.g['0.0.0'] = '호수'; b.g2['0.0.0'] = '바다';
+  let d = R.replay(2, [a, b]);
+  ok('피스를 쓰면 두 번째 답(g2)이 기록되고 피스가 1개 차감된다', d.pieces.join() === '2,1' && d.turns[0].stages[0].g2[1] === '바다');
+  // 같은 단어(0라운드 0번 출제자) 2차에서 피스를 또 쓰려 해도 한 단어당 1개 제한이라 무시된다
+  a.j['0.0'] = { w: [], open: '' };
+  a.h['0.1'] = H([70], true, '물결', 0);
+  b.g['0.0.1'] = '강'; b.g2['0.0.1'] = '바다';
+  d = R.replay(2, [a, b]);
+  ok('한 단어당 피스는 최대 1개까지만 쓸 수 있다', d.pieces.join() === '2,1' && d.turns[0].stages[1].g2[1] === undefined);
+
+  // 자동완성
+  const sg = R.suggest('바다', ['바다'], 5);
+  ok('사전 자동완성은 입력어와 맞는 사전에 있는 명사를 돌려주며 제외어를 뺀다', sg.length > 0 && sg.every(w => R.has(w) && w !== '바다'));
+
+  // AI 힌트 · 추리
+  const ah = R.aiPickHint('바다', ['파도'], 'normal');
+  ok('AI 힌트는 사전에 있는 새 명사다', R.has(ah) && ah !== '바다' && ah !== '파도');
+  const ag = R.aiGuess([{ w: '파도', s: R.score('바다', '파도') }], ['호수'], 'hard');
+  ok('AI 공격 추리는 유효한 후보 낱말을 돌려준다', ag.length === 2 && ag.every(w => R.has(w) && w !== '파도' && w !== '호수'));
+}
+
 console.log(`\n숨은낱말 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

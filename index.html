@@ -30,15 +30,14 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--gold2);outlin
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* 머리말 */
-header{display:flex;align-items:center;gap:14px;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.mini{display:flex;gap:5px;padding:8px 9px;border:1px solid var(--gold);border-radius:4px}
-.mini i{width:11px;height:11px;border-radius:50%;display:block}
-.ttl{flex:1}
-h1{font:900 clamp(26px,7vw,36px)/1.1 var(--serif);margin:0;letter-spacing:.04em;color:var(--gold2)}
-.ttl p{margin:4px 0 0;color:var(--sub);font-size:11px;letter-spacing:.32em;text-transform:uppercase}
-.homebtn{min-height:44px;padding:0 14px;border:1px solid var(--line);background:transparent;color:var(--sub);border-radius:4px;font-size:14px}
-.homebtn:hover{color:var(--gold2);border-color:var(--gold)}
-body.home .homebtn{display:none}
+header{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:11px;flex:1;padding:2px 4px;border:0;background:transparent;color:inherit;text-align:left;border-radius:6px}
+.brand:hover h1{color:#fff3d1}
+.mini{display:grid;place-items:center;width:40px;height:40px;flex-shrink:0;border:1px solid var(--gold);border-radius:8px;background:radial-gradient(circle at 50% 35%,rgba(200,164,92,.22),rgba(12,12,17,.9))}
+.mini svg{width:26px;height:26px;display:block}
+.ttl{flex:1;min-width:0}
+h1{font:900 clamp(19px,4.8vw,25px)/1.15 var(--serif);margin:0;letter-spacing:.03em;color:var(--gold2);transition:color .15s}
+.ttl p{margin:3px 0 0;color:var(--sub);font-size:10px;letter-spacing:.26em;text-transform:uppercase}
 
 /* 처음 화면 */
 .hm{display:none;gap:12px}
@@ -189,9 +188,8 @@ details li{margin:5px 0}
 @media (max-width:480px){
   .topgauge{padding:calc(6px + env(safe-area-inset-top)) 10px 8px}
   .wrap{padding:14px 10px calc(28px + env(safe-area-inset-bottom))}
-  header{gap:10px;margin-bottom:12px;padding-bottom:10px}
-  .mini{padding:6px 7px;gap:4px}.mini i{width:9px;height:9px}
-  .homebtn{padding:0 11px;font-size:13px;min-height:40px}
+  header{gap:8px;margin-bottom:12px;padding-bottom:10px}
+  .mini{width:34px;height:34px}.mini svg{width:22px;height:22px}
   .box{padding:14px 8px 12px}
   .who{font-size:18px;margin-bottom:10px}
   .board{gap:5px}.row{gap:4px}
@@ -223,9 +221,17 @@ details li{margin:5px 0}
 <div class="wrap">
 
 <header>
-  <div class="mini" aria-hidden="true"><i style="background:var(--r)"></i><i style="background:var(--y)"></i><i style="background:var(--g)"></i></div>
-  <div class="ttl"><h1>악마들의 계획</h1><p>Devils' Plan</p></div>
-  <button type="button" class="homebtn" id="homeBtn">처음으로</button>
+  <button type="button" class="brand" id="homeBtn" aria-label="악마들의 계획 처음으로 이동">
+    <span class="mini" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M7.5 11.5C6.2 7.8 7.6 4.6 10.5 3.2C9.8 5.6 10.5 7.4 12.2 8.6C13.4 8.2 14.7 8 16 8C17.3 8 18.6 8.2 19.8 8.6C21.5 7.4 22.2 5.6 21.5 3.2C24.4 4.6 25.8 7.8 24.5 11.5C25.5 13.1 26 15 26 17C26 22.4 21.5 26.8 16 28C10.5 26.8 6 22.4 6 17C6 15 6.5 13.1 7.5 11.5Z" fill="#1b1812" stroke="#ecd7a4" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M10.5 15.8L14.3 17.5L11.2 18.7L10.5 15.8Z" fill="#e0a81c"/>
+        <path d="M21.5 15.8L17.7 17.5L20.8 18.7L21.5 15.8Z" fill="#e0a81c"/>
+        <path d="M12.2 21.8C13.5 23.2 18.5 23.2 19.8 21.8" stroke="#c8a45c" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </span>
+    <span class="ttl"><h1>악마들의 계획</h1><p>Devils' Plan</p></span>
+  </button>
 </header>
 
 <section class="hm" id="home" aria-label="시작">
@@ -284,7 +290,7 @@ details li{margin:5px 0}
     <li><b>컬러링크</b>는 둘이하기(2인 대전)와 혼자하기(AI 대전 · 퍼즐)를 즐길 수 있어요. 대기방에서 방을 만들 때 ‘컬러링크’를 고른 뒤 플레이 방식을 선택해요.</li>
     <li><b>혼자하기 · AI 대전</b>은 쉬움·보통·어려움 AI와 3점 선취 대전을 하고, <b>혼자하기 · 퍼즐</b>은 해답이 보장된 판의 모든 색을 6칸 이상 길로 이어 푸는 모드예요.</li>
     <li>말은 14가지 색이 2개씩이고, 판 크기(7×7·8×8·9×9), 맵 모양(사각형·팔각형·십자형·도넛형·모래시계·랜덤), 벽 개수(없음~10개·랜덤)는 방을 만들 때 골라요. 라운드마다 막힌 칸의 자리가 달라져요.</li>
-    <li>번갈아 말을 놓아요. 라운드의 첫 차례에는 1개, 그 뒤로는 <b>서로 다른 색 2개</b>를 빈 칸에 놓아요. 놓는 시간은 차례마다 정해져 있고(3~5분), 넘기면 그 라운드를 져요.</li>
+    <li>번갈아 말을 놓아요. 라운드의 첫 차례에는 새 색 1개, 그 뒤로는 <b>이전 차례에 1개만 놓인 색의 짝을 먼저 맞추고 새 색 1개</b>를 빈 칸에 놓아요(새 색 2개는 놓을 수 없어요). 놓는 시간은 차례마다 정해져 있고(3~5분), 넘기면 그 라운드를 져요.</li>
     <li>같은 색 말 두 개는 <b>길</b>로 이을 수 있어야 해요. 길은 가로·세로로 이웃한 빈 칸을 지나고, 양 끝 말을 포함해 <b>6칸 이상</b>이어야 하며, 다른 길과 칸을 같이 쓸 수 없어요. 막힌 칸과 다른 말은 지날 수 없어요. 하나만 놓인 색도 짝을 놓아 이을 수 있어야 해요.</li>
     <li>상대가 놓은 판을 이을 수 없다고 생각하면 내 차례에 말을 놓지 말고 <b>불가능 선언</b>을 해요.</li>
     <li>선언이 나오면 방금 말을 놓은 사람이 <b>5분 안에 증명</b>해요. 색을 고르고 그 색 말에서 시작해 칸을 끌거나 하나씩 눌러 선을 이어요. 지나온 칸을 누르면 거기까지 되돌아가요. 하나만 놓인 색은 선 끝에서 ‘여기에 짝 놓기’를 눌러요.</li>
@@ -293,14 +299,26 @@ details li{margin:5px 0}
     <li>게임 중에 방에서 나가면 져요(연결만 끊긴 경우에는 3분 안에 돌아오면 이어져요). 관전 화면에서는 판과 증명하는 선이 그대로 보여요.</li>
   </ul>
 </details>
-<footer class="ver">최근 배포: 2026-12-08 15:41 (KST)</footer>
+<details>
+  <summary>숨은낱말 규칙</summary>
+  <ul>
+    <li><b>숨은낱말</b>은 내 낱말은 숨기고 남의 낱말을 유사도 점수로 맞히는 게임이에요. <b>여러 명이 하기(2~7명)</b>와 <b>혼자하기 · AI 대전(2~4명)</b>을 모두 즐길 수 있어요.</li>
+    <li>각자 명사 5개를 받고, 1라운드에 1개 · 2라운드에는 남은 4개 중 1개를 숨은 낱말로 골라요.</li>
+    <li>차례로 출제자가 되어 <b>한글 명사 힌트를 최대 10개</b>까지 내요. 힌트를 낼 때마다 숨은 낱말과의 <b>유사도 점수(0~99점)</b>가 즉시 공개돼요.</li>
+    <li><b>95점 이상</b> 힌트가 나오면 그 힌트가 즉시 공개되며 힌트 단계가 끝나고, 아니면 10개를 채우거나 그만둘 때 <b>가장 점수가 높은 힌트 1개</b>가 공개돼요.</li>
+    <li>나머지 플레이어는 공개된 힌트와 점수를 보고 숨은 낱말을 적어 동시에 공개해요. 각자 보유한 <b>피스(기본 2개)</b>를 1개 쓰면 한 단어당 최대 1번 <b>답을 2개</b> 낼 수 있어요.</li>
+    <li>정답을 맞힌 사람이 있으면 맞힌 사람이 <b>+1점</b>을 얻고 다음 출제자로 넘어가요. 아무도 못 맞히면 출제자가 <b>1차 +1점 · 2차 +2점 · 3차 +3점</b>을 얻고 다음 차로 이어가요(최대 3차).</li>
+    <li><b>2라운드는 모든 점수가 두 배</b>예요. 두 라운드가 끝나면 누적 점수로 최종 순위가 결정돼요.</li>
+  </ul>
+</details>
+<footer class="ver">최근 배포: 2026-12-08 16:07 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261208-1541"></script>
-<script src="link.js?v=20261208-1541"></script>
-<script src="word.js?v=20261208-1541"></script>
+<script src="net.js?v=20261208-1607"></script>
+<script src="link.js?v=20261208-1607"></script>
+<script src="word.js?v=20261208-1607"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -589,13 +607,16 @@ function pwOk(){
   const r=pend;pend=null;listJoin(r,r.ph);
 }
 /* 방 만들기: 종류·인원·단계별 시간·비밀번호를 고른다. 방 이름은 자동으로 붙는다 */
-let mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',diff:'normal',pwOn:0};
+let mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',wdMode:'online',diff:'normal',pwOn:0};
 function syncMakeUi(){
-  const isLk=mk.kind==='link',isLkSolo=isLk&&mk.lkMode!=='online',isSolo=mk.kind==='solo'||isLkSolo;
-  $('mkMax').hidden=mk.kind!=='race'&&mk.kind!=='word';
-  if(mk.kind==='word'&&mk.max>7)mk.max=7;
-  document.querySelectorAll('[data-mk="max"]').forEach(c=>{c.hidden=mk.kind==='word'&&+c.dataset.v>7;c.classList.toggle('on',+c.dataset.v===mk.max)});
-  $('mkLkMode').hidden=!isLk;$('mkDiff').hidden=!isLkSolo;
+  const isLk=mk.kind==='link',isLkSolo=isLk&&mk.lkMode!=='online';
+  const isWd=mk.kind==='word',isWdSolo=isWd&&mk.wdMode==='ai';
+  const isSolo=mk.kind==='solo'||isLkSolo||isWdSolo;
+  $('mkMax').hidden=mk.kind!=='race'&&!isWd;
+  const maxCap=isWdSolo?4:isWd?7:8;
+  if(mk.max>maxCap)mk.max=maxCap;
+  document.querySelectorAll('[data-mk="max"]').forEach(c=>{c.hidden=+c.dataset.v>maxCap;c.classList.toggle('on',+c.dataset.v===mk.max)});
+  $('mkLkMode').hidden=!isLk;$('mkWdMode').hidden=!isWd;$('mkDiff').hidden=!isLkSolo&&!isWdSolo;
   $('mkBn').hidden=!isLk;$('mkSh').hidden=!isLk;$('mkNb').hidden=!isLk;
   $('mkLim').hidden=mk.kind==='solo'||(isLk&&mk.lkMode==='puzzle');
   $('mkPw').hidden=isSolo;$('mkTip').hidden=isSolo;
@@ -603,14 +624,16 @@ function syncMakeUi(){
 }
 function askMake(preset){
   showResult(null);rcRankPop(null);
-  mode='name';mk=Object.assign({kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',diff:'normal',pwOn:0},preset||{});say('');
+  mode='name';mk=Object.assign({kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',wdMode:'online',diff:'normal',pwOn:0},preset||{});say('');
   const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
   const shLab={sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
   const lkModeLab={online:'둘이하기',ai:'혼자하기 · AI 대전',puzzle:'혼자하기 · 퍼즐'};
+  const wdModeLab={online:'여러 명이 하기',ai:'혼자하기 · AI 대전'};
   const diffLab={easy:'쉬움',normal:'보통',hard:'어려움'};
   paint('',`<div class="curtain"><p class="invite">${preset?'레벨 · 옵션 변경':'방 만들기'}</p>
     <div class="pick"><b>게임 종류</b><span class="srow">${chips('kind',['solo','online','race','link','word'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기',link:'컬러링크',word:'숨은낱말'})[v])}</span></div>
     <div class="pick" id="mkLkMode" hidden><b>플레이 방식</b><span class="srow">${chips('lkMode',['online','ai','puzzle'],v=>lkModeLab[v])}</span></div>
+    <div class="pick" id="mkWdMode" hidden><b>플레이 방식</b><span class="srow">${chips('wdMode',['online','ai'],v=>wdModeLab[v])}</span></div>
     <div class="pick" id="mkDiff" hidden><b>난이도</b><span class="srow">${chips('diff',['easy','normal','hard'],v=>diffLab[v])}</span></div>
     <div class="pick" id="mkMax" hidden><b>인원 (다 차지 않아도 2명부터 시작할 수 있어요)</b><span class="srow">${chips('max',[2,3,4,5,6,7,8],v=>v+'명')}</span></div>
     <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8,9],v=>v+'×'+v)}</span></div>
@@ -623,7 +646,7 @@ function askMake(preset){
   syncMakeUi();
 }
 function mkPick(b){
-  const id=b.dataset.mk,v=(id==='kind'||id==='sh'||id==='lkMode'||id==='diff')?b.dataset.v:+b.dataset.v;mk[id]=v;
+  const id=b.dataset.mk,v=(id==='kind'||id==='sh'||id==='lkMode'||id==='wdMode'||id==='diff')?b.dataset.v:+b.dataset.v;mk[id]=v;
   document.querySelectorAll(`[data-mk="${id}"]`).forEach(c=>c.classList.toggle('on',c===b));
   if(id==='pwOn'){
     const el=$('pwIn');
@@ -638,6 +661,12 @@ function mkGo(){
     say('');
     if(typeof SSDLink.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
     SSDLink.startSolo(mk.lkMode,{bn:mk.bn,nb:mk.nb,sh:mk.sh,diff:mk.diff,lim:mk.lim}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
+    return;
+  }
+  if(mk.kind==='word'&&mk.wdMode==='ai'){
+    say('');
+    if(typeof SSDWord.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
+    SSDWord.startSolo({max:mk.max,diff:mk.diff,lim:mk.lim}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
     return;
   }
   const el=$('pwIn'),pw=mk.pwOn&&el?el.value.trim():'';
@@ -661,7 +690,37 @@ function enterName(){
   myName=n;try{localStorage.setItem('ssd-name',n)}catch(e){}
   say('');const next=afterName;afterName=null;if(next)next();
 }
-async function goHome(){showResult(null);rcRankPop(null);await leaveAll();mode='home';clearInput();say('');setTopGauge(null);syncChrome();bdSync()}
+function isPlayingNow(){
+  if(mode==='solo')return phase==='play';
+  if(mode==='local')return phase==='set'||phase==='pass'||phase==='play'||phase==='review';
+  if(mode==='online'){if(ON.role==='S')return false;const ph=derive().phase;return ph==='set'||ph==='waitset'||ph==='play'}
+  if(mode==='race')return !RC.view&&rcView().phase==='run';
+  if(mode==='link'){const pk=SSDLink.peek&&SSDLink.peek();return !!pk&&pk.role!=='S'&&['place','prove','pick','puzzle'].includes(pk.phase)}
+  if(mode==='word'){const pk=SSDWord.peek&&SSDWord.peek();return !!pk&&pk.role!=='S'&&['pick','hint','guess'].includes(pk.phase)}
+  return false;
+}
+function confirmNav(title,sub,goLabel,onGo){
+  let el=$('navPop');
+  if(!el){
+    el=document.createElement('div');el.id='navPop';el.className='pop';document.body.appendChild(el);
+    el.addEventListener('click',e=>{
+      if(e.target===el||e.target.closest('[data-na="no"]')){el.hidden=true;return}
+      if(e.target.closest('[data-na="yes"]')){el.hidden=true;if(el._fn)el._fn()}
+    });
+  }
+  el._fn=onGo;
+  el.innerHTML=`<div class="popin" role="dialog" aria-label="이동 확인"><p class="rttl">${esc(title)}</p><small style="text-align:center;line-height:1.5">${esc(sub)}</small><div class="popacts"><button type="button" class="go" data-na="yes">${esc(goLabel)}</button><button type="button" class="ghost" data-na="no">계속 게임하기</button></div></div>`;
+  el.hidden=false;
+}
+function reqHome(){
+  if(mode==='home')return;
+  if(isPlayingNow()){
+    confirmNav('게임에서 나갈까요?','지금 나가면 진행 중인 게임이 종료되거나 기권 처리될 수 있어요.','처음으로 이동',()=>goHome());
+    return;
+  }
+  goHome();
+}
+async function goHome(){const np=$('navPop');if(np)np.hidden=true;showResult(null);rcRankPop(null);await leaveAll();mode='home';clearInput();say('');setTopGauge(null);syncChrome();bdSync()}
 let resShut='',resActs=[];
 /* 게임이 끝나면 승자와 결과를 팝업으로 보여 주고, 다음 게임·옵션 변경·대기실 이동을 고르게 한다 */
 function showResult(cfg){
@@ -1590,7 +1649,7 @@ const n=v.all.length;
 
 /* ---------- 이벤트 ---------- */
 $('enterBtn').addEventListener('click',async()=>{await leaveAll();clearInput();say('');askName(showList)});
-$('homeBtn').addEventListener('click',goHome);
+$('homeBtn').addEventListener('click',reqHome);
 $('lenChips').addEventListener('click',e=>{const b=e.target.closest('[data-len]');if(!b||b.disabled)return;L=+b.dataset.len;if(LV[lv].min&&L<LV[lv].min)lv=3;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
 $('lvChips').addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b||b.disabled)return;lv=+b.dataset.lv;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
 $('limChips').addEventListener('click',e=>{const b=e.target.closest('[data-lim]');if(!b||b.disabled)return;if(mode==='solo'){soloLim=+b.dataset.lim;save();renderSettings();render()}else if(mode==='race'){RC.limit=+b.dataset.lim;rcSettings()}else if(mode==='online'&&ON.role==='A'){ON.lim=+b.dataset.lim;renderSettings();push();render()}});
@@ -1622,7 +1681,7 @@ $('ctrl').addEventListener('pointerdown',e=>{if(e.target.id!=='peek')return;e.pr
 $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDefault()});
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{const v=$('peekv');if(v)v.textContent=''}));
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
+  if(e.key==='Escape'){const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
   if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
   if(e.ctrlKey||e.metaKey||e.altKey||!inputPhase())return;
   const map={'-':'−','*':'×','x':'×','X':'×','/':'÷','ArrowLeft':'left','ArrowRight':'right'};
@@ -1661,9 +1720,9 @@ function fromHash(){
 }
 function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv}
 /* 컬러링크(link.js)에 이 파일의 도우미를 넘겨준다 */
-SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
+SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 /* 숨은낱말(word.js)에도 같은 도우미를 넘겨준다 */
-SSDWord.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,showList,askName,showResult,reopenResult,openMake:p=>leaveAll().then(()=>askMake(p)),sync:()=>{syncChrome();bdSync()},getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
+SSDWord.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),sync:()=>{syncChrome();bdSync()},getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 window.addEventListener('hashchange',fromHash);
 clearInput();
 if(!fromHash()){

@@ -146,8 +146,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   }
   ok('컬러링크 AI 대전: 7~9판 · 모든 맵 모양 · 모든 난이도 시작 및 화면 렌더링 정상', aiInitOk);
 
-  // AI 선공 시드에서 AI 자동 착수 확인
-  let aiMoved = false;
+  // AI 선공 시드에서 AI 자동 착수 후, 플레이어 화면에 짝 색 자동 선택 & 새 색 2개 차단 확인
+  let aiMoved = false, pairLocked = false;
   for (let s = 1; s <= 10; s++) {
     window.__lkSeed = s;
     await SSDLink.startSolo('ai', { bn: 7, nb: 4, sh: 'sq', diff: 'normal', lim: 3 });
@@ -155,11 +155,14 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
       await new Promise(r => setTimeout(r, 800));
       const pk2 = SSDLink.peek();
       aiMoved = pk2.phase === 'place' && pk2.mover === 'A' && pk2.n === 1;
+      const enabledPals = (lastPaint.board.match(/data-lk="pal" data-k="\d+"(?![^>]*disabled)/g) || []).length;
+      pairLocked = enabledPals === 1 && /먼저/.test(lastPaint.who);
       break;
     }
   }
   delete window.__lkSeed;
   ok('컬러링크 AI 대전: AI 선공 시 자동으로 말을 놓고 플레이어 차례로 넘어간다', aiMoved);
+  ok('컬러링크 턴 규칙: 이전 짝 색 1개만 먼저 활성화되어 새 색 2개 놓기가 차단된다', pairLocked);
 
   // 퍼즐 모드 시작 및 렌더링 확인
   let pzInitOk = true;
@@ -176,8 +179,16 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const linkSrc = fs.readFileSync(path.join(root, 'link.js'), 'utf8');
   ok('컬러링크 증명 선 레이어(.lks z-index:2, .lkst z-index:3)가 모든 맵 모양에서 칸 배경 위에 표시된다', linkSrc.includes('.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2') && linkSrc.includes('.lkst{position:relative;z-index:3'));
   ok('결과 팝업(showResult) 및 옵션 변경(askMake 프리셋) 함수가 index.html에 구현되어 있다', html.includes('function showResult(') && html.includes('function askMake(preset)') && html.includes('레벨 · 옵션 변경') && html.includes('대기실로 이동'));
+  ok('악마 로고 SVG · 사이트명 홈 이동 · 게임 중 이동 확인 팝업(confirmNav)이 구현되어 있다', html.includes('class="brand" id="homeBtn"') && html.includes('function confirmNav(') && !html.includes('>처음으로</button>'));
 
   await SSDLink.leave();
+
+  // 숨은낱말 AI 대전 모듈 로드 및 시작 확인
+  delete require.cache[require.resolve(path.join(root, 'word.js'))];
+  const SSDWord = require(path.join(root, 'word.js'));
+  const bin = fs.readFileSync(path.join(root, 'words/vec.bin'));
+  SSDWord.rules.setData(fs.readFileSync(path.join(root, 'words/vocab.txt'), 'utf8'), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), fs.readFileSync(path.join(root, 'words/pool.txt'), 'utf8'));
+  ok('SSDWord.startSolo 함수가 정상 노출되어 있다', typeof SSDWord.startSolo === 'function');
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

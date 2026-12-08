@@ -115,18 +115,37 @@
   }
   function canPlace(st, c, k) { return isCell(c) && isCol(k) && st.at[c] === -1 && st.cnt[k] < 2; }
   function put(st, c, k) { st.at[c] = k; st.cnt[k]++; }
-  /* 이번 차례에 놓아야 하는 말의 수: 판의 첫 차례는 1개, 그 뒤로는 서로 다른 색 2개(남은 색이 모자라면 그만큼) */
+  /* 현재 판에 1개만 놓여 짝을 기다리는 색(없으면 -1) */
+  function unpairedOf(st) {
+    for (var k = 0; k < NC; k++) if (st.cnt[k] === 1) return k;
+    return -1;
+  }
+  /* 이번 차례에 놓아야 하는 말의 수: 판의 첫 차례는 1개, 그 뒤로는 짝 말 1개 + 새 색 1개 = 2개(남은 색·칸이 모자라면 그만큼) */
   function needOf(st, n) {
     var colors = st.cnt.filter(function (x) { return x < 2; }).length;
     var free = st.at.filter(function (x) { return x === -1; }).length;
     return Math.min(n === 0 ? 1 : 2, colors, free);
   }
-  /* 한 차례 = [칸, 색, 칸, 색] */
+  /* 한 차례 = [칸, 색, 칸, 색].
+     짝이 없는 색(1개만 놓인 색)이 있으면 반드시 그 색의 짝을 맞추고,
+     두 번째 말은 아직 놓이지 않은 새 색이어야 한다(새 색 2개는 놓을 수 없다) */
   function turnOk(st, t, need) {
     if (!Array.isArray(t) || need < 1 || t.length !== need * 2) return false;
-    for (var i = 0; i < t.length; i += 2) {
+    var i, j;
+    for (i = 0; i < t.length; i += 2) {
       if (!canPlace(st, t[i], t[i + 1])) return false;
-      for (var j = 0; j < i; j += 2) if (t[j] === t[i] || t[j + 1] === t[i + 1]) return false;
+      for (j = 0; j < i; j += 2) if (t[j] === t[i] || t[j + 1] === t[i + 1]) return false;
+    }
+    var single = unpairedOf(st);
+    if (single >= 0) {
+      var hasSingle = false, newCnt = 0;
+      for (i = 0; i < t.length; i += 2) {
+        if (t[i + 1] === single) hasSingle = true;
+        else if (st.cnt[t[i + 1]] === 0) newCnt++;
+        else return false;
+      }
+      if (!hasSingle) return false;
+      if (need === 2 && newCnt !== 1) return false;
     }
     return true;
   }
@@ -475,9 +494,10 @@
   function aiDecide(d, diff, seed) {
     diff = diff === 'easy' || diff === 'hard' ? diff : 'normal';
     var R = rng(((+seed || 1) ^ Math.imul((d.n || 0) + 17, 0x9e3779b1)) >>> 0);
-    var st = d.st, free = [], avail = [], singles = [], c, k;
+    var st = d.st, free = [], avail = [], freshCols = [], c, k;
+    var single = unpairedOf(st);
     for (c = 0; c < NN; c++) if (st.at[c] === -1) free.push(c);
-    for (k = 0; k < NC; k++) { if (st.cnt[k] < 2) avail.push(k); if (st.cnt[k] === 1) singles.push(k); }
+    for (k = 0; k < NC; k++) { if (st.cnt[k] < 2) avail.push(k); if (st.cnt[k] === 0) freshCols.push(k); }
 
     // 1. 상대가 놓은 판이 이미 불가능한지 확인한다
     if (d.n >= 1) {
@@ -489,20 +509,21 @@
     }
     if (d.need < 1 || free.length < d.need || avail.length < d.need) return d.n >= 1 ? { act: 'call' } : null;
 
-    function pickCandidate(tactical) {
-      var cs = [], ks = [], i, idx;
-      // 색 고르기: 1개 놓인 색의 짝을 맞추면 2-말 제약이 생겨 판이 팽팽해진다
-      var poolK = avail.slice();
-      for (i = 0; i < d.need; i++) {
-        var pickK;
-        if (tactical && singles.length && R() < 0.55) {
-          var sPool = singles.filter(function (x) { return ks.indexOf(x) < 0 && poolK.indexOf(x) >= 0; });
-          pickK = sPool.length ? sPool[Math.floor(R() * sPool.length)] : poolK[Math.floor(R() * poolK.length)];
-        } else {
-          pickK = poolK[Math.floor(R() * poolK.length)];
+    function pickCandidate() {
+      var ks = [], cs = [], i, idx;
+      // 짝 없는 색이 있으면 첫 번째 말은 반드시 그 색의 짝, 두 번째 말은 아직 안 쓴 새 색이다
+      if (single >= 0) {
+        ks.push(single);
+        if (d.need === 2) {
+          if (!freshCols.length) return null;
+          ks.push(freshCols[Math.floor(R() * freshCols.length)]);
         }
-        ks.push(pickK);
-        poolK.splice(poolK.indexOf(pickK), 1);
+      } else {
+        var poolK = freshCols.length >= d.need ? freshCols.slice() : avail.slice();
+        for (i = 0; i < d.need; i++) {
+          idx = Math.floor(R() * poolK.length);
+          ks.push(poolK[idx]); poolK.splice(idx, 1);
+        }
       }
       var poolC = free.slice();
       for (i = 0; i < d.need; i++) {
@@ -517,8 +538,8 @@
     var tries = diff === 'hard' ? 28 : diff === 'normal' ? 14 : 5;
     var best = null, bestScore = -1e9, bestPf = null, fallback = null;
     for (var t = 0; t < tries; t++) {
-      var cand = pickCandidate(diff !== 'easy');
-      if (!turnOk(st, cand, d.need)) continue;
+      var cand = pickCandidate();
+      if (!cand || !turnOk(st, cand, d.need)) continue;
       if (!fallback) fallback = cand;
       // 쉬움 난이도에서는 일정 확률로 깊은 검증 없이 둔다(플레이어가 불가능 선언으로 잡을 기회 제공)
       if (diff === 'easy' && R() < 0.35) return { act: 'put', t: cand, pf: null };
@@ -538,7 +559,7 @@
     return fallback ? { act: 'put', t: fallback, pf: null } : null;
   }
 
-  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, shape: function () { return SHAPE; }, SHAPES: SHAPES, SHAPE_LIST: SHAPE_LIST, voidsOf: voidsOf, genMap: genMap, solveBoard: solveBoard, genPuzzle: genPuzzle, aiDecide: aiDecide, N: N, NC: NC, MINLEN: MINLEN, WIN: WIN, NAMES: NAMES, HEX: HEX, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
+  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, shape: function () { return SHAPE; }, SHAPES: SHAPES, SHAPE_LIST: SHAPE_LIST, voidsOf: voidsOf, genMap: genMap, solveBoard: solveBoard, genPuzzle: genPuzzle, aiDecide: aiDecide, unpairedOf: unpairedOf, N: N, NC: NC, MINLEN: MINLEN, WIN: WIN, NAMES: NAMES, HEX: HEX, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
   var api = { rules: rules };
   root.SSDLink = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -990,16 +1011,28 @@
       var clock = ' · 남은 시간 <span id="lkLeft">' + A.dclock(msLeft()) + '</span>', bar = A.gauge('lkGauge', leftFrac());
       var pf = d.pf, act = -1, draw = false, pend = [], below = '';
       if (d.phase === 'place') {
-        var my = mine(d.mover);
-        who = (my ? (d.need ? '내 차례 · 말 ' + d.need + '개를 놓으세요' : '놓을 말이 없어요 · 불가능을 선언하세요') : name(d.mover) + ' 님 차례' + (S ? ' · 말 ' + d.need + '개' : ' · 기다려 주세요')) + '<small>' + sub + clock + away + '</small>' + bar;
+        var my = mine(d.mover), single = unpairedOf(d.st);
+        var pairedDone = single < 0 || LK.pend.some(function (x) { return x[1] === single; });
+        if (my && single >= 0 && !pairedDone && LK.pend.length < d.need) LK.sel = single;
+        var myTitle = !d.need ? '놓을 말이 없어요 · 불가능을 선언하세요'
+          : LK.pend.length >= d.need ? '내 차례 · 놓기 확정을 누르세요'
+          : single >= 0 && !pairedDone ? '내 차례 · 먼저 ‘' + NAMES[single] + '’ 짝을 놓으세요' + (d.need === 2 ? ' (이후 새 색 1개)' : '')
+          : single >= 0 ? '내 차례 · 이제 새 색 말 1개를 놓으세요'
+          : '내 차례 · 말 ' + d.need + '개를 놓으세요';
+        who = (my ? myTitle : name(d.mover) + ' 님 차례' + (S ? ' · 말 ' + d.need + '개' : ' · 기다려 주세요')) + '<small>' + sub + clock + away + '</small>' + bar;
         if (my) {
           pend = LK.pend;
           var usedK = pend.map(function (x) { return x[1]; });
           for (var k = 0; k < NC; k++) {
-            var leftN = 2 - d.st.cnt[k] - (usedK.indexOf(k) >= 0 ? 1 : 0), dis = d.st.cnt[k] >= 2 || usedK.indexOf(k) >= 0 || pend.length >= d.need;
+            var leftN = 2 - d.st.cnt[k] - (usedK.indexOf(k) >= 0 ? 1 : 0);
+            var allowed = single < 0 ? (d.st.cnt[k] === 0) : (!pairedDone ? (k === single) : (d.st.cnt[k] === 0));
+            var dis = !allowed || d.st.cnt[k] >= 2 || usedK.indexOf(k) >= 0 || pend.length >= d.need;
             below += '<button type="button" class="lkchip' + (k === LK.sel ? ' on' : '') + '" data-lk="pal" data-k="' + k + '"' + (dis ? ' disabled' : '') + ' aria-label="' + NAMES[k] + ' 색 말, ' + leftN + '개 남음">' + stone(k) + '<span>×' + leftN + '</span></button>';
           }
-          below = '<div class="lkp" id="lkPal">' + below + '</div><small class="lktip">색을 고르고 빈 칸을 누르면 놓여요. 놓은 말을 다시 누르면 거둬요.' + (d.n >= 1 ? ' 상대가 놓은 판을 풀 수 없다고 보면 말을 놓지 말고 불가능을 선언하세요.' : '') + '</small>';
+          var tipTxt = single >= 0
+            ? '먼저 이전 차례의 ‘' + NAMES[single] + '’ 색 짝을 놓은 뒤, 새 색 말 1개를 놓으세요(새 색 2개는 놓을 수 없어요). 놓은 말을 다시 누르면 거둬요.'
+            : '색을 고르고 빈 칸을 누르면 놓여요. 놓은 말을 다시 누르면 거둬요.';
+          below = '<div class="lkp" id="lkPal">' + below + '</div><small class="lktip">' + tipTxt + (d.n >= 1 ? ' 상대가 놓은 판을 풀 수 없다고 보면 말을 놓지 말고 불가능을 선언하세요.' : '') + '</small>';
           ctrl = (d.need ? '<button type="button" class="go" data-lk="put"' + (pend.length === d.need ? '' : ' disabled') + '>놓기 확정 (' + pend.length + '/' + d.need + ')</button>' : '')
             + (d.n >= 1 ? '<button type="button" class="ghost" data-lk="call"' + (pend.length ? ' disabled' : '') + '>' + (LK.arm === 'call' ? '한 번 더 누르면 선언해요' : '불가능 선언') + '</button>' : '');
         }
@@ -1069,7 +1102,13 @@
     var d = view(), me = LK.role, k = b && b.dataset.k !== undefined ? +b.dataset.k : -1, r;
     if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
     if (a === 'towatch') { start('S', LK.code); return; }
-    if (a === 'tolist') { leave().then(function () { A.showList(); }); return; }
+    if (a === 'tolist') {
+      if (A.confirmNav && LK.role !== 'S' && ['place', 'prove', 'pick', 'puzzle'].indexOf(d.phase) >= 0) {
+        A.confirmNav('게임에서 나갈까요?', '지금 나가면 진행 중인 컬러링크 게임이 종료돼요.', '대기실로 이동', function () { leave().then(function () { A.showList(); }); });
+        return;
+      }
+      leave().then(function () { A.showList(); }); return;
+    }
     if (a === 'respop') { if (A.reopenResult) A.reopenResult(); return; }
     if (me === 'S' || (!LK.R && !LK.solo)) return;
     if (a === 'ainext' && LK.solo === 'ai' && d.phase === 'pick' && d.picker === 'B') {
@@ -1150,11 +1189,23 @@
   function cellClick(c) {
     var d = view();
     if (LK.role === 'S' || d.phase !== 'place' || d.mover !== LK.role) return;
+    var single = unpairedOf(d.st);
     var i = -1; LK.pend.forEach(function (x, j) { if (x[0] === c) i = j; });
-    if (i >= 0) { LK.pend.splice(i, 1); render(); return; }
+    if (i >= 0) {
+      var removed = LK.pend.splice(i, 1)[0];
+      if (single >= 0 && removed[1] === single) LK.sel = single;
+      render(); return;
+    }
     if (d.st.at[c] !== -1) return;
     if (LK.pend.length >= d.need) { A.say('이번 차례에는 ' + d.need + '개만 놓을 수 있어요', 'bad'); return; }
-    if (LK.sel < 0) { A.say('먼저 아래에서 색을 고르세요', 'bad'); return; }
+    var pairedDone = single < 0 || LK.pend.some(function (x) { return x[1] === single; });
+    if (single >= 0 && !pairedDone) {
+      LK.sel = single;
+    } else if (LK.sel < 0) {
+      A.say(single >= 0 ? '이제 아래에서 새 색을 고르세요' : '먼저 아래에서 색을 고르세요', 'bad'); return;
+    } else if (single >= 0 && d.st.cnt[LK.sel] !== 0) {
+      A.say('두 번째 말은 아직 놓이지 않은 새 색을 골라야 해요', 'bad'); return;
+    }
     if (!canPlace(d.st, c, LK.sel) || LK.pend.some(function (x) { return x[1] === LK.sel; })) return;
     LK.pend.push([c, LK.sel]); LK.sel = -1; LK.arm = ''; A.say(''); render();
   }
