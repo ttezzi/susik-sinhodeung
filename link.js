@@ -547,7 +547,7 @@
   /* ---------- 화면과 연결 ---------- */
   var A = null;               // index.html 이 넘겨준 도우미
   var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' }, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' };
-  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, pz: null, pzStreak: 0, epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
+  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, pz: null, pzId: 0, pzStreak: 0, epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
   var LK = fresh();
   var $ = function (id) { return document.getElementById(id); };
   var pidOf = function (q) { return typeof q.pid === 'string' ? q.pid.slice(0, 16) : ''; };
@@ -710,14 +710,8 @@
         commit();
       }, 900);
     } else if (d.phase === 'pick' && d.picker === 'B') {
-      LK.aiT = setTimeout(function () {
-        LK.aiT = null;
-        if (!on() || LK.solo !== 'ai') return;
-        var cur = view();
-        if (cur.phase !== 'pick' || cur.picker !== 'B') return;
-        aiRecOf(cur.round).pk = Math.random() < 0.55 ? 'f' : 's';
-        commit();
-      }, 700);
+      // AI가 진 라운드는 사용자가 라운드 결과와 증명 선을 확인한 뒤 '다음 라운드 진행'을 눌러 넘어가게 한다
+      return;
     }
   }
 
@@ -767,9 +761,11 @@
 
   /* 혼자하기: AI 대전 또는 퍼즐 모드 시작 */
   function newPuzzle() {
+    if (A.showResult) A.showResult(null);
     setBoard(LK.bn, LK.nb, LK.sh);
     LK.seed = typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647);
     var pz = genPuzzle(LK.seed, LK.diff);
+    LK.pzId++;
     LK.pz = { st: pz.st, sol: pz.sol, shape: pz.shape, walls: pz.walls, pairs: pz.pairs, solved: false, revealed: false, t0: Date.now(), tEnd: 0 };
     LK.pf = { p: {}, x: {} }; LK.act = -1; LK.arm = ''; LK.drag = false;
     A.say('모든 색을 6칸 이상 길로 겹치지 않게 이으세요');
@@ -820,6 +816,7 @@
     push(); tick();
   }
   async function leave() {
+    if (A && A.showResult) A.showResult(null);
     if (LK.pushT) { clearTimeout(LK.pushT); LK.pushT = null; }
     if (LK.aiT) { clearTimeout(LK.aiT); LK.aiT = null; }
     // 선수가 스스로 나갈 때는 '나갔다'를 먼저 알린다
@@ -901,7 +898,7 @@
           + '<button type="button" class="ghost" data-lk="pzsol">' + (LK.arm === 'pzsol' ? '한 번 더 누르면 정답 표시' : '정답 보기') + '</button>'
           + '<button type="button" class="new" data-lk="pznext">새 퍼즐</button>';
       } else {
-        ctrl = '<button type="button" class="go" data-lk="pznext">다음 퍼즐</button><button type="button" class="ghost" data-lk="pzretry">다시 풀기</button><button type="button" class="ghost" data-lk="tolist">대기방으로</button>';
+        ctrl = '<button type="button" class="go" data-lk="pznext">다음 퍼즐</button><button type="button" class="ghost" data-lk="pzretry">다시 풀기</button><button type="button" class="ghost" data-lk="respop">결과 보기</button><button type="button" class="ghost" data-lk="tolist">대기방으로</button>';
       }
       board = boardHtml(d, { pf: LK.pf, act: pAct, draw: pDraw, pend: [] }) + belowP;
       if (LK.drag && pDraw && $('lkSvg') && $('lkChips')) {
@@ -910,6 +907,20 @@
       }
       A.paint(who, board, ctrl, info, false, {});
       if (LK.shake >= 0) { var pcell = document.querySelector('.lkc[data-c="' + LK.shake + '"]'); if (pcell) pcell.classList.add('no'); LK.shake = -1; }
+      if (A.showResult) {
+        if (pz.solved) {
+          A.showResult({
+            key: 'lkpz-' + LK.pzId + '-' + (pz.revealed ? 'r' : 's'),
+            title: pz.revealed ? '정답을 확인했어요' : '퍼즐 완성! 승리했어요',
+            sub: LK.bn + '×' + LK.bn + mapTagP + ' · ' + DIFF[LK.diff] + ' · 걸린 시간 ' + elap + ' · 연속 성공 ' + LK.pzStreak,
+            actions: [
+              { label: '다음 게임 진행 (새 퍼즐)', cls: 'go', onClick: function () { newPuzzle(); } },
+              { label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'link', lkMode: 'puzzle', diff: LK.diff, bn: LK.bn, nb: LK.nb, sh: LK.sh }); } },
+              { label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } }
+            ]
+          });
+        } else A.showResult(null);
+      }
       return;
     }
     if (d.phase === 'noroom') {
@@ -957,11 +968,14 @@
       } else {
         var pv = d.prev, res = pv ? (pv.round + 1) + '라운드: ' + name(pv.win) + ' 승 (' + WHY[pv.why] + ')' : '';
         if (d.phase === 'pick') {
-          who = res + '<small>' + sub + ' · ' + (mine(d.picker) ? '다음 라운드의 선공·후공을 고르세요' : name(d.picker) + ' 님이 선공·후공을 고르는 중') + clock + away + '</small>' + bar;
+          var aiWaitNext = LK.solo === 'ai' && d.picker === 'B';
+          who = res + '<small>' + sub + ' · ' + (mine(d.picker) ? '다음 라운드의 선공·후공을 고르세요' : aiWaitNext ? '이번 라운드 결과를 확인한 뒤 다음 라운드를 시작하세요' : name(d.picker) + ' 님이 선공·후공을 고르는 중') + (aiWaitNext ? '' : clock) + away + '</small>' + (aiWaitNext ? '' : bar);
           if (mine(d.picker)) ctrl = '<button type="button" class="go" data-lk="pkf">선공으로 시작</button><button type="button" class="go" data-lk="pks">후공으로 시작</button>';
+          else if (aiWaitNext) ctrl = '<button type="button" class="go" data-lk="ainext">다음 라운드 진행</button>';
         } else {
           who = (d.forfeit ? name(d.winner) + ' 님 승리 (상대가 나감)' : '게임 끝 · ' + name(d.winner) + ' 님 우승') + '<small>' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + name(other(first)) + (res && !d.forfeit ? ' · ' + res : '') + away + '</small>';
           if (me === 'A') ctrl = '<button type="button" class="go" data-lk="new">새 게임</button>';
+          if (!S) ctrl += '<button type="button" class="ghost" data-lk="respop">결과 보기</button>';
         }
         if (pv) below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, -1, false) + '</div>';
       }
@@ -976,6 +990,32 @@
     }
     A.paint(who, board, ctrl + back, info, false, {});
     if (LK.shake >= 0) { var cell = document.querySelector('.lkc[data-c="' + LK.shake + '"]'); if (cell) cell.classList.add('no'); LK.shake = -1; }
+    if (A.showResult) {
+      if (!S && d.phase === 'end') {
+        var winRaw = LK.solo === 'ai' ? (d.winner === 'A' ? (LK.name || '나') : 'AI (' + DIFF[LK.diff] + ')') : (d.winner === me ? (LK.name || me) : nm(d.o, other(me)));
+        var myRaw = LK.solo === 'ai' ? (LK.name || '나') : (LK.name || me);
+        var oppRaw = LK.solo === 'ai' ? ('AI (' + DIFF[LK.diff] + ')') : nm(d.o, other(me));
+        var histHtml = d.hist && d.hist.length ? '<ol>' + d.hist.map(function (h) {
+          var wnm = LK.solo === 'ai' ? (h.win === 'A' ? myRaw : oppRaw) : (h.win === me ? myRaw : oppRaw);
+          return '<li class="' + (h.win === me ? 'me' : '') + '"><b>' + (h.round + 1) + 'R</b><span>' + e(wnm) + ' 승</span><em>' + e(WHY[h.why] || '') + '</em></li>';
+        }).join('') + '</ol>' : '';
+        var rActs = [];
+        if (me === 'A') rActs.push({ label: '다음 게임 진행 (같은 설정)', cls: 'go', onClick: function () { act('new'); } });
+        if (LK.solo === 'ai') {
+          rActs.push({ label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'link', lkMode: 'ai', diff: LK.diff, bn: LK.bn, nb: LK.nb, sh: LK.sh, lim: LK.lim }); } });
+        } else {
+          rActs.push({ label: '레벨 · 옵션 변경 (새 방)', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'link', lkMode: 'online', bn: LK.bn, nb: LK.nb, sh: LK.sh, lim: LK.lim }); } });
+        }
+        rActs.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } });
+        A.showResult({
+          key: 'lkend-' + (LK.solo || LK.code) + '-' + LK.epoch + '-' + LK.seed,
+          title: d.forfeit ? (winRaw + ' 님 승리! (상대가 나감)') : (winRaw + ' 승리!'),
+          sub: '최종 점수 ' + myRaw + ' ' + d.score[me] + ' : ' + d.score[other(me)] + ' ' + oppRaw + ' · ' + boardTxt(),
+          list: histHtml,
+          actions: rActs
+        });
+      } else A.showResult(null);
+    }
   }
 
   /* ---------- 입력 ---------- */
@@ -984,7 +1024,12 @@
     if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
     if (a === 'towatch') { start('S', LK.code); return; }
     if (a === 'tolist') { leave().then(function () { A.showList(); }); return; }
+    if (a === 'respop') { if (A.reopenResult) A.reopenResult(); return; }
     if (me === 'S' || (!LK.R && !LK.solo)) return;
+    if (a === 'ainext' && LK.solo === 'ai' && d.phase === 'pick' && d.picker === 'B') {
+      aiRecOf(d.round).pk = Math.random() < 0.55 ? 'f' : 's';
+      commit(); return;
+    }
     if (LK.solo === 'puzzle') {
       if (a === 'col') { LK.act = k; render(); return; }
       if (a === 'clr') { if (LK.act >= 0) { LK.pf = pfClear(LK.pf, LK.act); render(); } return; }

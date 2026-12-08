@@ -106,7 +106,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
 
   delete require.cache[require.resolve(path.join(root, 'link.js'))];
   const SSDLink = require(path.join(root, 'link.js'));
-  let mode = 'name', lastPaint = null;
+  let mode = 'name', lastPaint = null, lastRes = null;
   SSDLink.init({
     paint: (who, board, ctrl, info) => { lastPaint = { who, board, ctrl, info }; },
     say: () => {},
@@ -119,6 +119,9 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     limMs: m => m * 60000,
     showList: () => {},
     askName: () => {},
+    showResult: (cfg) => { lastRes = cfg; },
+    reopenResult: () => {},
+    openMake: () => {},
     getMode: () => mode,
     setMode: m => { mode = m; },
     myName: () => '검수자',
@@ -170,6 +173,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     if (pk.phase !== 'puzzle' || !lastPaint || !lastPaint.ctrl.includes('pzsol')) pzInitOk = false;
   }
   ok('컬러링크 퍼즐: 7~9판 · 다양한 맵 모양 · 난이도별 시작 및 UI 렌더링 정상', pzInitOk);
+  ok('결과 팝업(showResult) 및 옵션 변경(askMake 프리셋) 함수가 index.html에 구현되어 있다', html.includes('function showResult(') && html.includes('function askMake(preset)') && html.includes('레벨 · 옵션 변경') && html.includes('대기실로 이동'));
 
   await SSDLink.leave();
 

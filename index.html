@@ -121,6 +121,9 @@ body.naming .pad,body.naming .bar{display:none}
 .pop[hidden]{display:none}
 .popin{width:min(420px,100%);max-height:86vh;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:12px;padding:22px 18px;border:1px solid var(--gold);border-radius:6px;background:var(--panel)}
 .popin p{margin:0;font:900 26px/1 var(--serif);letter-spacing:.2em;color:var(--gold2)}
+.popin p.rttl{font:900 22px/1.3 var(--serif);letter-spacing:.04em;text-align:center}
+.popacts{width:100%;display:grid;gap:8px;margin-top:4px}
+.popacts button{width:100%}
 .popin small{color:var(--sub)}
 .popin ol{list-style:none;margin:0;padding:0;width:100%;display:flex;flex-direction:column;gap:6px}
 .popin li{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:4px;color:var(--ink)}
@@ -290,14 +293,14 @@ details li{margin:5px 0}
     <li>게임 중에 방에서 나가면 져요(연결만 끊긴 경우에는 3분 안에 돌아오면 이어져요). 관전 화면에서는 판과 증명하는 선이 그대로 보여요.</li>
   </ul>
 </details>
-<footer class="ver">최근 배포: 2026-12-08 15:09 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-08 15:37 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261208-1509"></script>
-<script src="link.js?v=20261208-1509"></script>
-<script src="word.js?v=20261208-1509"></script>
+<script src="net.js?v=20261208-1537"></script>
+<script src="link.js?v=20261208-1537"></script>
+<script src="word.js?v=20261208-1537"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -311,7 +314,7 @@ const LENS=[5,6,7,8,9],LIMS=[3,4,5],SOLO_LIMS=[0,1,2,3,4,5],TRIES=6,NAMES=['A','
 const KEYS=['1','2','3','4','5','6','7','8','9','0','+','−','×','÷','='];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let L=6,lv=1,soloLim=3,soloStepAt=0,mode='home',streak=0,cur=[],sel=0;
+let L=6,lv=1,soloLim=3,soloStepAt=0,soloGid=0,localGid=0,mode='home',streak=0,cur=[],sel=0;
 let P=[],turn=0,phase='play',setIdx=0,passTo='play';
 const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1,joinAt:0};
 let myName='',afterName=null;try{myName=(localStorage.getItem('ssd-name')||'').slice(0,8)}catch(e){}
@@ -539,6 +542,7 @@ function bdRooms(){
     .sort((a,b)=>(a.st===b.st?0:a.st==='wait'?-1:1)||(a.rn<b.rn?-1:a.rn>b.rn?1:0)||(a.code<b.code?-1:1));
 }
 function showList(){
+  showResult(null);rcRankPop(null);
   mode='list';document.body.classList.remove('home','watch','race','ctl');say('');
   bdOpen();renderList();
 }
@@ -586,13 +590,25 @@ function pwOk(){
 }
 /* 방 만들기: 종류·인원·단계별 시간·비밀번호를 고른다. 방 이름은 자동으로 붙는다 */
 let mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',diff:'normal',pwOn:0};
-function askMake(){
-  mode='name';mk={kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',diff:'normal',pwOn:0};say('');
+function syncMakeUi(){
+  const isLk=mk.kind==='link',isLkSolo=isLk&&mk.lkMode!=='online',isSolo=mk.kind==='solo'||isLkSolo;
+  $('mkMax').hidden=mk.kind!=='race'&&mk.kind!=='word';
+  if(mk.kind==='word'&&mk.max>7)mk.max=7;
+  document.querySelectorAll('[data-mk="max"]').forEach(c=>{c.hidden=mk.kind==='word'&&+c.dataset.v>7;c.classList.toggle('on',+c.dataset.v===mk.max)});
+  $('mkLkMode').hidden=!isLk;$('mkDiff').hidden=!isLkSolo;
+  $('mkBn').hidden=!isLk;$('mkSh').hidden=!isLk;$('mkNb').hidden=!isLk;
+  $('mkLim').hidden=mk.kind==='solo'||(isLk&&mk.lkMode==='puzzle');
+  $('mkPw').hidden=isSolo;$('mkTip').hidden=isSolo;
+  const go=$('mkGoBtn');if(go)go.textContent=isSolo?'게임 시작':'방 만들기';
+}
+function askMake(preset){
+  showResult(null);rcRankPop(null);
+  mode='name';mk=Object.assign({kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',diff:'normal',pwOn:0},preset||{});say('');
   const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
   const shLab={sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
   const lkModeLab={online:'둘이하기',ai:'혼자하기 · AI 대전',puzzle:'혼자하기 · 퍼즐'};
   const diffLab={easy:'쉬움',normal:'보통',hard:'어려움'};
-  paint('',`<div class="curtain"><p class="invite">방 만들기</p>
+  paint('',`<div class="curtain"><p class="invite">${preset?'레벨 · 옵션 변경':'방 만들기'}</p>
     <div class="pick"><b>게임 종류</b><span class="srow">${chips('kind',['solo','online','race','link','word'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기',link:'컬러링크',word:'숨은낱말'})[v])}</span></div>
     <div class="pick" id="mkLkMode" hidden><b>플레이 방식</b><span class="srow">${chips('lkMode',['online','ai','puzzle'],v=>lkModeLab[v])}</span></div>
     <div class="pick" id="mkDiff" hidden><b>난이도</b><span class="srow">${chips('diff',['easy','normal','hard'],v=>diffLab[v])}</span></div>
@@ -604,6 +620,7 @@ function askMake(){
     <div class="pick" id="mkPw"><b>비밀번호</b><span class="srow">${chips('pwOn',[0,1],v=>v?'사용':'없음')}</span><input id="pwIn" class="namein code4" maxlength="4" inputmode="numeric" placeholder="숫자 4자리" autocomplete="off" hidden></div>
     <small id="mkTip">방 이름은 자동으로 붙어요. 관전은 비밀번호 없이도 할 수 있어요.</small>
     <button type="button" class="go" id="mkGoBtn" data-act="mkgo">방 만들기</button><button type="button" class="ghost" data-act="lback">목록으로</button></div>`,'','',false,{});
+  syncMakeUi();
 }
 function mkPick(b){
   const id=b.dataset.mk,v=(id==='kind'||id==='sh'||id==='lkMode'||id==='diff')?b.dataset.v:+b.dataset.v;mk[id]=v;
@@ -613,16 +630,7 @@ function mkPick(b){
     if(el){el.hidden=!mk.pwOn;if(mk.pwOn)try{el.focus()}catch(e){}else el.value=''}
     return;
   }
-  const isLk=mk.kind==='link',isLkSolo=isLk&&mk.lkMode!=='online',isSolo=mk.kind==='solo'||isLkSolo;
-  $('mkMax').hidden=mk.kind!=='race'&&mk.kind!=='word';
-  // 숨은낱말은 7명까지다
-  if(mk.kind==='word'&&mk.max>7)mk.max=7;
-  document.querySelectorAll('[data-mk="max"]').forEach(c=>{c.hidden=mk.kind==='word'&&+c.dataset.v>7;c.classList.toggle('on',+c.dataset.v===mk.max)});
-  $('mkLkMode').hidden=!isLk;$('mkDiff').hidden=!isLkSolo;
-  $('mkBn').hidden=!isLk;$('mkSh').hidden=!isLk;$('mkNb').hidden=!isLk;
-  $('mkLim').hidden=mk.kind==='solo'||(isLk&&mk.lkMode==='puzzle');
-  $('mkPw').hidden=isSolo;$('mkTip').hidden=isSolo;
-  const go=$('mkGoBtn');if(go)go.textContent=isSolo?'게임 시작':'방 만들기';
+  syncMakeUi();
 }
 function mkGo(){
   if(mk.kind==='solo'){mode='solo';newGame();return}
@@ -653,7 +661,30 @@ function enterName(){
   myName=n;try{localStorage.setItem('ssd-name',n)}catch(e){}
   say('');const next=afterName;afterName=null;if(next)next();
 }
-async function goHome(){await leaveAll();mode='home';clearInput();say('');setTopGauge(null);syncChrome();bdSync()}
+async function goHome(){showResult(null);rcRankPop(null);await leaveAll();mode='home';clearInput();say('');setTopGauge(null);syncChrome();bdSync()}
+let resShut='',resActs=[];
+/* 게임이 끝나면 승자와 결과를 팝업으로 보여 주고, 다음 게임·옵션 변경·대기실 이동을 고르게 한다 */
+function showResult(cfg){
+  let el=$('resPop');
+  if(!cfg||resShut===cfg.key){if(el)el.hidden=true;return}
+  if(!el){
+    el=document.createElement('div');el.id='resPop';el.className='pop';document.body.appendChild(el);
+    el.addEventListener('click',e=>{
+      if(e.target===el){resShut=el._k;el.hidden=true;return}
+      const b=e.target.closest('[data-ra]');if(!b)return;
+      const i=+b.dataset.ra;
+      if(i===-1){resShut=el._k;el.hidden=true;return}
+      const fn=resActs[i];el.hidden=true;resShut=el._k;if(fn)fn();
+    });
+  }
+  resActs=(cfg.actions||[]).map(a=>a.onClick);
+  const btns=(cfg.actions||[]).map((a,i)=>`<button type="button" class="${a.cls||'ghost'}" data-ra="${i}">${esc(a.label)}</button>`).join('')
+    +`<button type="button" class="ghost" data-ra="-1">결과 판 보기 (닫기)</button>`;
+  const html=`<div class="popin" role="dialog" aria-label="게임 결과"><p class="rttl">${esc(cfg.title)}</p>${cfg.sub?`<small style="text-align:center;line-height:1.5">${esc(cfg.sub)}</small>`:''}${cfg.list||''}<div class="popacts">${btns}</div></div>`;
+  if(el._h!==html){el._h=html;el.innerHTML=html}
+  el._k=cfg.key;el.hidden=false;
+}
+function reopenResult(){resShut='';render()}
 function paint(who,board,ctrl,info,inputOn,ks,topG){
   syncChrome();bdSync();setTopGauge(topG||null);
   document.documentElement.style.setProperty('--L',L);
@@ -687,12 +718,27 @@ function render(lastRow){
     if(mode==='local')who=`${NAMES[turn]} 차례 · ${NAMES[1-turn]}의 수식 맞히기<small>A ${P[0].g.length}/${TRIES}번 · B ${P[1].g.length}/${TRIES}번</small>`;
     board=boardRows(p.g,p.r,inputOn,lastRow);
     if(mode==='local'&&phase!=='end')ctrl=(phase==='review'?`<button type="button" class="go" data-act="next">${NAMES[1-turn]} 차례로 →</button>`:'')+`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
-    if(phase==='end'&&mode==='solo')ctrl=`<button type="button" class="go" data-act="sagain">한 판 더</button>`;
-    if(phase==='end'&&mode==='local')ctrl=`<div class="peekv">A의 수식 ${esc(P[0].secret)} · B의 수식 ${esc(P[1].secret)}</div>`;
+    if(phase==='end'&&mode==='solo')ctrl=`<button type="button" class="go" data-act="sagain">한 판 더</button><button type="button" class="ghost" data-act="respop">결과 보기</button>`;
+    if(phase==='end'&&mode==='local')ctrl=`<div class="peekv">A의 수식 ${esc(P[0].secret)} · B의 수식 ${esc(P[1].secret)}</div><button type="button" class="ghost" data-act="respop">결과 보기</button>`;
   }
   info=mode==='solo'?`남은 기회 ${TRIES-(P[0]?P[0].g.length:0)} · 연속 성공 ${streak}`:'한 기기로 둘이';
   const topG=mode==='solo'&&phase==='play'&&soloLim?{id:'sGauge',f:soloLeft(),ms:soloRem(),label:'단계 남은 시간'}:null;
   paint(who,board,ctrl,info,inputOn,ks,topG);
+  if(phase==='end'&&mode==='solo'){
+    const p=P[0],won=p.r.some(allG);
+    showResult({key:'solo-'+soloGid,title:won?'정답! 승리했어요':'아쉬워요! 못 맞혔어요',sub:`정답 ${p.secret} · ${p.g.length}/${TRIES}번 · 연속 성공 ${streak}`,actions:[
+      {label:'다음 게임 진행 (같은 설정)',cls:'go',onClick:()=>soloStart()},
+      {label:'레벨 · 옵션 변경',cls:'new',onClick:()=>newGame()},
+      {label:'대기실로 이동',cls:'ghost',onClick:()=>showList()}
+    ]});
+  }else if(phase==='end'&&mode==='local'){
+    const aw=P[0].r.some(allG),bw=P[1].r.some(allG);
+    const ttl=aw&&bw?'둘 다 정답! 무승부':aw?'A 승리!':bw?'B 승리!':'둘 다 못 맞혔어요 · 무승부';
+    showResult({key:'local-'+localGid,title:ttl,sub:`A의 수식 ${P[0].secret} · B의 수식 ${P[1].secret}`,actions:[
+      {label:'다음 게임 진행',cls:'go',onClick:()=>newGame()},
+      {label:'대기실로 이동',cls:'ghost',onClick:()=>showList()}
+    ]});
+  }else showResult(null);
 }
 function inputPhase(){
   if(mode==='home'||mode==='name'||mode==='list'||mode==='link'||mode==='word')return '';
@@ -710,12 +756,13 @@ function newGame(){
   if(mode==='online'){onlineNewGame();return}
   if(mode==='solo'){
     // 칸수·레벨을 고르는 화면으로 간다. 문제는 '게임 시작'을 눌러야 나온다
-    P=[player()];phase='setup';say('');
-  }else{P=[player(),player()];phase='set';setIdx=0;say(`${L}칸 · ${lv}단계 · 한 기기로 둘이`)}
+    showResult(null);P=[player()];phase='setup';say('');
+  }else{showResult(null);localGid++;P=[player(),player()];phase='set';setIdx=0;say(`${L}칸 · ${lv}단계 · 한 기기로 둘이`)}
   save();renderSettings();render();
 }
 function soloStart(){
   if(mode!=='solo')return;
+  showResult(null);resShut='';soloGid++;
   P=[player()];P[0].secret=gen();clearInput();
   if(!P[0].secret){say('이 설정으로는 문제를 만들 수 없어요','bad');return}
   phase='play';soloStepAt=soloLim?Date.now():0;say(`${L}칸 · ${lv}단계 문제를 냈어요`);save();render();
@@ -1139,8 +1186,18 @@ function renderOnline(lastRow){
     }
     board=boardRows(d.myG,d.myR,inputOn,lastRow);
     if(d.phase==='play')ctrl=`<button type="button" class="ghost" data-act="copyw">관전 링크 복사</button>`+`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
+    else ctrl=`<button type="button" class="ghost" data-act="respop">결과 보기</button>`;
   }
   paint(who,board,ctrl,info,inputOn,ks,topG);
+  if(d.phase==='end'){
+    const meName=ON.name||me,oppName=nm(d.o,or);
+    const ttl=d.forfeit?(d.result===me?`${meName} 님 승리! (상대가 나감)`:`${oppName} 님 승리! (기권)`):d.result==='draw'?'둘 다 정답! 무승부':d.result==='none'?'둘 다 못 맞혔어요 · 무승부':d.result===me?`${meName} 님 승리!`:`${oppName} 님 승리!`;
+    const sub=`${dclock(dNow())} · 내 수식 ${ON.secret||'?'} · ${oppName} 수식 ${d.o&&d.o.reveal||'?'}`;
+    const acts=[];
+    if(me==='A'&&!ctlPeer())acts.push({label:'다음 게임 · 옵션 변경 (대기 화면)',cls:'go',onClick:()=>onlineNewGame()});
+    acts.push({label:'대기실로 이동',cls:'ghost',onClick:()=>leaveOnline().then(showList)});
+    showResult({key:`on-${ON.code}-${ON.epoch}`,title:ttl,sub,actions:acts});
+  }else showResult(null);
 }
 
 /* ---------- 빨리 풀기: 컴퓨터가 딜러 ----------
@@ -1424,10 +1481,22 @@ function rcRankPop(v){
   if(!v||!v.h||RC.rankShut===v.h.round){if(el)el.hidden=true;return}
   if(!el){
     el=document.createElement('div');el.id='rcRank';el.className='pop';document.body.appendChild(el);
-    el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-act="rcrankx"]')){RC.rankShut=el._rd;el.hidden=true}});
+    el.addEventListener('click',e=>{
+      if(e.target===el||e.target.closest('[data-act="rcrankx"]')){RC.rankShut=el._rd;el.hidden=true;return}
+      const b=e.target.closest('[data-act]');if(!b)return;
+      const a=b.dataset.act;
+      if(a==='rcpopnext'){RC.rankShut=el._rd;el.hidden=true;rcHostStart()}
+      else if(a==='rcpopopt'){RC.rankShut=el._rd;el.hidden=true;if(RC.host){RC.phase='lobby';rcPush();render()}}
+      else if(a==='rcpoplist'){RC.rankShut=el._rd;el.hidden=true;leaveRace().then(showList)}
+    });
   }
+  const w=v.winner;
+  const ttl=w?(w.me?'내가 우승!':`${esc(w.name)} 님 우승!`):'아무도 못 맞혔어요';
   const row=(p,i)=>`<li class="${p.me?'me':''}"><b>${i>=0?(i+1)+'위':'-'}</b><span>${esc(p.name)}</span><em>${i>=0?`${p.tries}번 · ${fmt(p.done)}`:'못 맞힘'}</em></li>`;
-  const html=`<div class="popin" role="dialog" aria-label="순위"><p>순위</p><small>정답 ${esc(RC.secret)}</small><ol>${v.rank.map(row).join('')}${v.inR.filter(p=>p.done===null).map(p=>row(p,-1)).join('')}</ol><button type="button" class="go" data-act="rcrankx">닫기</button></div>`;
+  const acts=(RC.host?'<button type="button" class="go" data-act="rcpopnext">다음 게임 진행</button><button type="button" class="new" data-act="rcpopopt">레벨 · 옵션 변경</button>':'')
+    +'<button type="button" class="ghost" data-act="rcpoplist">대기실로 이동</button>'
+    +'<button type="button" class="ghost" data-act="rcrankx">닫기</button>';
+  const html=`<div class="popin" role="dialog" aria-label="순위"><p class="rttl">${ttl}</p><small>순위 · 정답 ${esc(RC.secret)}</small><ol>${v.rank.map(row).join('')}${v.inR.filter(p=>p.done===null).map(p=>row(p,-1)).join('')}</ol><div class="popacts">${acts}</div></div>`;
   if(el._h!==html){el._h=html;el.innerHTML=html}
   el._rd=v.h.round;el.hidden=false;
 }
@@ -1546,14 +1615,14 @@ $('board').addEventListener('click',e=>{
   if(a.dataset.act==='towatch'){startOnline('S',ON.code);return}
   if(a.dataset.act==='copy'){navigator.clipboard.writeText(joinUrl()).then(()=>say('참여 링크를 복사했어요')).catch(()=>say(joinUrl()))}
 });
-$('ctrl').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;if(rcAct(b.dataset.act))return;if(b.dataset.act==='sagain'){newGame();return}if(b.dataset.act==='wnew'){if(ON.role==='S'&&ON.ctl){ON.ng+=1;ON.wReq=-1;push();say('새 게임을 준비해요')}return}if(b.dataset.act==='copyw')copyWatch();if(b.dataset.act==='home'){await goHome();return}if(b.dataset.act==='next'){turn=1-turn;passTo='play';phase='pass';say('');render()}});
+$('ctrl').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;if(rcAct(b.dataset.act))return;if(b.dataset.act==='respop'){reopenResult();return}if(b.dataset.act==='sagain'){newGame();return}if(b.dataset.act==='wnew'){if(ON.role==='S'&&ON.ctl){ON.ng+=1;ON.wReq=-1;push();say('새 게임을 준비해요')}return}if(b.dataset.act==='copyw')copyWatch();if(b.dataset.act==='home'){await goHome();return}if(b.dataset.act==='next'){turn=1-turn;passTo='play';phase='pass';say('');render()}});
 $('newBtn').addEventListener('click',newGame);
 const mySecret=()=>mode==='online'?ON.secret:(P[turn]?P[turn].secret:'');
 $('ctrl').addEventListener('pointerdown',e=>{if(e.target.id!=='peek')return;e.preventDefault();const v=$('peekv');if(v)v.textContent=mySecret()});
 $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDefault()});
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{const v=$('peekv');if(v)v.textContent=''}));
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}}
+  if(e.key==='Escape'){const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
   if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
   if(e.ctrlKey||e.metaKey||e.altKey||!inputPhase())return;
   const map={'-':'−','*':'×','x':'×','X':'×','/':'÷','ArrowLeft':'left','ArrowRight':'right'};
@@ -1591,10 +1660,10 @@ function fromHash(){
   return true;
 }
 function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv}
-/* 색길잇기(link.js)에 이 파일의 도우미를 넘겨준다 */
-SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
+/* 컬러링크(link.js)에 이 파일의 도우미를 넘겨준다 */
+SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 /* 숨은낱말(word.js)에도 같은 도우미를 넘겨준다 */
-SSDWord.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,showList,askName,sync:()=>{syncChrome();bdSync()},getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
+SSDWord.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,showList,askName,showResult,reopenResult,openMake:p=>leaveAll().then(()=>askMake(p)),sync:()=>{syncChrome();bdSync()},getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 window.addEventListener('hashchange',fromHash);
 clearInput();
 if(!fromHash()){

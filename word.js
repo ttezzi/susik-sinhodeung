@@ -349,6 +349,7 @@
     push(); tick();
   }
   async function leave() {
+    if (A && A.showResult) A.showResult(null);
     if (W.R && W.role !== 'S') { W.left = true; push(); await new Promise(function (r) { setTimeout(r, 300); }); }
     try { if (W.unsub) W.unsub(); } catch (e) { /* 이미 끊김 */ }
     try { if (W.R) await W.R.leave(); } catch (e) { /* 이미 끊김 */ }
@@ -442,7 +443,7 @@
       var top = []; rk.forEach(function (r, i) { if (r === 1) top.push(nm(i)); });
       who = (d.alone ? '게임 끝 (다른 사람이 모두 나감)' : '게임 끝 · ' + top.join(', ') + ' 님 1등') + '<small>' + seats.map(function (s, i) { return nm(i) + ' ' + d.score[i] + '점'; }).join(' · ') + '</small>';
       if (W.role === 'A') ctrl = '<button type="button" class="go" data-wd="new">새 게임</button>';
-      else if (!S) ctrl = '<button type="button" class="ghost" data-wd="tolist">목록으로</button>';
+      if (!S) ctrl += '<button type="button" class="ghost" data-wd="respop">결과 보기</button><button type="button" class="ghost" data-wd="tolist">목록으로</button>';
     }
     var past = d.turns.filter(function (t) { return t.done; }).reverse().map(function (t) { return turnHtml(d, t, e, false); }).join('');
     var log = past ? '<h4 class="wdlh">지난 차례</h4>' + past : '';
@@ -455,6 +456,24 @@
     if (had !== form) { var inp = $('wdIn'); if (inp) try { inp.focus({ preventScroll: true }); } catch (x) { /* 못 잡아도 된다 */ } }
     A.setGauge('wdGauge', leftFrac());
     var el = $('wdLeft'); if (el) el.textContent = A.dclock(msLeft());
+    if (A.showResult) {
+      if (!S && d.phase === 'end') {
+        var topRaw = []; rk.forEach(function (r, i) { if (r === 1) topRaw.push(seats[i].n); });
+        var ord = seats.map(function (s, i) { return { i: i, n: s.n, sc: d.score[i], rk: rk[i] }; }).sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
+        var listHtml = '<ol>' + ord.map(function (x) { return '<li class="' + (x.i === me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + e(x.n) + '</span><em>' + x.sc + '점</em></li>'; }).join('') + '</ol>';
+        var wActs = [];
+        if (W.role === 'A') wActs.push({ label: '다음 게임 진행', cls: 'go', onClick: function () { act('new'); } });
+        wActs.push({ label: '레벨 · 옵션 변경 (새 방)', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'word', max: W.max, lim: W.lim }); } });
+        wActs.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } });
+        A.showResult({
+          key: 'wdend-' + W.code + '-' + W.epoch,
+          title: d.alone ? '게임 끝 (다른 사람이 모두 나감)' : (topRaw.join(', ') + ' 님 우승!'),
+          sub: '숨은낱말 최종 순위',
+          list: listHtml,
+          actions: wActs
+        });
+      } else A.showResult(null);
+    }
   }
 
   /* ---------- 입력 ---------- */
@@ -483,6 +502,7 @@
     if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
     if (a === 'towatch') { start('S', W.code); return; }
     if (a === 'tolist') { leave().then(function () { A.showList(); }); return; }
+    if (a === 'respop') { if (A.reopenResult) A.reopenResult(); return; }
     if (W.role === 'S' || !W.R) return;
     var d = view();
     if (a === 'go') {
