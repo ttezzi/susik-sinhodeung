@@ -551,14 +551,17 @@
   function watchUrl() { return location.href.split('#')[0] + '#q-' + P.code; }
 
   /* ---------- 화면 그리기 ---------- */
-  function cardFaceHtml(id, extraCls, idxNum, tags) {
+  function cardFaceHtml(id, extraCls, tags) {
     var c = cardInfo(id);
     return '<div class="pkc face' + (c.red ? ' red' : '') + (extraCls || '') + '">'
-      + (idxNum ? '<em class="pknum">' + idxNum + '</em>' : '')
       + '<span class="pkcr">' + c.label + '</span>'
       + '<span class="pkcs">' + c.suit + '</span>'
       + (tags ? '<div class="pktags">' + tags + '</div>' : '')
       + '</div>';
+  }
+  function miniCardHtml(id) {
+    var c = cardInfo(id);
+    return '<span class="pkmc' + (c.red ? ' red' : '') + '">' + c.suit + c.label + '</span>';
   }
   function cardBackHtml(extraCls, idxNum, selOrder) {
     return '<div class="pkc back' + (extraCls || '') + '">'
@@ -624,9 +627,9 @@
     if (d.phase === 'memorize') {
       var readyMe = me >= 0 && !P.rec.m[String(d.round)];
       who = '카드 16장을 기억하세요!' + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 암기 시간 ' + P.memSec + '초' + clock + '</small>' + bar;
-      roleBox = '<div class="pkrole mem"><span class="pkrb">🧠 STEP 1 · 암기 단계</span><strong>16장의 숫자·무늬·위치(1~16번)를 외우세요!</strong><small>시간이 끝나면 카드가 모두 뒤집히고 공유 카드 3장이 공개됩니다.</small></div>';
-      gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
-        return '<div class="pkslot">' + cardFaceHtml(cid, '', i + 1) + '</div>';
+      roleBox = '<div class="pkrole mem"><span class="pkrb">🧠 STEP 1 · 암기 단계</span><strong>16장의 숫자·무늬·위치를 외우세요!</strong><small>시간이 끝나면 카드가 모두 뒤집히고 공유 카드 3장이 공개됩니다.</small></div>';
+      gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid) {
+        return '<div class="pkslot">' + cardFaceHtml(cid, '') + '</div>';
       }).join('') + '</div>';
       if (readyMe) actHtml = '<div class="pkacts"><button type="button" class="go" data-pk="memok">다 외웠어요 · 카드 뒤집기</button></div>';
       else if (!S) actHtml = '<p class="pknote">암기 완료! 다른 참가자를 기다리는 중…</p>';
@@ -660,18 +663,19 @@
         who = (d.alone ? '게임 끝 (다른 사람이 모두 나감)' : '게임 끝 · ' + top.join(', ') + ' 님 우승!')
           + '<small>' + seats.map(function (s, i) { return nm(i) + ' ' + d.score[i] + '점'; }).join(' · ') + '</small>';
       }
-      // 족보 순위표
+      // 족보 순위표 (게이머별 2줄 카드: 1줄 이름·족보 / 2줄 선택한 카드)
       var pRows = seats.map(function (s, i) { return { i: i, n: s.n, p: d.picks[i], h: d.hands[i], w: d.winners.indexOf(i) >= 0 }; })
         .filter(function (x) { return x.p && x.h; })
         .sort(function (a, b) { return compareHands(b.h, a.h) || a.i - b.i; });
       resHtml = '<div class="pkres">' + pRows.map(function (x) {
         var c1 = d.deal.grid[x.p[0]], c2 = d.deal.grid[x.p[1]];
         return '<div class="pkrrow' + (x.w ? ' win' : '') + (x.i === me ? ' me' : '') + '">'
-          + '<span class="pkrn">' + (x.w ? '👑 ' : '') + e(x.n) + '</span>'
-          + '<span class="pkrc">' + cardText(c1) + ' ' + cardText(c2) + ' <small>(' + (x.p[0] + 1) + '·' + (x.p[1] + 1) + '번)</small></span>'
-          + '<strong class="pkrh">' + x.h.name + ' <small>' + x.h.detail + '</small></strong></div>';
+          + '<div class="pkr-top"><span class="pkrn">' + (x.w ? '👑 ' : '') + e(x.n) + '</span>'
+          + '<strong class="pkrh">' + x.h.name + ' <small>' + x.h.detail + '</small></strong></div>'
+          + '<div class="pkr-bot">' + miniCardHtml(c1) + miniCardHtml(c2) + '<small class="pkrpos">' + (x.p[0] + 1) + '번 · ' + (x.p[1] + 1) + '번 선택</small></div>'
+          + '</div>';
       }).join('') + '</div>';
-      // 모든 16장 공개 + 각 플레이어 마커 + 최강 조합 표시
+      // 모든 16장 공개 + 각 플레이어 마커 + 최강 조합 표시 (앞면에는 번호 미표시)
       gridHtml = '<div class="pkgrid rev" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
         var tags = [];
         seats.forEach(function (s, si) {
@@ -681,7 +685,7 @@
         });
         var isBest = d.best && d.best.pair.indexOf(i) >= 0;
         var isMine = me >= 0 && d.picks[me] && d.picks[me].indexOf(i) >= 0;
-        return '<div class="pkslot">' + cardFaceHtml(cid, (isMine ? ' mine' : '') + (isBest ? ' best' : ''), i + 1, tags.join('')) + '</div>';
+        return '<div class="pkslot">' + cardFaceHtml(cid, (isMine ? ' mine' : '') + (isBest ? ' best' : ''), tags.join('')) + '</div>';
       }).join('') + '</div>';
 
       if (d.phase === 'reveal') {
@@ -806,13 +810,13 @@
     + '.pkrole.rev{border-left-color:var(--gold2)}.pkrole.wait{border-left-color:#6b665c}'
     + '.pkrb{font-size:11px;font-weight:900;color:var(--gold2)}.pkrole.pick .pkrb{color:#7fe0b3}'
     + '.pkrole strong{font:900 16px/1.3 var(--serif);color:var(--ink)}.pkrole small{font-size:12.5px;color:var(--sub);line-height:1.45}.pkrole small b{color:var(--gold2)}'
-    + '.pkcomm{max-width:560px;margin:0 auto 12px;padding:10px 12px;border:1px solid var(--gold);border-radius:8px;background:linear-gradient(180deg,#171510,#111117);display:grid;gap:7px;justify-items:center}'
+    + '.pkcomm{max-width:560px;margin:0 auto 12px;padding:12px;border:1px solid var(--gold);border-radius:8px;background:linear-gradient(180deg,#171510,#111117);display:grid;gap:8px;justify-items:center}'
     + '.pkclbl{font-size:12px;font-weight:900;letter-spacing:.06em;color:var(--gold2)}'
-    + '.pkcrow{display:flex;gap:10px;justify-content:center}'
-    + '.pkgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:460px;margin:0 auto 12px}'
+    + '.pkcrow{display:flex;gap:12px;justify-content:center}'
+    + '.pkgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:560px;margin:0 auto 14px}'
     + '.pkslot{padding:0;border:0;background:transparent;display:block;width:100%}'
-    + '.pkc{position:relative;aspect-ratio:3/4;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;transition:transform .12s,box-shadow .12s,border-color .12s}'
-    + '.pkc.big{width:76px;height:102px;aspect-ratio:auto}'
+    + '.pkc{position:relative;aspect-ratio:3/4.1;border-radius:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;transition:transform .12s,box-shadow .12s,border-color .12s}'
+    + '.pkc.big{width:98px;height:134px;aspect-ratio:auto}'
     + '.pkc.face{background:linear-gradient(160deg,#fbf9f3,#ece5d5);border:2px solid #c9bea5;color:#171722;box-shadow:0 4px 10px rgba(0,0,0,.35)}'
     + '.pkc.face.red{color:#c92a3a}'
     + '.pkc.face.mine{border-color:var(--g);box-shadow:0 0 0 2px var(--g)}'
@@ -820,19 +824,24 @@
     + '.pkc.back{background:linear-gradient(155deg,#1d1d29,#12121a);border:1.5px solid #44445a;color:var(--gold)}'
     + '.pkc.back.tap{cursor:pointer}.pkc.back.tap:hover{border-color:var(--gold);transform:translateY(-2px)}'
     + '.pkc.back.sel{border:2px solid var(--gold2);background:linear-gradient(155deg,#2c2516,#19150d);box-shadow:0 0 0 2px rgba(236,215,164,.55);transform:translateY(-2px)}'
-    + '.pknum{position:absolute;top:4px;left:5px;font-style:normal;font-size:10px;font-weight:700;opacity:.55}'
-    + '.pkcr{font:900 clamp(20px,5vw,28px)/1 var(--serif)}.pkcs{font-size:clamp(18px,4.5vw,24px);line-height:1.1;margin-top:2px}'
-    + '.pkc.big .pkcr{font-size:28px}.pkc.big .pkcs{font-size:24px}'
-    + '.pkpat{font-size:26px;opacity:.45}'
-    + '.pksel{position:absolute;top:4px;right:5px;width:20px;height:20px;border-radius:50%;background:var(--gold2);color:#17130a;font:900 12px/20px var(--serif);text-align:center}'
-    + '.pktags{position:absolute;bottom:3px;left:2px;right:2px;display:flex;flex-wrap:wrap;gap:2px;justify-content:center}'
-    + '.pktag{font-size:9px;font-weight:900;padding:1px 4px;border-radius:3px;background:#1a1a24;color:#f2ede2;border:1px solid #444458}'
+    + '.pknum{position:absolute;top:5px;left:7px;font-style:normal;font-size:13px;font-weight:900;color:var(--gold2);opacity:.82}'
+    + '.pkcr{font:900 clamp(26px,7.2vw,40px)/1 var(--serif)}.pkcs{font-size:clamp(24px,6.4vw,36px);line-height:1.05;margin-top:3px}'
+    + '.pkc.big .pkcr{font-size:38px}.pkc.big .pkcs{font-size:34px}'
+    + '.pkpat{font-size:34px;opacity:.45}'
+    + '.pksel{position:absolute;top:5px;right:6px;width:24px;height:24px;border-radius:50%;background:var(--gold2);color:#17130a;font:900 13px/24px var(--serif);text-align:center}'
+    + '.pktags{position:absolute;bottom:4px;left:3px;right:3px;display:flex;flex-wrap:wrap;gap:2px;justify-content:center}'
+    + '.pktag{font-size:10px;font-weight:900;padding:1px 5px;border-radius:3px;background:#1a1a24;color:#f2ede2;border:1px solid #444458}'
     + '.pktag.me{background:var(--g);color:#082016;border-color:var(--g)}'
-    + '.pkres{max-width:560px;margin:0 auto 10px;display:grid;gap:5px}'
-    + '.pkrrow{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:8px 11px;border:1px solid var(--line);border-radius:6px;background:#101016;text-align:left;font-size:13px}'
-    + '.pkrrow.win{border-color:var(--gold2);background:rgba(200,164,92,.1)}.pkrrow.me{border-left:3px solid var(--g)}'
-    + '.pkrn{font-weight:700;color:var(--ink)}.pkrc{color:var(--sub);font-weight:700}.pkrc small{font-weight:400;font-size:11px}'
-    + '.pkrh{color:var(--gold2);font:900 14px/1.2 var(--serif);text-align:right}.pkrh small{display:block;font:400 11px/1.2 sans-serif;color:var(--sub)}'
+    + '.pkres{max-width:560px;margin:0 auto 12px;display:grid;gap:7px}'
+    + '.pkrrow{display:grid;gap:7px;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:#101016;text-align:left}'
+    + '.pkrrow.win{border-color:var(--gold2);background:rgba(200,164,92,.11)}.pkrrow.me{border-left:4px solid var(--g)}'
+    + '.pkr-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}'
+    + '.pkrn{font-size:15px;font-weight:900;color:var(--ink)}'
+    + '.pkrh{color:var(--gold2);font:900 15px/1.2 var(--serif);text-align:right}.pkrh small{font:400 12px/1.2 sans-serif;color:var(--sub);margin-left:4px}'
+    + '.pkr-bot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}'
+    + '.pkmc{display:inline-flex;align-items:center;justify-content:center;min-width:44px;padding:4px 8px;border-radius:5px;background:linear-gradient(160deg,#fbf9f3,#ece5d5);border:1.5px solid #c9bea5;color:#171722;font:900 15px/1 var(--serif)}'
+    + '.pkmc.red{color:#c92a3a}'
+    + '.pkrpos{font-size:12px;color:var(--sub);margin-left:2px}'
     + '.pkacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}'
     + '.pknote{text-align:center;color:var(--sub);font-size:14px;margin:8px 0}'
     + '.pkguide{display:grid;gap:5px;text-align:left;max-width:440px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45}'
@@ -842,7 +851,7 @@
     + '.pkrank summary::-webkit-details-marker{display:none}.pkrank[open] summary{border-color:var(--gold);color:var(--gold2);margin-bottom:6px}'
     + '.pkrank ol{margin:0;padding:8px 12px 8px 26px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;display:grid;gap:4px;font-size:12.5px}'
     + '.pkrank li{color:var(--ink)}.pkrank li b{color:var(--gold2);margin-right:6px}.pkrank li span{color:var(--sub)}'
-    + '@media (max-width:480px){.pkgrid{gap:6px}.pkc.big{width:64px;height:86px}.pkc.big .pkcr{font-size:23px}.pkc.big .pkcs{font-size:20px}.pkstp-pill{margin-left:0}.pkrrow{grid-template-columns:1fr auto}.pkrc{grid-column:1 / -1}}';
+    + '@media (max-width:480px){.pkgrid{gap:7px}.pkcrow{gap:8px}.pkc.big{width:84px;height:114px}.pkc.big .pkcr{font-size:32px}.pkc.big .pkcs{font-size:28px}.pkstp-pill{margin-left:0}}';
 
   api.init = function (h) {
     A = h;

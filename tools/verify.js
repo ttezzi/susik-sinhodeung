@@ -300,22 +300,22 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   });
   await SSDPoker.startSolo({ max: 2, diff: 'normal', rounds: 3, memSec: 20 });
   const pkS1 = SSDPoker.peek();
-  ok('기억포커 AI 대전: 1라운드 암기 단계에 16장 카드와 4단계 바가 렌더링된다',
-    pkS1.phase === 'memorize' && pkPaint && pkPaint.board.includes('pkGrid') && pkPaint.board.includes('① 16장 암기'));
+  ok('기억포커 AI 대전: 1라운드 암기 단계에 16장 카드(앞면 번호 미표시)와 4단계 바가 렌더링된다',
+    pkS1.phase === 'memorize' && pkPaint && pkPaint.board.includes('pkGrid') && pkPaint.board.includes('① 16장 암기') && !pkPaint.board.includes('class="pknum"'));
 
   const firePk = (a, ds = {}) => pkClick && pkClick({ target: { closest: () => ({ dataset: Object.assign({ pk: a }, ds), disabled: false }) } });
   firePk('memok');
   const pkS2 = SSDPoker.peek();
-  ok('기억포커 AI 대전: 암기 완료 시 카드가 뒤집히고 공유 카드 3장과 함께 2장 선택 단계로 전환된다',
-    pkS2.phase === 'pick' && pkPaint && pkPaint.board.includes('공유 카드 3장') && pkPaint.board.includes('data-pk="card"'));
+  ok('기억포커 AI 대전: 암기 완료 시 카드가 뒤집히며 뒷면 번호(.pknum)와 공유 카드 3장이 표시된다',
+    pkS2.phase === 'pick' && pkPaint && pkPaint.board.includes('공유 카드 3장') && pkPaint.board.includes('data-pk="card"') && pkPaint.board.includes('class="pknum"'));
 
   firePk('card', { i: '0' });
   firePk('card', { i: '5' });
   firePk('pickok');
   await new Promise(r => setTimeout(r, 1050));
   const pkS3 = SSDPoker.peek();
-  ok('기억포커 AI 대전: 플레이어·AI 2장 선택 완료 시 족보 대결 결과(reveal)가 표시된다',
-    pkS3.phase === 'reveal' && pkPaint && pkPaint.board.includes('pkres') && pkPaint.board.includes('이번 판 최강 조합'));
+  ok('기억포커 AI 대전: 결과 공개(reveal) 시 2줄 게이머 결과 카드(.pkr-top/.pkr-bot)와 최강 조합이 표시된다',
+    pkS3.phase === 'reveal' && pkPaint && pkPaint.board.includes('pkr-top') && pkPaint.board.includes('pkr-bot') && pkPaint.board.includes('이번 판 최강 조합') && !pkPaint.board.includes('class="pknum"'));
 
   const savedPk = store['ssd-pk-solo'];
   const bootedPk = !!savedPk && SSDPoker.boot() && SSDPoker.peek().phase === 'reveal';
