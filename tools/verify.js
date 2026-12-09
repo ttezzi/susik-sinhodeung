@@ -29,7 +29,7 @@ ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
   try { new Function(scriptMatch[1]); return true; } catch (e) { console.error(e); return false; }
 })());
 
-for (const f of ['net.js', 'link.js', 'word.js']) {
+for (const f of ['net.js', 'link.js', 'word.js', 'poker.js']) {
   const full = path.join(root, f);
   const exists = fs.existsSync(full);
   let synOk = false;
@@ -40,13 +40,13 @@ for (const f of ['net.js', 'link.js', 'word.js']) {
   ok(`${f} 파일 존재 · JS 문법 · 캐시 버전 쿼리 확인`, exists && synOk && !!tagMatch, tagMatch ? 'v=' + tagMatch[1] : '버전 쿼리 없음');
 }
 
-const versions = [...html.matchAll(/<script\s+src="(?:net|link|word)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
-ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 3 && new Set(versions).size === 1, versions[0] || '');
+const versions = [...html.matchAll(/<script\s+src="(?:net|link|word|poker)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
+ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 4 && new Set(versions).size === 1, versions[0] || '');
 ok('하단 최근 배포 시각(.ver)이 포함되어 있다', /<footer class="ver">최근 배포: \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(KST\)<\/footer>/.test(html));
 ok('상단 고정 시간 게이지(#topGauge) 요소가 존재한다', /<div class="topgauge" id="topGauge" hidden><\/div>/.test(html));
 
 console.log('\n=== 2단계: 게임 규칙 단위 검수 ===');
-for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js']) {
+for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js']) {
   let ran = false, summary = '';
   try {
     const out = execFileSync(process.execPath, [path.join(root, testFile)], { encoding: 'utf8' });
@@ -267,9 +267,67 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('숨은낱말 혼자하기(AI 대전) 새로고침 시 이전 진행 상태가 자동 복구된다', bootedWd);
   await SSDWord.leave();
 
+  // 기억포커 AI 대전 모듈 로드 및 실전 진행(암기 → 2장 선택 → AI 선택 → 족보 공개 → 새로고침 복구) 검증
+  let pkClick = null;
+  const origAdd2 = global.document.addEventListener;
+  global.document.addEventListener = (ev, fn) => { if (ev === 'click') pkClick = fn; };
+  delete require.cache[require.resolve(path.join(root, 'poker.js'))];
+  const SSDPoker = require(path.join(root, 'poker.js'));
+  global.document.addEventListener = origAdd2;
+  ok('SSDPoker.startSolo 함수가 정상 노출되어 있다', typeof SSDPoker.startSolo === 'function');
+
+  let pkPaint = null;
+  SSDPoker.init({
+    paint: (who, board, ctrl, info) => { pkPaint = { who, board, ctrl, info }; },
+    say: () => {},
+    esc: s => String(s),
+    getRoom: async () => null,
+    newCode: () => 'pkcd',
+    gauge: (id) => `<span class="gauge" id="${id}"><i></i></span>`,
+    setGauge: () => {},
+    dclock: () => '00:20',
+    limMs: m => m * 60000,
+    showList: () => {},
+    askName: () => {},
+    showResult: () => {},
+    reopenResult: () => {},
+    openMake: () => {},
+    confirmNav: () => {},
+    getMode: () => mode,
+    setMode: m => { mode = m; },
+    myName: () => '검수자',
+    leaveOthers: async () => {}
+  });
+  await SSDPoker.startSolo({ max: 2, diff: 'normal', rounds: 3, memSec: 20 });
+  const pkS1 = SSDPoker.peek();
+  ok('기억포커 AI 대전: 1라운드 암기 단계에 16장 카드와 4단계 바가 렌더링된다',
+    pkS1.phase === 'memorize' && pkPaint && pkPaint.board.includes('pkGrid') && pkPaint.board.includes('① 16장 암기'));
+
+  const firePk = (a, ds = {}) => pkClick && pkClick({ target: { closest: () => ({ dataset: Object.assign({ pk: a }, ds), disabled: false }) } });
+  firePk('memok');
+  const pkS2 = SSDPoker.peek();
+  ok('기억포커 AI 대전: 암기 완료 시 카드가 뒤집히고 공유 카드 3장과 함께 2장 선택 단계로 전환된다',
+    pkS2.phase === 'pick' && pkPaint && pkPaint.board.includes('공유 카드 3장') && pkPaint.board.includes('data-pk="card"'));
+
+  firePk('card', { i: '0' });
+  firePk('card', { i: '5' });
+  firePk('pickok');
+  await new Promise(r => setTimeout(r, 1050));
+  const pkS3 = SSDPoker.peek();
+  ok('기억포커 AI 대전: 플레이어·AI 2장 선택 완료 시 족보 대결 결과(reveal)가 표시된다',
+    pkS3.phase === 'reveal' && pkPaint && pkPaint.board.includes('pkres') && pkPaint.board.includes('이번 판 최강 조합'));
+
+  const savedPk = store['ssd-pk-solo'];
+  const bootedPk = !!savedPk && SSDPoker.boot() && SSDPoker.peek().phase === 'reveal';
+  ok('기억포커 혼자하기(AI 대전) 새로고침 시 이전 라운드 상태로 자동 복구된다', bootedPk);
+  await SSDPoker.leave();
+
   const wordSrc = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
-  ok('수식신호등·컬러링크·숨은낱말 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다', html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo'));
-  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(게임 선택 → 인원·옵션)가 구현되어 있다', html.includes('id="rulesBox"') && html.includes('data-rtab="word"') && html.includes('data-mkgame="math"') && html.includes('STEP 2 / 2'));
+  const pokerSrc = fs.readFileSync(path.join(root, 'poker.js'), 'utf8');
+  ok('수식신호등·컬러링크·숨은낱말·기억포커 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
+    html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo'));
+  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(4종 게임 선택 → 인원·옵션)가 구현되어 있다',
+    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-mkgame="poker"') && html.includes('STEP 2 / 2'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

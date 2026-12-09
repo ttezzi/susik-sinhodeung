@@ -112,7 +112,7 @@ function ok(name, cond, detail) {
   ok('게임 아이디를 적으면 대기방 목록과 "방 만들기"가 나온다', /대기방/.test(await txt(S, '.list .invite')) && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));
   await click(S, '[data-act="lmake"]');
   await S.waitForSelector('[data-mkgame="math"]', { timeout: 20000 });
-  ok('방을 만들 때 1단계에서 수식신호등·컬러링크·숨은낱말 게임을 먼저 고른다', (await S.$$eval('[data-mkgame]', cs => cs.map(c => c.dataset.mkgame).join('|'))) === 'math|link|word');
+  ok('방을 만들 때 1단계에서 수식신호등·컬러링크·숨은낱말·기억포커 게임을 먼저 고른다', (await S.$$eval('[data-mkgame]', cs => cs.map(c => c.dataset.mkgame).join('|'))) === 'math|link|word|poker');
   await click(S, '[data-mkgame="math"]');
   await S.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
   await click(S, '[data-mk="kind"][data-v="race"]');

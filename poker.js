@@ -1,0 +1,898 @@
+/* 기억포커(Memory Poker): 4×4 카드 16장을 암기한 뒤 공유 카드 3장과 조합할 2장을 골라 족보 대결하는 2~6인 게임.
+   - 앞부분 rules 는 화면 없이 도는 순수 함수다(tests/poker-rules.js 가 node 로 검사한다)
+   - 씨앗값(seed)과 라운드 번호로 16장 격자 + 3장 공유 카드를 결정론적으로 배분한다
+   - 온라인(2~6인 + 관전)과 혼자하기(AI 대전 2~4인, 쉬움/보통/어려움 기억력 모델)를 모두 지원한다 */
+(function (root) {
+  'use strict';
+  var MAXP = 6, GRID_N = 16, BOARD_N = 3, PICK_MS = 30000;
+  var SUITS = ['♠', '♥', '♦', '♣'];
+  var RANKS = ['', '', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+  var HAND_NAMES = [
+    '하이카드', '원페어', '투페어', '트리플', '스트레이트',
+    '플러시', '풀하우스', '포카드', '스트레이트 플러시', '로열 스트레이트 플러시'
+  ];
+
+  /* ---------- 결정론 난수 · 카드 배분 ---------- */
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function roundSeed(seed, r) {
+    return ((+seed || 1) * 2654435761 + (r + 1) * 1013904223) >>> 0;
+  }
+  function cardInfo(id) {
+    var s = Math.floor(id / 13), r = (id % 13) + 2;
+    return { id: id, s: s, r: r, suit: SUITS[s], label: RANKS[r], red: s === 1 || s === 2 };
+  }
+  function cardText(id) {
+    var c = cardInfo(id);
+    return c.suit + c.label;
+  }
+  function dealRound(seed, r) {
+    var rnd = mulberry32(roundSeed(seed, r)), deck = [], i, j, tmp;
+    for (i = 0; i < 52; i++) deck.push(i);
+    for (i = 51; i > 0; i--) {
+      j = Math.floor(rnd() * (i + 1));
+      tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
+    }
+    return { grid: deck.slice(0, GRID_N), board: deck.slice(GRID_N, GRID_N + BOARD_N) };
+  }
+
+  /* ---------- 5장 포커 족보 판정 ---------- */
+  function evalHand(cards5) {
+    if (!Array.isArray(cards5) || cards5.length !== 5) return { cat: -1, name: '무효', detail: '', tie: [0] };
+    var ranks = [], suits = [], cnt = {}, i;
+    for (i = 0; i < 5; i++) {
+      var c = cardInfo(cards5[i]);
+      ranks.push(c.r); suits.push(c.s);
+      cnt[c.r] = (cnt[c.r] || 0) + 1;
+    }
+    ranks.sort(function (a, b) { return b - a; });
+    var flush = suits[0] === suits[1] && suits[1] === suits[2] && suits[2] === suits[3] && suits[3] === suits[4];
+    var uniq = Object.keys(cnt).map(Number).sort(function (a, b) { return cnt[b] - cnt[a] || b - a; });
+    var counts = uniq.map(function (r) { return cnt[r]; });
+    var straight = false, stHigh = 0;
+    if (uniq.length === 5) {
+      if (ranks[0] - ranks[4] === 4) { straight = true; stHigh = ranks[0]; }
+      else if (ranks[0] === 14 && ranks[1] === 5 && ranks[2] === 4 && ranks[3] === 3 && ranks[4] === 2) { straight = true; stHigh = 5; }
+    }
+    var cat = 0, tie = ranks.slice(), detail = '';
+    if (straight && flush) {
+      cat = stHigh === 14 ? 9 : 8;
+      tie = [stHigh];
+      detail = stHigh === 14 ? 'A-K-Q-J-10' : RANKS[stHigh] + ' 탑';
+    } else if (counts[0] === 4) {
+      cat = 7; tie = [uniq[0], uniq[1]];
+      detail = RANKS[uniq[0]] + ' 포카드';
+    } else if (counts[0] === 3 && counts[1] === 2) {
+      cat = 6; tie = [uniq[0], uniq[1]];
+      detail = RANKS[uniq[0]] + ' · ' + RANKS[uniq[1]];
+    } else if (flush) {
+      cat = 5; tie = ranks.slice();
+      detail = RANKS[ranks[0]] + ' 탑';
+    } else if (straight) {
+      cat = 4; tie = [stHigh];
+      detail = RANKS[stHigh] + ' 탑';
+    } else if (counts[0] === 3) {
+      cat = 3; tie = [uniq[0], uniq[1], uniq[2]];
+      detail = RANKS[uniq[0]] + ' 트리플';
+    } else if (counts[0] === 2 && counts[1] === 2) {
+      cat = 2; tie = [uniq[0], uniq[1], uniq[2]];
+      detail = RANKS[uniq[0]] + ' · ' + RANKS[uniq[1]];
+    } else if (counts[0] === 2) {
+      cat = 1; tie = [uniq[0], uniq[1], uniq[2], uniq[3]];
+      detail = RANKS[uniq[0]] + ' 원페어';
+    } else {
+      cat = 0; tie = ranks.slice();
+      detail = RANKS[ranks[0]] + ' 하이';
+    }
+    return { cat: cat, name: HAND_NAMES[cat], detail: detail, tie: tie };
+  }
+  function compareHands(a, b) {
+    if (!a && !b) return 0;
+    if (!a) return -1;
+    if (!b) return 1;
+    if (a.cat !== b.cat) return a.cat - b.cat;
+    var n = Math.max(a.tie.length, b.tie.length);
+    for (var i = 0; i < n; i++) {
+      var av = a.tie[i] || 0, bv = b.tie[i] || 0;
+      if (av !== bv) return av - bv;
+    }
+    return 0;
+  }
+  function bestChoice(grid, board) {
+    var best = null, pair = [0, 1];
+    for (var i = 0; i < grid.length; i++) {
+      for (var j = i + 1; j < grid.length; j++) {
+        var h = evalHand([grid[i], grid[j], board[0], board[1], board[2]]);
+        if (!best || compareHands(h, best) > 0) { best = h; pair = [i, j]; }
+      }
+    }
+    return { pair: pair, hand: best };
+  }
+
+  /* ---------- AI 기억력 모델 ---------- */
+  function neighbors4(idx) {
+    var r = idx >> 2, c = idx & 3, out = [];
+    if (r > 0) out.push(idx - 4);
+    if (r < 3) out.push(idx + 4);
+    if (c > 0) out.push(idx - 1);
+    if (c < 3) out.push(idx + 1);
+    return out;
+  }
+  function aiPick(grid, board, diff, rnd) {
+    rnd = rnd || Math.random;
+    var kKnown = diff === 'hard' ? 14 : diff === 'easy' ? 5 : 10;
+    var slipRate = diff === 'hard' ? 0.03 : diff === 'easy' ? 0.25 : 0.12;
+    var idxs = [], i, j, tmp;
+    for (i = 0; i < GRID_N; i++) idxs.push(i);
+    for (i = GRID_N - 1; i > 0; i--) {
+      j = Math.floor(rnd() * (i + 1));
+      tmp = idxs[i]; idxs[i] = idxs[j]; idxs[j] = tmp;
+    }
+    // AI가 기억하는 위치 맵: remembered[pos] = cardId (일부는 인접 칸과 헷갈림)
+    var mem = {};
+    for (i = 0; i < kKnown; i++) {
+      var pos = idxs[i];
+      if (rnd() < slipRate) {
+        var nbs = neighbors4(pos);
+        var fakePos = nbs[Math.floor(rnd() * nbs.length)];
+        mem[fakePos] = grid[pos];
+      } else {
+        mem[pos] = grid[pos];
+      }
+    }
+    var knownPos = Object.keys(mem).map(Number);
+    if (knownPos.length < 2) return [idxs[0], idxs[1]].sort(function (a, b) { return a - b; });
+    var cands = [];
+    for (i = 0; i < knownPos.length; i++) {
+      for (j = i + 1; j < knownPos.length; j++) {
+        var p1 = knownPos[i], p2 = knownPos[j];
+        if (mem[p1] === mem[p2]) continue;
+        var h = evalHand([mem[p1], mem[p2], board[0], board[1], board[2]]);
+        cands.push({ pair: p1 < p2 ? [p1, p2] : [p2, p1], hand: h });
+      }
+    }
+    if (!cands.length) return [idxs[0], idxs[1]].sort(function (a, b) { return a - b; });
+    cands.sort(function (a, b) { return compareHands(b.hand, a.hand); });
+    // 쉬움 난이도는 가끔 2~4위 조합이나 미기억 칸을 섞어 선택
+    if (diff === 'easy' && rnd() < 0.35 && cands.length > 1) {
+      var pickAt = Math.min(cands.length - 1, 1 + Math.floor(rnd() * 3));
+      return cands[pickAt].pair;
+    }
+    return cands[0].pair;
+  }
+
+  /* ---------- 판 재생 (결정론) ---------- */
+  function obj(x) { return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
+  function newRec() { return { v: 0, m: {}, p: {}, n: {} }; }
+  function validPair(x) {
+    if (!Array.isArray(x) || x.length !== 2) return null;
+    var a = +x[0], b = +x[1];
+    if ((a | 0) !== a || (b | 0) !== b || a < 0 || a >= GRID_N || b < 0 || b >= GRID_N || a === b) return null;
+    return a < b ? [a, b] : [b, a];
+  }
+  function cleanRec(r) {
+    r = obj(r);
+    return { m: obj(r.m), p: obj(r.p), n: obj(r.n) };
+  }
+  /* n명의 기록으로 현재 판 상태를 계산한다.
+     - rec.m[r]: 라운드 r 암기 완료(또는 시간 초과) 표시
+     - rec.p[r]: 라운드 r에서 선택한 카드 인덱스 2개 [i, j]
+     - rec.n[r]: 라운드 r 결과 확인 후 다음 라운드로 진행 표시(방장 또는 합의) */
+  function replay(seed, rounds, n, recs, left) {
+    rounds = Math.max(1, Math.min(9, +rounds || 5));
+    left = left || [];
+    var R = [], score = [], i, d = { n: n, rounds: rounds, score: score, history: [], phase: 'end', round: rounds - 1, need: [], deal: null, picks: {}, hands: {}, winners: [], best: null };
+    for (i = 0; i < n; i++) { R.push(cleanRec(recs[i])); score.push(0); }
+    var alive = [];
+    for (i = 0; i < n; i++) if (!left[i]) alive.push(i);
+    if (alive.length < 2) { d.phase = 'end'; d.alone = true; return d; }
+
+    for (var r = 0; r < rounds; r++) {
+      var dl = dealRound(seed, r);
+      var key = String(r);
+      // 1. 암기 단계: 방장(0번) 또는 살아있는 전원(혹은 누구든 시간 초과 force=2)이 암기 종료를 올렸는지 확인
+      var memForced = false, memNeed = [];
+      for (i = 0; i < n; i++) {
+        if (left[i]) continue;
+        if (R[i].m[key] === 2) memForced = true;
+        if (!R[i].m[key]) memNeed.push(i);
+      }
+      if (!memForced && memNeed.length) {
+        d.phase = 'memorize'; d.round = r; d.need = memNeed; d.deal = dl;
+        return d;
+      }
+      // 2. 선택 단계: 살아있는 모든 참가자가 2장 선택을 완료할 때까지 대기
+      var picks = {}, pickNeed = [];
+      for (i = 0; i < n; i++) {
+        var pr = validPair(R[i].p[key]);
+        if (pr) picks[i] = pr;
+        else if (!left[i]) pickNeed.push(i);
+      }
+      if (pickNeed.length) {
+        d.phase = 'pick'; d.round = r; d.need = pickNeed; d.deal = dl; d.picks = picks;
+        return d;
+      }
+      // 3. 족보 판정
+      var hands = {}, bestH = null, winners = [];
+      for (i = 0; i < n; i++) {
+        if (!picks[i]) continue;
+        var h = evalHand([dl.grid[picks[i][0]], dl.grid[picks[i][1]], dl.board[0], dl.board[1], dl.board[2]]);
+        hands[i] = h;
+        if (!bestH || compareHands(h, bestH) > 0) { bestH = h; winners = [i]; }
+        else if (compareHands(h, bestH) === 0) { winners.push(i); }
+      }
+      winners.forEach(function (w) { score[w] += 1; });
+      var opt = bestChoice(dl.grid, dl.board);
+      var recEntry = { r: r, deal: dl, picks: picks, hands: hands, winners: winners, best: opt };
+      d.history.push(recEntry);
+
+      // 4. 결과 확인 단계: 다음 라운드로 넘어가는 신호(n[r])가 있는지 확인
+      var nextDone = false, nextNeed = [];
+      for (i = 0; i < n; i++) {
+        if (left[i]) continue;
+        if (R[i].n[key] === 2) nextDone = true;
+        if (!R[i].n[key]) nextNeed.push(i);
+      }
+      if (!nextDone && nextNeed.length) {
+        d.phase = 'reveal'; d.round = r; d.need = nextNeed; d.deal = dl; d.picks = picks; d.hands = hands; d.winners = winners; d.best = opt;
+        return d;
+      }
+    }
+    var last = d.history[d.history.length - 1];
+    d.phase = 'end'; d.round = rounds - 1;
+    if (last) { d.deal = last.deal; d.picks = last.picks; d.hands = last.hands; d.winners = last.winners; d.best = last.best; }
+    return d;
+  }
+  function ranksOf(sc) {
+    return sc.map(function (v) { var r = 1; sc.forEach(function (o) { if (o > v) r++; }); return r; });
+  }
+
+  var rules = {
+    MAXP: MAXP, GRID_N: GRID_N, BOARD_N: BOARD_N, SUITS: SUITS, RANKS: RANKS, HAND_NAMES: HAND_NAMES,
+    roundSeed: roundSeed, cardInfo: cardInfo, cardText: cardText, dealRound: dealRound,
+    evalHand: evalHand, compareHands: compareHands, bestChoice: bestChoice, aiPick: aiPick,
+    newRec: newRec, replay: replay, ranks: ranksOf
+  };
+  var api = { rules: rules };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.SSDPoker = api;
+  if (typeof document === 'undefined') return;
+
+  /* ---------- 브라우저 상태 및 온라인/AI 실행 ---------- */
+  var A = null, $ = function (id) { return document.getElementById(id); };
+  var AWAY_MS = 180000, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' }, AI_NAMES = ['AI 루나', 'AI 카이', 'AI 노아'];
+  function fresh() {
+    return {
+      R: null, unsub: null, role: '', code: '', rn: '', ph: '', made: false, status: '',
+      pid: '', name: '', hostPid: '', lockCode: '', hostQ: null, left: false, last: '',
+      max: 4, rounds: 5, memSec: 20, epoch: 0, go: -1, seed: 1,
+      ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {},
+      sel: [], gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: [], aiT: null
+    };
+  }
+  var P = fresh(), saved = '';
+  function on() { return !!A && A.getMode() === 'poker'; }
+  var okMax = function (v) { v = +v; return v >= 2 && v <= MAXP && (v | 0) === v ? v : 4; };
+  var okRounds = function (v) { return [3, 5, 7].indexOf(+v) >= 0 ? +v : 5; };
+  var okMem = function (v) { return [15, 20, 30].indexOf(+v) >= 0 ? +v : 20; };
+  var okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
+  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { return { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; }) : []; }
+  function inGame() { return !!P.seats && P.seatsEp === P.epoch; }
+  function bump() { P.rec.v = (P.rec.v || 0) + 1; }
+  function peersNow() { return P.R ? P.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'pk' && q.code === P.code; }).map(function (p) { return p.presence; }) : []; }
+  function recOf(pid) { if (pid === P.pid) return P.rec; var c = P.cache[pid]; return c && c.ep === P.epoch ? c.rec : {}; }
+  function awayFor(pid) { return pid === P.pid ? 0 : Date.now() - (P.seen[pid] || 0); }
+  var isAway = function (pid) { return !P.solo && awayFor(pid) > 16000; };
+  function memMs() { return +window.__pkMemMs || P.memSec * 1000; }
+  function pickMs() { return +window.__pkPickMs || PICK_MS; }
+
+  function view() {
+    if (P.solo === 'ai') {
+      var seatsS = P.seats || [];
+      var recsS = seatsS.map(function (s, i) { return i === 0 ? P.rec : (P.ai[i - 1] ? P.ai[i - 1].rec : newRec()); });
+      var leftS = seatsS.map(function () { return false; });
+      var dS = replay(P.seed, P.rounds, seatsS.length, recsS, leftS);
+      dS.seats = seatsS; dS.left = leftS; dS.me = 0;
+      return dS;
+    }
+    if (!P.R) return { phase: P.status || 'connecting' };
+    if (!inGame()) {
+      if (P.role === 'A') return { phase: 'lobby', list: P.ok };
+      var h = P.hostQ;
+      if (!h) return { phase: 'wait' };
+      var ok = seatList(h.ok);
+      if (P.role === 'B' && ((h.go === (+h.ep || 0) && !seatList(h.seats).some(function (s) { return s.p === P.pid; })) || (ok.length >= okMax(h.max) && !ok.some(function (s) { return s.p === P.pid; })))) return { phase: 'full' };
+      return { phase: 'lobby', list: ok };
+    }
+    var seats = P.seats, recs = [], left = [], me = -1;
+    seats.forEach(function (s, i) {
+      if (s.p === P.pid && P.role !== 'S') me = i;
+      recs.push(recOf(s.p));
+      left.push(s.p !== P.pid && !!(P.cache[s.p] && P.cache[s.p].left));
+    });
+    var d = replay(P.seed, P.rounds, seats.length, recs, left);
+    d.seats = seats; d.left = left; d.me = me;
+    return d;
+  }
+
+  function push() {
+    if (!P.R) return;
+    var pr = { g: 'pk', code: P.code, role: 'S' };
+    if (P.role !== 'S') {
+      pr = { g: 'pk', code: P.code, role: P.role, name: P.name, pid: P.pid, ph: P.ph || '', left: P.left, ep: P.epoch, rec: P.rec, seats: inGame() ? P.seats : null };
+      if (P.role === 'A') { pr.rn = P.rn; pr.max = P.max; pr.rounds = P.rounds; pr.memSec = P.memSec; pr.seed = P.seed; pr.ok = P.ok; pr.go = P.go; }
+    }
+    var js = JSON.stringify(pr);
+    if (js !== P.last) { P.last = js; P.R.presence(JSON.parse(js)).catch(function () { P.last = ''; }); }
+    if (P.role !== 'S') try { save(JSON.stringify({ code: P.code, role: P.role, made: P.made, rn: P.rn, ph: P.ph, max: P.max, rounds: P.rounds, memSec: P.memSec, seed: P.seed, name: P.name, pid: P.pid, hostPid: P.hostPid, epoch: P.epoch, go: P.go, ok: P.ok, seats: P.seats, seatsEp: P.seatsEp, rec: P.rec, cache: P.cache, gKey: P.gKey, gAt: P.gAt })); } catch (e) {}
+  }
+  function save(js) { if (js === saved) return; saved = js; sessionStorage.setItem('ssd-pk', js); }
+  function readSession() { try { return JSON.parse(sessionStorage.getItem('ssd-pk') || 'null'); } catch (e) { return null; } }
+  function saveSolo() {
+    if (P.solo !== 'ai') return;
+    try {
+      sessionStorage.setItem('ssd-pk-solo', JSON.stringify({ solo: 'ai', max: P.max, diff: P.diff, rounds: P.rounds, memSec: P.memSec, seed: P.seed, name: P.name, epoch: P.epoch, seats: P.seats, rec: P.rec, ai: P.ai, gKey: P.gKey, gAt: P.gAt }));
+    } catch (e) {}
+  }
+  function restore(s) {
+    P.made = !!s.made; P.rn = typeof s.rn === 'string' ? s.rn.slice(0, 14) : ''; P.ph = typeof s.ph === 'string' ? s.ph : '';
+    P.max = okMax(s.max); P.rounds = okRounds(s.rounds); P.memSec = okMem(s.memSec); P.seed = +s.seed || 1;
+    P.name = typeof s.name === 'string' ? s.name.slice(0, 8) : ''; P.pid = typeof s.pid === 'string' ? s.pid : ''; P.hostPid = typeof s.hostPid === 'string' ? s.hostPid : ''; P.lockCode = s.code;
+    P.epoch = +s.epoch || 0; P.go = typeof s.go === 'number' ? s.go : -1; P.ok = seatList(s.ok);
+    P.seats = s.seats ? seatList(s.seats) : null; P.seatsEp = typeof s.seatsEp === 'number' ? s.seatsEp : -1;
+    var r = obj(s.rec), c = cleanRec(r); P.rec = { v: +r.v || 0, m: c.m, p: c.p, n: c.n };
+    P.cache = obj(s.cache); P.gKey = typeof s.gKey === 'string' ? s.gKey : ''; P.gAt = +s.gAt || 0;
+  }
+  function reset(ep) {
+    P.epoch = ep; P.seats = null; P.seatsEp = -1; P.rec = newRec(); P.sel = []; P.gKey = ''; P.gAt = 0; P.seed = ((Math.random() * 1e9) | 0) + 1;
+  }
+  function elapsed() { return P.gAt ? Date.now() - P.gAt : 0; }
+  function stepMs(d) { return d.phase === 'memorize' ? memMs() : d.phase === 'pick' ? pickMs() : 0; }
+  function msLeft() { var d = view(), lim = stepMs(d); return lim ? Math.max(0, lim - elapsed()) : 0; }
+  function leftFrac() { var d = view(), lim = stepMs(d); return lim ? msLeft() / lim : 1; }
+
+  function sync() {
+    var d = view(), k = '';
+    if (d.phase === 'memorize') k = 'm' + P.epoch + '-' + d.round;
+    else if (d.phase === 'pick') k = 'p' + P.epoch + '-' + d.round;
+    else if (d.phase === 'reveal') k = 'r' + P.epoch + '-' + d.round;
+    if (k === P.gKey) return d;
+    var was = P.gKey;
+    P.gKey = k; P.gAt = k ? Date.now() : 0; P.sel = [];
+    if (d.me === undefined || d.me < 0) return d;
+    if (d.phase === 'memorize') A.say((d.round + 1) + '라운드! ' + P.memSec + '초 동안 카드 16장의 위치를 외우세요');
+    else if (d.phase === 'pick') A.say('카드가 뒤집혔어요! 공유 카드 3장과 어울리는 2장을 고르세요');
+    else if (d.phase === 'reveal') {
+      var won = d.winners.indexOf(d.me) >= 0;
+      A.say(won ? '이번 라운드 승리! +1점' : d.winners.map(function (i) { return d.seats[i].n; }).join(', ') + ' 님 라운드 승리', won ? 'win' : '');
+    } else if (d.phase === 'end' && was) A.say(d.alone ? '다른 사람이 모두 나가서 게임이 끝났어요' : '기억포커 게임 종료!', 'win');
+    return d;
+  }
+  function commit() {
+    var d = sync();
+    push();
+    saveSolo();
+    render();
+    if (P.solo === 'ai') aiSchedule();
+    return d;
+  }
+  function aiSchedule() {
+    if (P.aiT) { clearTimeout(P.aiT); P.aiT = null; }
+    if (!on() || P.solo !== 'ai') return;
+    var d = view();
+    if (d.phase === 'memorize') {
+      // AI는 항상 암기 준비 완료(플레이어가 버튼 누르거나 타이머 만료 시 즉시 전환)
+      var ch = false, key = String(d.round);
+      P.ai.forEach(function (bot) { if (!bot.rec.m[key]) { bot.rec.m[key] = 1; ch = true; } });
+      if (ch) { saveSolo(); render(); }
+      return;
+    }
+    if (d.phase === 'pick') {
+      var needBots = d.need.filter(function (s) { return s > 0; });
+      if (!needBots.length) return;
+      P.aiT = setTimeout(function () {
+        P.aiT = null;
+        if (!on() || P.solo !== 'ai') return;
+        var cur = view();
+        if (cur.phase !== 'pick' || cur.round !== d.round) return;
+        var key = String(cur.round);
+        needBots.forEach(function (seat) {
+          var bot = P.ai[seat - 1];
+          if (!bot.rec.p[key]) bot.rec.p[key] = aiPick(cur.deal.grid, cur.deal.board, P.diff);
+        });
+        commit();
+      }, 900);
+      return;
+    }
+    if (d.phase === 'reveal') {
+      var ch2 = false, rKey = String(d.round);
+      P.ai.forEach(function (bot) { if (!bot.rec.n[rKey]) { bot.rec.n[rKey] = 1; ch2 = true; } });
+      if (ch2) { saveSolo(); render(); }
+    }
+  }
+  function tick() {
+    if (!on() || !P.R) return;
+    var now = Date.now(), ps = peersNow(), host = null, best = null;
+    ps.forEach(function (q) {
+      if (q.role === 'S' || typeof q.pid !== 'string' || !q.pid || q.pid === P.pid) return;
+      P.seen[q.pid] = now;
+      var c = P.cache[q.pid], ep = +q.ep || 0, v = +(q.rec && q.rec.v) || 0;
+      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) P.cache[q.pid] = { ep: ep, v: v, rec: obj(q.rec), name: String(q.name || '').slice(0, 8), left: !!((c && c.left) || q.left) };
+      else if (q.left) c.left = true;
+      if (q.role === 'A' && (!P.hostPid || P.hostPid === q.pid) && (!host || ep >= (+host.ep || 0))) host = q;
+      if (q.seats && (!best || ep > (+best.ep || 0))) best = q;
+    });
+    if (P.role === 'A') {
+      if (P.go !== P.epoch) {
+        var ok = P.ok.filter(function (s, i) { return i === 0 || !(P.cache[s.p] && P.cache[s.p].left) && awayFor(s.p) < AWAY_MS; });
+        ps.forEach(function (q) {
+          if (q.role !== 'B' || typeof q.pid !== 'string' || !q.pid || q.left || (P.ph && q.ph !== P.ph)) return;
+          var at = -1; ok.forEach(function (s, i) { if (s.p === q.pid) at = i; });
+          if (at >= 0) ok[at].n = String(q.name || '').slice(0, 8);
+          else if (ok.length < P.max && (+q.ep || 0) <= P.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8) });
+        });
+        P.ok = ok;
+      }
+    } else if (P.role === 'B') {
+      if (host) {
+        P.hostQ = host; P.hostPid = host.pid;
+        if (typeof host.rn === 'string') P.rn = host.rn.slice(0, 14);
+        P.max = okMax(host.max); P.rounds = okRounds(host.rounds); P.memSec = okMem(host.memSec); P.seed = +host.seed || 1;
+        var hep = +host.ep || 0;
+        if (hep > P.epoch) { reset(hep); P.seed = +host.seed || 1; A.say('새 게임을 준비해요'); }
+        if (host.left && !inGame()) { leave().then(function () { A.showList(); A.say('방장이 나가서 방이 사라졌어요', 'bad'); }); return; }
+        var hs = seatList(host.seats);
+        if (host.go === hep && hep === P.epoch && !inGame() && hs.some(function (s) { return s.p === P.pid; })) { P.seats = hs; P.seatsEp = hep; A.say('시작!'); }
+      } else if (P.hostQ && !inGame() && P.cache[P.hostPid] && P.cache[P.hostPid].left) { leave().then(function () { A.showList(); A.say('방장이 나가서 방이 사라졌어요', 'bad'); }); return; }
+    } else {
+      var src = host || best;
+      if (src) {
+        var ep = +src.ep || 0;
+        if (host) { P.hostQ = host; P.hostPid = host.pid; if (typeof host.rn === 'string') P.rn = host.rn.slice(0, 14); P.rounds = okRounds(host.rounds); P.memSec = okMem(host.memSec); P.seed = +host.seed || 1; }
+        if (ep >= P.epoch) {
+          var ss = host ? (host.go === ep ? seatList(host.seats) : null) : seatList(src.seats);
+          P.epoch = ep; P.seats = ss && ss.length >= 2 ? ss : null; P.seatsEp = P.seats ? ep : -1;
+        }
+      }
+    }
+    commit();
+  }
+
+  function autoPickFor(sel) {
+    var out = sel.slice(0, 2);
+    while (out.length < 2) {
+      var c = Math.floor(Math.random() * GRID_N);
+      if (out.indexOf(c) < 0) out.push(c);
+    }
+    return out[0] < out[1] ? out : [out[1], out[0]];
+  }
+  setInterval(function () {
+    if (!on()) return;
+    A.setGauge('pkGauge', leftFrac());
+    var el = $('pkLeft'); if (el) el.textContent = A.dclock(msLeft());
+    if (P.role === 'S' || (!P.R && !P.solo) || (!P.solo && !inGame()) || !P.gAt) return;
+    if (!P.solo && P.role === 'A' && P.go !== P.epoch) return;
+    var d = view(), me = d.me, t = elapsed(), key = String(d.round);
+    if (me < 0 || d.phase === 'end') return;
+    if (d.phase === 'memorize' && t >= memMs()) {
+      P.rec.m[key] = 2; bump(); commit();
+      return;
+    }
+    if (d.phase === 'pick' && d.need.indexOf(me) >= 0 && t >= pickMs()) {
+      P.rec.p[key] = autoPickFor(P.sel); bump(); commit();
+      A.say('시간이 끝나 자동으로 2장이 선택됐어요');
+    }
+  }, 200);
+
+  async function start(role, code, opt) {
+    opt = opt || {};
+    await A.leaveOthers();
+    if (P.R || P.status || P.solo) await leave();
+    if (opt.restore) restore(opt.restore);
+    else {
+      P.made = !!opt.made; P.rn = opt.rn || ''; P.ph = opt.ph || '';
+      if (opt.made) { P.max = okMax(opt.max); P.rounds = okRounds(opt.rounds); P.memSec = okMem(opt.memSec); P.seed = +window.__pkSeed || (((Math.random() * 1e9) | 0) + 1); }
+    }
+    A.setMode('poker'); P.role = role; P.code = code;
+    var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'word'); b.add('poker'); b.toggle('watch', role === 'S');
+    if (P.lockCode !== code) { P.hostPid = ''; P.lockCode = code; }
+    if (!P.pid) P.pid = A.newCode() + A.newCode() + A.newCode();
+    if (!P.name) P.name = A.myName();
+    if (role === 'A' && !P.ok.length) P.ok = [{ p: P.pid, n: P.name }];
+    if (!(role === 'A' && P.made)) try { history.replaceState(null, '', '#' + (role === 'S' ? 'q-' : 'p-') + code); } catch (e) {}
+    P.R = null; P.status = 'connecting';
+    render();
+    var room = await A.getRoom(), R = null;
+    if (!room) { P.status = 'noroom'; render(); return; }
+    try { R = await room.join('ssd-' + code); } catch (e) { P.status = 'noroom'; render(); return; }
+    if (!on() || P.code !== code || P.status !== 'connecting') { try { R.leave(); } catch (e) {} return; }
+    P.R = R; P.status = ''; P.last = '';
+    P.unsub = R.onPeers(tick);
+    push(); tick();
+  }
+  async function startSolo(opt) {
+    opt = opt || {};
+    await A.leaveOthers();
+    if (P.R || P.status || P.solo) await leave();
+    P.solo = 'ai'; P.role = 'A'; P.name = A.myName() || '나';
+    P.max = Math.max(2, Math.min(4, +opt.max || 2));
+    P.rounds = okRounds(opt.rounds);
+    P.memSec = okMem(opt.memSec);
+    P.diff = okDiff(opt.diff);
+    P.seed = +window.__pkSeed || (((Math.random() * 1e9) | 0) + 1);
+    P.seats = [{ p: 'me', n: P.name }];
+    P.ai = [];
+    for (var i = 0; i < P.max - 1; i++) {
+      P.seats.push({ p: 'ai' + i, n: AI_NAMES[i] || ('AI ' + (i + 1)) });
+      P.ai.push({ rec: newRec() });
+    }
+    P.seatsEp = P.epoch; P.go = P.epoch;
+    A.setMode('poker');
+    var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'word', 'watch'); b.add('poker');
+    commit();
+  }
+  async function leave() {
+    if (A && A.showResult) A.showResult(null);
+    if (P.aiT) { clearTimeout(P.aiT); P.aiT = null; }
+    if (P.R && P.role !== 'S') { P.left = true; push(); await new Promise(function (r) { setTimeout(r, 300); }); }
+    try { if (P.unsub) P.unsub(); } catch (e) {}
+    try { if (P.R) await P.R.leave(); } catch (e) {}
+    P = fresh(); saved = '';
+    document.body.classList.remove('watch', 'poker');
+    try { sessionStorage.removeItem('ssd-pk'); sessionStorage.removeItem('ssd-pk-solo'); } catch (e) {}
+    if (/^#[pq]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+  }
+  function watchUrl() { return location.href.split('#')[0] + '#q-' + P.code; }
+
+  /* ---------- 화면 그리기 ---------- */
+  function cardFaceHtml(id, extraCls, idxNum, tags) {
+    var c = cardInfo(id);
+    return '<div class="pkc face' + (c.red ? ' red' : '') + (extraCls || '') + '">'
+      + (idxNum ? '<em class="pknum">' + idxNum + '</em>' : '')
+      + '<span class="pkcr">' + c.label + '</span>'
+      + '<span class="pkcs">' + c.suit + '</span>'
+      + (tags ? '<div class="pktags">' + tags + '</div>' : '')
+      + '</div>';
+  }
+  function cardBackHtml(extraCls, idxNum, selOrder) {
+    return '<div class="pkc back' + (extraCls || '') + '">'
+      + (idxNum ? '<em class="pknum">' + idxNum + '</em>' : '')
+      + '<span class="pkpat">♦</span>'
+      + (selOrder ? '<b class="pksel">' + selOrder + '</b>' : '')
+      + '</div>';
+  }
+  function stepsHtml(d) {
+    var ord = ['memorize', 'pick', 'reveal', 'end'];
+    var lbl = ['① 16장 암기', '② 2장 선택', '③ 족보 대결', '④ 최종 결과'];
+    var idx = ord.indexOf(d.phase);
+    var pill = d.phase === 'end' ? '게임 종료' : ((d.round + 1) + ' / ' + d.rounds + ' 라운드');
+    return '<div class="pksteps">' + lbl.map(function (t, i) {
+      var st = i < idx ? ' done' : i === idx ? ' cur' : '';
+      return '<span class="pkstp' + st + '">' + (i < idx ? '✓ ' : '') + t + '</span>';
+    }).join('') + '<span class="pkstp-pill">' + pill + '</span></div>';
+  }
+  function render() {
+    if (!on()) return;
+    var d = view(), e = A.esc, S = P.role === 'S', me = d.me, who = '', ctrl = '', board = '';
+    var info = P.solo === 'ai' ? ('기억포커 AI 대전 (' + DIFF[P.diff] + ') · ' + P.max + '인 · ' + P.rounds + '판')
+      : (S ? '관전 화면' : '기억포커') + ' · ' + (P.rn || '방 ' + P.code) + (S ? '' : ' · ' + P.name);
+    var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
+    var copy = '<button type="button" class="ghost" data-pk="copyw">관전 링크 복사</button>';
+    if (d.phase === 'noroom') board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
+    else if (d.phase === 'full') board = '<div class="curtain"><p>이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요.</small><button type="button" class="go" data-pk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-pk="tolist">목록으로</button></div>';
+    else if (d.phase === 'connecting' || d.phase === 'wait') board = '<div class="curtain"><p>' + (S ? '방 ' + e(P.code) + ' 관전 준비 중' : '방 ' + e(P.code) + '에 들어가는 중') + '</p><small>' + (P.R ? (S ? '선수들이 들어오면 여기에 보여요' : '잠시만 기다려 주세요') : '연결 중…') + '</small></div>';
+    else if (d.phase === 'lobby') {
+      var hostPid = P.role === 'A' ? P.pid : P.hostPid, n = d.list.length;
+      var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === P.pid && !S ? ' me' : '') + '">' + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
+      board = '<div class="curtain"><p class="invite">' + (P.role === 'A' ? '기억포커 방을 만들었어요' : '기억포커 방') + '</p><div class="code" data-code="' + e(P.code) + '">' + e(P.rn || P.code) + '</div><div class="pl" id="pkPl">' + pl + '</div>'
+        + '<small>' + n + '/' + P.max + '명 · ' + P.rounds + '라운드 · 암기 ' + P.memSec + '초 · ' + (P.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (P.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
+        + '<div class="pkguide"><b>진행 순서 한눈에 보기</b>'
+        + '<span>① 4×4 카드 <b>16장</b>을 ' + P.memSec + '초 동안 기억하세요.</span>'
+        + '<span>② 카드가 모두 뒤집히고 <b>공유 카드 3장</b>이 공개됩니다.</span>'
+        + '<span>③ 기억을 떠올려 가장 강한 족보를 만들 <b>2장</b>을 고르세요.</span>'
+        + '<span>④ 5장 포커 족보가 가장 높은 사람이 라운드 <b>+1점</b>!</span></div>'
+        + (P.role === 'A' ? '<button type="button" class="go" data-pk="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + (S ? '' : copy) + '</div>';
+    }
+    if (board) { A.paint('', board, back, info, false, {}); return; }
+
+    var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranksOf(d.score);
+    var sc = '<div class="pksc" id="pkSc">' + seats.map(function (s, i) {
+      var stTag = '';
+      if (d.phase === 'pick') stTag = d.picks[i] ? ' <small class="ok">완료 ✓</small>' : ' <small>선택 중</small>';
+      else if (d.phase === 'reveal' && d.winners.indexOf(i) >= 0) stTag = ' <small class="win">👑 +1</small>';
+      else if (d.left[i]) stTag = ' <small>나감</small>';
+      else if (isAway(s.p)) stTag = ' <small>끊김</small>';
+      return '<span class="pkp' + (i === me ? ' me' : '') + (d.phase === 'reveal' && d.winners.indexOf(i) >= 0 ? ' win' : '') + (d.left[i] || isAway(s.p) ? ' away' : '') + '">'
+        + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + nm(i) + ' <b>' + d.score[i] + '</b>' + stTag + '</span>';
+    }).join('') + '</div>';
+
+    var clock = ' · 남은 시간 <span id="pkLeft"></span>', bar = A.gauge('pkGauge', 1);
+    var roleBox = '', commHtml = '', gridHtml = '', resHtml = '', actHtml = '';
+    var showBoard = d.phase === 'pick' || d.phase === 'reveal' || d.phase === 'end';
+    if (d.deal) {
+      commHtml = '<div class="pkcomm"><span class="pkclbl">공유 카드 3장</span><div class="pkcrow">'
+        + d.deal.board.map(function (cid) { return showBoard ? cardFaceHtml(cid, ' big') : cardBackHtml(' big'); }).join('')
+        + '</div></div>';
+    }
+
+    if (d.phase === 'memorize') {
+      var readyMe = me >= 0 && !P.rec.m[String(d.round)];
+      who = '카드 16장을 기억하세요!' + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 암기 시간 ' + P.memSec + '초' + clock + '</small>' + bar;
+      roleBox = '<div class="pkrole mem"><span class="pkrb">🧠 STEP 1 · 암기 단계</span><strong>16장의 숫자·무늬·위치(1~16번)를 외우세요!</strong><small>시간이 끝나면 카드가 모두 뒤집히고 공유 카드 3장이 공개됩니다.</small></div>';
+      gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
+        return '<div class="pkslot">' + cardFaceHtml(cid, '', i + 1) + '</div>';
+      }).join('') + '</div>';
+      if (readyMe) actHtml = '<div class="pkacts"><button type="button" class="go" data-pk="memok">다 외웠어요 · 카드 뒤집기</button></div>';
+      else if (!S) actHtml = '<p class="pknote">암기 완료! 다른 참가자를 기다리는 중…</p>';
+    } else if (d.phase === 'pick') {
+      var needMe = d.need.indexOf(me) >= 0;
+      who = (needMe ? '기억으로 카드 2장을 고르세요 (' + P.sel.length + '/2)' : S ? '참가자들이 2장을 고르는 중' : '선택 완료 · 다른 사람을 기다리는 중')
+        + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 공유 카드 3장 + 내 2장 = 5장 족보' + clock + '</small>' + bar;
+      roleBox = needMe
+        ? '<div class="pkrole pick"><span class="pkrb">🎯 STEP 2 · 2장 선택</span><strong>위 공유 카드 3장과 가장 강한 족보를 만들 2장을 고르세요!</strong><small>엎어진 카드 중 2장을 눌러 선택한 뒤 [선택 확정]을 누르세요.</small></div>'
+        : '<div class="pkrole wait"><span class="pkrb">✓ 선택 완료</span><strong>2장을 확정했어요! 모두 고르면 족보가 공개됩니다.</strong></div>';
+      var myLocked = !needMe && me >= 0 && d.picks[me] ? d.picks[me] : null;
+      gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
+        var ord = myLocked ? (myLocked.indexOf(i) + 1) : (P.sel.indexOf(i) + 1);
+        var cls = (ord ? ' sel' : '') + (needMe ? ' tap' : '');
+        if (needMe) return '<button type="button" class="pkslot" data-pk="card" data-i="' + i + '">' + cardBackHtml(cls, i + 1, ord || 0) + '</button>';
+        return '<div class="pkslot">' + cardBackHtml(cls, i + 1, ord || 0) + '</div>';
+      }).join('') + '</div>';
+      if (needMe) {
+        actHtml = '<div class="pkacts"><button type="button" class="go" data-pk="pickok"' + (P.sel.length === 2 ? '' : ' disabled') + '>선택 확정 (' + P.sel.length + '/2)</button>'
+          + (P.sel.length ? '<button type="button" class="ghost" data-pk="clear">선택 초기화</button>' : '') + '</div>';
+      }
+    } else if (d.phase === 'reveal' || d.phase === 'end') {
+      var wNames = d.winners.map(nm).join(', ');
+      if (d.phase === 'reveal') {
+        who = (d.round + 1) + '라운드 결과 · ' + wNames + ' 님 승리!<small>' + (d.round + 1) + '/' + d.rounds + '라운드 완료</small>';
+        roleBox = '<div class="pkrole rev"><span class="pkrb">🏆 ' + (d.round + 1) + '라운드 결과</span><strong>' + wNames + ' 님 승리! (+1점)</strong>'
+          + (d.best ? '<small>이번 판 최강 조합: <b>' + (d.best.pair[0] + 1) + '번(' + cardText(d.deal.grid[d.best.pair[0]]) + ') + ' + (d.best.pair[1] + 1) + '번(' + cardText(d.deal.grid[d.best.pair[1]]) + ')</b> → ' + d.best.hand.name + ' (' + d.best.hand.detail + ')</small>' : '')
+          + '</div>';
+      } else {
+        var top = []; rk.forEach(function (r, i) { if (r === 1) top.push(nm(i)); });
+        who = (d.alone ? '게임 끝 (다른 사람이 모두 나감)' : '게임 끝 · ' + top.join(', ') + ' 님 우승!')
+          + '<small>' + seats.map(function (s, i) { return nm(i) + ' ' + d.score[i] + '점'; }).join(' · ') + '</small>';
+      }
+      // 족보 순위표
+      var pRows = seats.map(function (s, i) { return { i: i, n: s.n, p: d.picks[i], h: d.hands[i], w: d.winners.indexOf(i) >= 0 }; })
+        .filter(function (x) { return x.p && x.h; })
+        .sort(function (a, b) { return compareHands(b.h, a.h) || a.i - b.i; });
+      resHtml = '<div class="pkres">' + pRows.map(function (x) {
+        var c1 = d.deal.grid[x.p[0]], c2 = d.deal.grid[x.p[1]];
+        return '<div class="pkrrow' + (x.w ? ' win' : '') + (x.i === me ? ' me' : '') + '">'
+          + '<span class="pkrn">' + (x.w ? '👑 ' : '') + e(x.n) + '</span>'
+          + '<span class="pkrc">' + cardText(c1) + ' ' + cardText(c2) + ' <small>(' + (x.p[0] + 1) + '·' + (x.p[1] + 1) + '번)</small></span>'
+          + '<strong class="pkrh">' + x.h.name + ' <small>' + x.h.detail + '</small></strong></div>';
+      }).join('') + '</div>';
+      // 모든 16장 공개 + 각 플레이어 마커 + 최강 조합 표시
+      gridHtml = '<div class="pkgrid rev" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
+        var tags = [];
+        seats.forEach(function (s, si) {
+          if (d.picks[si] && d.picks[si].indexOf(i) >= 0) {
+            tags.push('<span class="pktag' + (si === me ? ' me' : '') + '">' + e(s.n.slice(0, 3)) + '</span>');
+          }
+        });
+        var isBest = d.best && d.best.pair.indexOf(i) >= 0;
+        var isMine = me >= 0 && d.picks[me] && d.picks[me].indexOf(i) >= 0;
+        return '<div class="pkslot">' + cardFaceHtml(cid, (isMine ? ' mine' : '') + (isBest ? ' best' : ''), i + 1, tags.join('')) + '</div>';
+      }).join('') + '</div>';
+
+      if (d.phase === 'reveal') {
+        var needNext = d.need.indexOf(me) >= 0;
+        var nextLbl = d.round + 1 >= d.rounds ? '최종 결과 보기' : ((d.round + 2) + '라운드 시작 →');
+        if (needNext) actHtml = '<div class="pkacts"><button type="button" class="go" data-pk="next">' + nextLbl + '</button></div>';
+        else if (!S) actHtml = '<p class="pknote">다음 라운드 준비 완료 · 다른 참가자를 기다리는 중…</p>';
+      } else {
+        if (P.role === 'A') ctrl = '<button type="button" class="go" data-pk="new">새 게임</button>';
+        if (!S) ctrl += '<button type="button" class="ghost" data-pk="respop">결과 보기</button><button type="button" class="ghost" data-pk="tolist">목록으로</button>';
+      }
+    }
+
+    var guideHtml = '<details class="pkrank"><summary>🃏 포커 족보 순위표 (높은 순)</summary>'
+      + '<ol><li><b>로열 스트레이트 플러시</b><span>같은 무늬 10·J·Q·K·A</span></li>'
+      + '<li><b>스트레이트 플러시</b><span>같은 무늬 연속 5장</span></li>'
+      + '<li><b>포카드</b><span>같은 숫자 4장</span></li>'
+      + '<li><b>풀하우스</b><span>같은 숫자 3장 + 2장</span></li>'
+      + '<li><b>플러시</b><span>같은 무늬 5장</span></li>'
+      + '<li><b>스트레이트</b><span>연속 숫자 5장 (A-2-3-4-5 포함)</span></li>'
+      + '<li><b>트리플</b><span>같은 숫자 3장</span></li>'
+      + '<li><b>투페어</b><span>같은 숫자 2장 × 2쌍</span></li>'
+      + '<li><b>원페어</b><span>같은 숫자 2장</span></li>'
+      + '<li><b>하이카드</b><span>가장 높은 숫자 (A 최고)</span></li></ol></details>';
+
+    if (!S && !P.solo && d.phase !== 'end') ctrl += copy;
+    if (P.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-pk="tolist">나가기</button>';
+    ctrl += back;
+
+    var fullBoard = stepsHtml(d) + sc + roleBox + resHtml + commHtml + gridHtml + actHtml + guideHtml;
+    A.paint(who, fullBoard, ctrl, info, false, {});
+    A.setGauge('pkGauge', leftFrac());
+    var el = $('pkLeft'); if (el) el.textContent = A.dclock(msLeft());
+
+    if (A.showResult) {
+      if (!S && d.phase === 'end') {
+        var topRaw = []; rk.forEach(function (r, i) { if (r === 1) topRaw.push(seats[i].n); });
+        var ord = seats.map(function (s, i) { return { i: i, n: s.n, sc: d.score[i], rk: rk[i] }; }).sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
+        var listHtml = '<ol>' + ord.map(function (x) { return '<li class="' + (x.i === me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + e(x.n) + '</span><em>' + x.sc + '승</em></li>'; }).join('') + '</ol>';
+        var acts = [];
+        if (P.role === 'A') acts.push({ label: '다음 게임 진행', cls: 'go', onClick: function () { act('new'); } });
+        acts.push({ label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'poker', pkMode: P.solo === 'ai' ? 'ai' : 'online', diff: P.diff, max: P.max, pkR: P.rounds, pkMem: P.memSec }); } });
+        acts.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } });
+        A.showResult({
+          key: 'pkend-' + P.code + '-' + P.epoch,
+          title: d.alone ? '게임 끝 (다른 사람이 모두 나감)' : (topRaw.join(', ') + ' 님 우승!'),
+          sub: '기억포커 최종 순위 (' + P.rounds + '라운드)',
+          list: listHtml,
+          actions: acts
+        });
+      } else A.showResult(null);
+    }
+  }
+
+  function act(a, b) {
+    if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
+    if (a === 'towatch') { start('S', P.code); return; }
+    if (a === 'tolist') {
+      var d0 = view();
+      if (A.confirmNav && P.role !== 'S' && ['memorize', 'pick', 'reveal'].indexOf(d0.phase) >= 0) {
+        A.confirmNav('게임에서 나갈까요?', '지금 나가면 진행 중인 기억포커 게임이 종료돼요.', '대기실로 이동', function () { leave().then(function () { A.showList(); }); });
+        return;
+      }
+      leave().then(function () { A.showList(); }); return;
+    }
+    if (a === 'respop') { if (A.reopenResult) A.reopenResult(); return; }
+    if (P.role === 'S' || (!P.R && !P.solo)) return;
+    var d = view(), key = String(d.round);
+    if (a === 'go') {
+      if (P.role !== 'A' || d.phase !== 'lobby') return;
+      var seats = P.ok.filter(function (s) { return s.p === P.pid || !isAway(s.p); });
+      if (seats.length < 2) { A.say('두 명 이상 있어야 시작할 수 있어요', 'bad'); return; }
+      P.ok = seats; P.seats = seatList(seats); P.seatsEp = P.epoch; P.go = P.epoch; P.rec = newRec(); P.sel = [];
+      A.say('시작!'); tick(); return;
+    }
+    if (a === 'new') {
+      if (P.role !== 'A' || d.phase !== 'end') return;
+      if (P.solo === 'ai') { startSolo({ max: P.max, diff: P.diff, rounds: P.rounds, memSec: P.memSec }); return; }
+      var keep = (P.seats || []).filter(function (s) { return s.p === P.pid || (!isAway(s.p) && !(P.cache[s.p] && P.cache[s.p].left)); });
+      reset(P.epoch + 1); P.go = -1; P.ok = keep.length ? keep : [{ p: P.pid, n: P.name }];
+      A.say('새 게임을 준비해요'); commit(); return;
+    }
+    if (a === 'memok' && d.phase === 'memorize' && d.me >= 0) {
+      P.rec.m[key] = P.solo ? 2 : 1; bump(); commit(); return;
+    }
+    if (a === 'card' && d.phase === 'pick' && d.need.indexOf(d.me) >= 0) {
+      var idx = +b.dataset.i, at = P.sel.indexOf(idx);
+      if (at >= 0) P.sel.splice(at, 1);
+      else if (P.sel.length < 2) P.sel.push(idx);
+      else { P.sel.shift(); P.sel.push(idx); }
+      render(); return;
+    }
+    if (a === 'clear' && d.phase === 'pick') { P.sel = []; render(); return; }
+    if (a === 'pickok' && d.phase === 'pick' && d.need.indexOf(d.me) >= 0 && P.sel.length === 2) {
+      var pair = P.sel[0] < P.sel[1] ? [P.sel[0], P.sel[1]] : [P.sel[1], P.sel[0]];
+      P.rec.p[key] = pair; P.sel = []; bump(); commit(); return;
+    }
+    if (a === 'next' && d.phase === 'reveal' && d.me >= 0) {
+      P.rec.n[key] = P.solo ? 2 : 1; bump(); commit(); return;
+    }
+  }
+  document.addEventListener('click', function (e) {
+    if (!on() || !e.target.closest) return;
+    var b = e.target.closest('[data-pk]');
+    if (b && !b.disabled) act(b.dataset.pk, b);
+  });
+
+  var CSS = 'body.poker .pad,body.poker .set{display:none}'
+    + '.pksteps{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;max-width:560px;margin:0 auto 10px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#0c0c11}'
+    + '.pkstp{font-size:12px;color:var(--sub);padding:3px 8px;border-radius:12px;border:1px solid transparent}'
+    + '.pkstp.done{color:#8ad4af;border-color:rgba(53,201,139,.25)}'
+    + '.pkstp.cur{color:#17130a;background:linear-gradient(180deg,var(--gold2),var(--gold));font-weight:900}'
+    + '.pkstp-pill{margin-left:auto;font-size:11px;font-weight:700;color:var(--gold2);padding:3px 8px;border-radius:12px;background:rgba(200,164,92,.14);border:1px solid rgba(200,164,92,.35)}'
+    + '.pksc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}'
+    + '.pkp{padding:5px 11px;border:1px solid var(--line);border-radius:18px;font-size:14px;color:var(--ink)}'
+    + '.pkp b{color:var(--gold2);font:900 16px/1 var(--serif);margin-left:3px}.pkp i{font-style:normal;color:var(--sub);margin-right:5px;font-size:12px}'
+    + '.pkp small{color:var(--sub);font-size:11px}.pkp small.ok{color:#7fe0b3}.pkp small.win{color:var(--gold2);font-weight:700}'
+    + '.pkp.me{border-color:var(--gold)}.pkp.win{background:rgba(200,164,92,.14);border-color:var(--gold2)}.pkp.away{opacity:.5}'
+    + '.pkrole{max-width:560px;margin:0 auto 10px;padding:10px 13px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:6px;background:var(--panel2);text-align:left;display:grid;gap:3px}'
+    + '.pkrole.mem{border-left-color:var(--gold2);background:linear-gradient(135deg,rgba(200,164,92,.12),var(--panel2))}'
+    + '.pkrole.pick{border-left-color:var(--g);background:linear-gradient(135deg,rgba(53,201,139,.12),var(--panel2))}'
+    + '.pkrole.rev{border-left-color:var(--gold2)}.pkrole.wait{border-left-color:#6b665c}'
+    + '.pkrb{font-size:11px;font-weight:900;color:var(--gold2)}.pkrole.pick .pkrb{color:#7fe0b3}'
+    + '.pkrole strong{font:900 16px/1.3 var(--serif);color:var(--ink)}.pkrole small{font-size:12.5px;color:var(--sub);line-height:1.45}.pkrole small b{color:var(--gold2)}'
+    + '.pkcomm{max-width:560px;margin:0 auto 12px;padding:10px 12px;border:1px solid var(--gold);border-radius:8px;background:linear-gradient(180deg,#171510,#111117);display:grid;gap:7px;justify-items:center}'
+    + '.pkclbl{font-size:12px;font-weight:900;letter-spacing:.06em;color:var(--gold2)}'
+    + '.pkcrow{display:flex;gap:10px;justify-content:center}'
+    + '.pkgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:460px;margin:0 auto 12px}'
+    + '.pkslot{padding:0;border:0;background:transparent;display:block;width:100%}'
+    + '.pkc{position:relative;aspect-ratio:3/4;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;transition:transform .12s,box-shadow .12s,border-color .12s}'
+    + '.pkc.big{width:76px;height:102px;aspect-ratio:auto}'
+    + '.pkc.face{background:linear-gradient(160deg,#fbf9f3,#ece5d5);border:2px solid #c9bea5;color:#171722;box-shadow:0 4px 10px rgba(0,0,0,.35)}'
+    + '.pkc.face.red{color:#c92a3a}'
+    + '.pkc.face.mine{border-color:var(--g);box-shadow:0 0 0 2px var(--g)}'
+    + '.pkc.face.best{box-shadow:0 0 0 2px var(--gold2),0 0 14px rgba(236,215,164,.45)}'
+    + '.pkc.back{background:linear-gradient(155deg,#1d1d29,#12121a);border:1.5px solid #44445a;color:var(--gold)}'
+    + '.pkc.back.tap{cursor:pointer}.pkc.back.tap:hover{border-color:var(--gold);transform:translateY(-2px)}'
+    + '.pkc.back.sel{border:2px solid var(--gold2);background:linear-gradient(155deg,#2c2516,#19150d);box-shadow:0 0 0 2px rgba(236,215,164,.55);transform:translateY(-2px)}'
+    + '.pknum{position:absolute;top:4px;left:5px;font-style:normal;font-size:10px;font-weight:700;opacity:.55}'
+    + '.pkcr{font:900 clamp(20px,5vw,28px)/1 var(--serif)}.pkcs{font-size:clamp(18px,4.5vw,24px);line-height:1.1;margin-top:2px}'
+    + '.pkc.big .pkcr{font-size:28px}.pkc.big .pkcs{font-size:24px}'
+    + '.pkpat{font-size:26px;opacity:.45}'
+    + '.pksel{position:absolute;top:4px;right:5px;width:20px;height:20px;border-radius:50%;background:var(--gold2);color:#17130a;font:900 12px/20px var(--serif);text-align:center}'
+    + '.pktags{position:absolute;bottom:3px;left:2px;right:2px;display:flex;flex-wrap:wrap;gap:2px;justify-content:center}'
+    + '.pktag{font-size:9px;font-weight:900;padding:1px 4px;border-radius:3px;background:#1a1a24;color:#f2ede2;border:1px solid #444458}'
+    + '.pktag.me{background:var(--g);color:#082016;border-color:var(--g)}'
+    + '.pkres{max-width:560px;margin:0 auto 10px;display:grid;gap:5px}'
+    + '.pkrrow{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:8px 11px;border:1px solid var(--line);border-radius:6px;background:#101016;text-align:left;font-size:13px}'
+    + '.pkrrow.win{border-color:var(--gold2);background:rgba(200,164,92,.1)}.pkrrow.me{border-left:3px solid var(--g)}'
+    + '.pkrn{font-weight:700;color:var(--ink)}.pkrc{color:var(--sub);font-weight:700}.pkrc small{font-weight:400;font-size:11px}'
+    + '.pkrh{color:var(--gold2);font:900 14px/1.2 var(--serif);text-align:right}.pkrh small{display:block;font:400 11px/1.2 sans-serif;color:var(--sub)}'
+    + '.pkacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}'
+    + '.pknote{text-align:center;color:var(--sub);font-size:14px;margin:8px 0}'
+    + '.pkguide{display:grid;gap:5px;text-align:left;max-width:440px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45}'
+    + '.pkguide b{color:var(--gold2)}.pkguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
+    + '.pkrank{max-width:560px;margin:12px auto 0;text-align:left}'
+    + '.pkrank summary{cursor:pointer;list-style:none;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:12.5px;font-weight:700;color:var(--sub);text-align:center}'
+    + '.pkrank summary::-webkit-details-marker{display:none}.pkrank[open] summary{border-color:var(--gold);color:var(--gold2);margin-bottom:6px}'
+    + '.pkrank ol{margin:0;padding:8px 12px 8px 26px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;display:grid;gap:4px;font-size:12.5px}'
+    + '.pkrank li{color:var(--ink)}.pkrank li b{color:var(--gold2);margin-right:6px}.pkrank li span{color:var(--sub)}'
+    + '@media (max-width:480px){.pkgrid{gap:6px}.pkc.big{width:64px;height:86px}.pkc.big .pkcr{font-size:23px}.pkc.big .pkcs{font-size:20px}.pkstp-pill{margin-left:0}.pkrrow{grid-template-columns:1fr auto}.pkrc{grid-column:1 / -1}}';
+
+  api.init = function (h) {
+    A = h;
+    var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s);
+  };
+  api.start = start;
+  api.startSolo = startSolo;
+  api.leave = leave;
+  api.render = render;
+  api.active = function () { return !!(P.R || P.status || P.solo); };
+  api.info = function () {
+    if (!on() || P.solo || !P.R || P.role !== 'A' || !P.made) return null;
+    return { g: 'room', code: P.code, kind: 'poker', rn: P.rn, host: P.name, n: P.ok.length, max: P.max, L: P.rounds, lv: P.memSec, lim: 0, ph: P.ph || '', st: P.go === P.epoch ? 'play' : 'wait' };
+  };
+  api.fromHash = function () {
+    var m = /^#([pq])-([a-z0-9]{4,8})(?:-([a-z0-9]{1,12}))?$/.exec(location.hash || '');
+    if (!m || !A) return false;
+    var watch = m[1] === 'q', code = m[2];
+    if (on() && P.code === code && (P.role === 'S') === watch && (P.R || P.status === 'connecting')) return true;
+    if (watch) { start('S', code); return true; }
+    var s = readSession();
+    if (s && s.code === code && s.name && (s.role === 'A' || s.role === 'B')) { start(s.role, code, { restore: s }); return true; }
+    A.askName(function () { start('B', code, { ph: m[3] || '' }); });
+    return true;
+  };
+  api.boot = function () {
+    if (!A) return false;
+    var s = readSession();
+    if (s && s.role === 'A' && s.made && /^[a-z0-9]{4,8}$/.test(s.code || '')) {
+      start('A', s.code, { restore: s });
+      return true;
+    }
+    var ss = null;
+    try { ss = JSON.parse(sessionStorage.getItem('ssd-pk-solo') || 'null'); } catch (e) {}
+    if (!ss || ss.solo !== 'ai' || !Array.isArray(ss.seats) || ss.seats.length < 2) return false;
+    P = fresh();
+    P.solo = 'ai'; P.role = 'A'; P.name = typeof ss.name === 'string' ? ss.name.slice(0, 8) : (A.myName() || '나');
+    P.max = Math.max(2, Math.min(4, +ss.max || ss.seats.length)); P.rounds = okRounds(ss.rounds); P.memSec = okMem(ss.memSec); P.diff = okDiff(ss.diff); P.seed = +ss.seed || 1;
+    P.epoch = +ss.epoch || 0; P.seats = seatList(ss.seats); P.seatsEp = P.epoch; P.go = P.epoch;
+    var r = obj(ss.rec), c = cleanRec(r); P.rec = { v: +r.v || 0, m: c.m, p: c.p, n: c.n };
+    P.ai = Array.isArray(ss.ai) ? ss.ai : [];
+    P.gKey = typeof ss.gKey === 'string' ? ss.gKey : ''; P.gAt = +ss.gAt || 0;
+    A.setMode('poker');
+    var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'word', 'watch'); b.add('poker');
+    commit();
+    A.say('이전 기억포커 AI 대전으로 돌아왔어요');
+    return true;
+  };
+  api.peek = function () {
+    var d = view();
+    return { phase: d.phase, round: d.round, rounds: d.rounds, me: d.me, need: d.need, score: d.score, n: d.seats ? d.seats.length : 0, role: P.role, sel: P.sel.slice(), winners: d.winners ? d.winners.slice() : [] };
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

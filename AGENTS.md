@@ -1,9 +1,10 @@
 # AGENTS.md — 악마들의 계획 (`susik-sinhodeung`)
 
-빌드 도구 없이 정적 HTML/JS로 동작하는 3종 실시간 멀티플레이·AI 대전 웹 게임 저장소입니다.
+빌드 도구 없이 정적 HTML/JS로 동작하는 4종 실시간 멀티플레이·AI 대전 웹 게임 저장소입니다.
 - **수식신호등**: `index.html` (화면·로직), `net.js` (MQTT 기반 실시간 동기화)
 - **컬러링크**: `link.js` (`rules` 순수 함수 + UI/AI/퍼즐/온라인)
 - **숨은낱말**: `word.js` (`rules` 순수 함수 + UI/AI/온라인), `words/` (사전·벡터 데이터)
+- **기억포커**: `poker.js` (`rules` 순수 함수 + UI/AI/온라인, 4×4 카드 16장 암기 + 공유 3장 5장 족보 대결)
 
 상세 게임 규칙 이력은 [CLAUDE.md](./CLAUDE.md)를 참고하고, 이 파일은 모든 코딩 에이전트가 반드시 지켜야 하는 **운영 규칙·검증 명령·불변조건**의 기준 문서입니다.
 
@@ -35,11 +36,11 @@ npm test               # verify + Chrome 기반 전체 E2E (tests/e2e.js, Chrome
 3. **모바일 연결 끊김 유예 (3분)**
    - 대기실·게임 중 연결 끊김(화면 꺼짐·앱 전환)으로 인한 탈락 기준은 **3분(`180000ms`) 미만으로 줄이지 않는다**.
 4. **결정론적 게임 상태**
-   - 수식신호등(`gen(seeded(seed))`), 컬러링크(`rules.replay`), 숨은낱말(`rules.replay`)은 동일 입력에 대해 모든 기기에서 100% 동일한 결과를 생성해야 한다.
+   - 수식신호등(`gen(seeded(seed))`), 컬러링크(`rules.replay`), 숨은낱말(`rules.replay`), 기억포커(`rules.dealRound`/`rules.replay`)는 동일 입력에 대해 모든 기기에서 100% 동일한 결과를 생성해야 한다.
 5. **컬러링크 특수 맵 SVG 레이어 순서 (`link.js`)**
    - 증명 선 SVG(`.lks`)는 `z-index: 2`, 말(`.lkst`)은 `position: relative; z-index: 3`을 유지해 특수 맵 칸 배경에 가려지지 않게 한다.
 6. **스크립트 캐시 무효화 (`index.html`)**
-   - `net.js`, `link.js`, `word.js` 태그는 모두 동일한 `?v=` 쿼리를 가져야 하며, `npm run release`로 자동 갱신한다.
+   - `net.js`, `link.js`, `word.js`, `poker.js` 태그는 모두 동일한 `?v=` 쿼리를 가져야 하며, `npm run release`로 자동 갱신한다.
 7. **캡처 금지 & 배포 게이트**
    - 스크린샷/캡처 파일은 생성하지 않는다.
    - 커밋과 푸시(`publish → origin/main`)는 **사용자가 명시적으로 요청했을 때만** 수행한다.
@@ -49,6 +50,7 @@ npm test               # verify + Chrome 기반 전체 E2E (tests/e2e.js, Chrome
 
 - `link.js` 규칙·입력 수정 시: `tests/link-rules.js` 및 `tools/verify.js` 검증 추가 후 `npm run release` 통과 확인.
 - `word.js` 규칙·UI 수정 시: `tests/word-rules.js` 및 `tools/verify.js` 검증 추가 후 `npm run release` 통과 확인.
+- `poker.js` 규칙·UI 수정 시: `tests/poker-rules.js` 및 `tools/verify.js` 검증 추가 후 `npm run release` 통과 확인.
 - `index.html` / `net.js` 온라인·UI 흐름 수정 시: `tools/verify.js`와 `tests/e2e.js` 선택자 정합성 확인 후 `npm run release` 통과 확인.
 
 ## 실패 메모리 기록 규칙

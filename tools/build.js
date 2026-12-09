@@ -30,7 +30,7 @@ if (!footerRe.test(html)) {
 html = html.replace(footerRe, `<footer class="ver">최근 배포: ${displayTime}</footer>`);
 
 // 2. 로컬 스크립트 버전 쿼리 갱신
-for (const file of ['net.js', 'link.js', 'word.js']) {
+for (const file of ['net.js', 'link.js', 'word.js', 'poker.js']) {
   const re = new RegExp(`(<script\\s+src="${file.replace('.', '\\.')})(?:\\?v=[^"]*)?("><\\/script>)`);
   if (!re.test(html)) {
     console.error(`실패: index.html에서 ${file} 스크립트 태그를 찾지 못했습니다.`);
