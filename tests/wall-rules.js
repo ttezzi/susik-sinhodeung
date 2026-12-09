@@ -101,6 +101,19 @@ ok('영역 분석: 완전 분리 판정, P0=4칸(최대 2), P1=4칸(최대 4), �
 ok('동점 판정: 총 칸 수가 같으면 가장 넓은 단일 영역(4 > 2)을 가진 P1이 1위',
   rks[1] === 1 && rks[0] === 2);
 
+// 5b. 바둑 집 세기(countTerritory) 검증
+const ct = R.countTerritory(stReg);
+ok('바둑 집 세기(countTerritory): 총 소유 칸 8집 · 빈 땅 41칸 · 플레이어별 1..N 번호 및 큰 방 우선 정렬',
+  ct.totalOwned === 8
+  && ct.emptyCells === 41
+  && ct.seq.length === 8
+  && ct.roomsBySeat[0].length === 2
+  && ct.roomsBySeat[1].length === 1 && ct.roomsBySeat[1][0].size === 4
+  && ct.seq[0].owner === 0 && ct.seq[0].num === 1
+  && ct.seq[3].owner === 0 && ct.seq[3].num === 4
+  && ct.seq[4].owner === 1 && ct.seq[4].num === 1
+  && ct.seq[7].owner === 1 && ct.seq[7].num === 4);
+
 // 6. 2인전 AI 자가 대국 완주 + 결정론 replay 검증
 function simulateGame(seed, n, diff) {
   const recs = Array.from({ length: n }, () => R.newRec());

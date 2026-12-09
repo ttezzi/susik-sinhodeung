@@ -390,26 +390,58 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('벽바둑 2인 AI 대전: 스네이크 배치 완료 후 본 게임(play) 단계로 전환된다',
     wlPlaced2 && wlPlay1.phase === 'play' && wlPlay1.mover === 0);
 
-  // 플레이어 말 선택 → 이동 → 벽 설치
+  // 플레이어 말 선택 → (이동 전 칸막이 미표시) → 이동 → (이동 직후 칸막이 표시) → 벽 설치
   const pieceMatch = wlPaint.board.match(/data-wl="piece" data-p="(\d+)"/);
-  let wlMovedOk = false;
+  let wlMovedOk = false, wlDividerFlowOk = false;
   if (pieceMatch) {
     fireWl('piece', { p: pieceMatch[1] });
+    const noWallBeforeMove = !wlPaint.board.includes('data-wl="wall"');
     const destMatch = wlPaint.board.match(/data-wl="move" data-r="(\d)" data-c="(\d)"/);
     if (destMatch) {
       fireWl('move', { r: destMatch[1], c: destMatch[2] });
       const wallMatch = wlPaint.board.match(/data-wl="wall" data-e="([^"]+)"/);
+      wlDividerFlowOk = noWallBeforeMove && !!wallMatch;
       if (wallMatch) {
         fireWl('wall', { e: wallMatch[1] });
         wlMovedOk = SSDWall.peek().turn >= 1;
       }
     }
   }
-  ok('벽바둑 2인 AI 대전: 말 선택 → 이동 → 인접 벽 설치까지 1턴 착수가 정상 동작한다', wlMovedOk);
+  ok('벽바둑 칸막이 흐름: 말 이동 전에는 칸막이가 숨겨져 있고, 이동 직후 인접 칸막이가 표시된다', wlDividerFlowOk);
+  ok('벽바둑 2인 AI 대전: 말 선택 → 이동 → 인접 칸막이 설치까지 1턴 착수가 정상 동작한다', wlMovedOk);
 
   const savedWl = store['ssd-wl-solo'];
   const bootedWl = !!savedWl && SSDWall.boot() && SSDWall.peek().phase === 'play';
   ok('벽바둑 혼자하기(AI 대전) 새로고침 시 이전 진행 상태가 자동 복구된다', bootedWl);
+  await SSDWall.leave();
+
+  // 벽바둑 종료 시 바둑 집 세기 · 땅 크기 비교 패널 검증 (빠른 AI 자동 완주 → 종료 화면 검증)
+  window.__wlCntMs = 0;
+  window.__wlSeed = wlSeedP0;
+  await SSDWall.startSolo({ max: 2, diff: 'easy', lim: 2 });
+  delete window.__wlSeed;
+  const simRec0 = SSDWall.rules.newRec(), simRec1 = SSDWall.rules.newRec();
+  let simD = SSDWall.rules.replay(wlSeedP0, 2, [simRec0, simRec1], []);
+  let simGuard = 0;
+  while (simD.phase !== 'end' && simGuard < 180) {
+    simGuard++;
+    const sr = simD.mover === 0 ? simRec0 : simRec1;
+    if (simD.phase === 'setup') sr.s[String(simD.setupStep)] = SSDWall.rules.aiSetup(simD.state, simD.mover, 'normal');
+    else sr.m[String(simD.turn)] = SSDWall.rules.aiMove(simD.state, simD.mover, 'normal', simD.breakOnly);
+    simD = SSDWall.rules.replay(wlSeedP0, 2, [simRec0, simRec1], []);
+  }
+  store['ssd-wl-solo'] = JSON.stringify({
+    solo: 'ai', max: 2, lim: 2, diff: 'normal', seed: wlSeedP0, name: '검수자', epoch: 0,
+    seats: [{ p: 'me', n: '검수자' }, { p: 'ai0', n: 'AI 루나' }], rec: simRec0, ai: [{ rec: simRec1 }], gKey: '', gAt: 0
+  });
+  SSDWall.boot();
+  const wlEndOk = SSDWall.peek().phase === 'end'
+    && wlPaint && wlPaint.board.includes('id="wlCompare"')
+    && wlPaint.board.includes('땅 크기 비교 (바둑 집 세기')
+    && wlPaint.board.includes('wlbarall')
+    && (wlPaint.board.includes('wlhnum') || wlPaint.board.includes('wlhbadge'));
+  delete window.__wlCntMs;
+  ok('벽바둑 종료 UI: 바둑 집 세기 번호(.wlhnum/.wlhbadge)와 땅 크기 비교 막대(#wlCompare/.wlbarall)가 표시된다', wlEndOk);
   await SSDWall.leave();
 
   // 3인전 AI 대전 시작 (말 종류 선택 UI 및 벽 부수기 표시 확인)
@@ -427,6 +459,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const wordSrc = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
   const pokerSrc = fs.readFileSync(path.join(root, 'poker.js'), 'utf8');
   const wallSrc = fs.readFileSync(path.join(root, 'wall.js'), 'utf8');
+  ok('벽바둑 판 확대(640px) 및 확대·축소(scale/wlpulse) 애니메이션 제거가 유지되어 있다',
+    wallSrc.includes('.wlwrap{width:100%;max-width:640px') && !wallSrc.includes('scale(') && !wallSrc.includes('wlpulse'));
   ok('수식신호등·컬러링크·숨은낱말·기억포커·벽바둑 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
     html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo'));
   ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(5종 게임 선택 → 인원·옵션)가 구현되어 있다',

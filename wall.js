@@ -416,6 +416,49 @@
     return ws.indexOf(w) >= 0;
   }
 
+  /* 게임 종료 시 바둑 집 세기(계집)용 데이터 생성:
+     - 플레이어별로 확정 구역(방)을 큰 방부터 정렬하고, 각 칸에 1..총집수 번호를 부여
+     - seq: 바둑 계집 순서대로 정렬된 칸 목록 [{ cell, owner, num, roomIdx, roomSize }] */
+  function countTerritory(st) {
+    var reg = analyzeRegions(st);
+    var roomsBySeat = [];
+    for (var s = 0; s < st.n; s++) roomsBySeat.push([]);
+    for (var i = 0; i < reg.comps.length; i++) {
+      var cp = reg.comps[i];
+      if (cp.owner >= 0) {
+        var sortedCells = cp.cells.slice().sort(function (a, b) { return a - b; });
+        roomsBySeat[cp.owner].push({ cells: sortedCells, size: sortedCells.length, startNum: 0, endNum: 0 });
+      }
+    }
+    var seq = [];
+    var cellNum = new Int16Array(N * N);
+    var totalOwned = 0;
+    for (var seat = 0; seat < st.n; seat++) {
+      roomsBySeat[seat].sort(function (a, b) { return b.size - a.size || a.cells[0] - b.cells[0]; });
+      var num = 0;
+      for (var ri = 0; ri < roomsBySeat[seat].length; ri++) {
+        var rm = roomsBySeat[seat][ri];
+        rm.startNum = num + 1;
+        for (var ci = 0; ci < rm.cells.length; ci++) {
+          num++;
+          var ck = rm.cells[ci];
+          cellNum[ck] = num;
+          seq.push({ cell: ck, owner: seat, num: num, roomIdx: ri, roomSize: rm.size });
+        }
+        rm.endNum = num;
+      }
+      totalOwned += num;
+    }
+    return {
+      reg: reg,
+      seq: seq,
+      cellNum: cellNum,
+      roomsBySeat: roomsBySeat,
+      totalOwned: totalOwned,
+      emptyCells: N * N - totalOwned
+    };
+  }
+
   /* 점수·최대 단일 영역 기준 순위 계산 (1등부터, 동점은 공동 순위) */
   function compareScores(scoreA, roomA, scoreB, roomB) {
     if (scoreA !== scoreB) return scoreA - scoreB;
@@ -773,7 +816,7 @@
     validEdge: validEdge, adjEdges: adjEdges, turnOrder: turnOrder,
     initState: initState, cloneState: cloneState, remainingTypes: remainingTypes,
     pieceMoves: pieceMoves, wallOptions: wallOptions, legalMoves: legalMoves,
-    analyzeRegions: analyzeRegions, breakOutMoves: breakOutMoves,
+    analyzeRegions: analyzeRegions, countTerritory: countTerritory, breakOutMoves: breakOutMoves,
     applyMove: applyMove, isValidMove: isValidMove, compareScores: compareScores, ranks: ranksOf,
     aiSetup: aiSetup, evalBoard: evalBoard, aiMove: aiMove,
     newRec: newRec, replay: replay
@@ -793,7 +836,8 @@
       max: 2, lim: 2, epoch: 0, go: -1, seed: 1,
       ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {},
       selPiece: -1, dest: null, brkMode: false, brkChoices: null, setupType: 'sq',
-      gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: [], aiT: null
+      gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: [], aiT: null,
+      cntKey: '', cntStep: 0, cntT: null, popT: null, popReady: false
     };
   }
   var W = fresh(), saved = '';
@@ -877,11 +921,60 @@
   function leftFrac() { var d = view(); return (d.phase === 'setup' || d.phase === 'play') ? msLeft() / turnMs() : 1; }
 
   function clearSel() { W.selPiece = -1; W.dest = null; W.brkMode = false; W.brkChoices = null; }
+  function clearCountTimer() {
+    if (W.cntT) { clearTimeout(W.cntT); W.cntT = null; }
+    if (W.popT) { clearTimeout(W.popT); W.popT = null; }
+  }
+  function scheduleCount() {
+    clearCountTimer();
+    if (!on()) return;
+    var d = view();
+    if (d.phase !== 'end') return;
+    var ct = countTerritory(d.state);
+    if (W.cntStep >= ct.seq.length) {
+      if (!W.popReady) {
+        var waitPop = +window.__wlCntMs === 0 ? 0 : 750;
+        W.popT = setTimeout(function () {
+          W.popT = null;
+          if (!on()) return;
+          W.popReady = true;
+          render();
+        }, waitPop);
+      }
+      return;
+    }
+    var ms = window.__wlCntMs !== undefined ? +window.__wlCntMs : 55;
+    W.cntT = setTimeout(function () {
+      W.cntT = null;
+      if (!on()) return;
+      var cur = view();
+      if (cur.phase !== 'end') return;
+      var ct2 = countTerritory(cur.state);
+      W.cntStep = Math.min(ct2.seq.length, W.cntStep + 1);
+      render();
+      scheduleCount();
+    }, ms);
+  }
 
   function sync() {
     var d = view(), k = '';
     if (d.phase === 'setup') k = 's' + W.epoch + '-' + d.setupStep;
     else if (d.phase === 'play') k = 't' + W.epoch + '-' + d.turn;
+    if (d.phase !== 'end') {
+      clearCountTimer(); W.cntKey = ''; W.cntStep = 0; W.popReady = false;
+    } else {
+      var ek = 'e' + W.epoch + '-' + d.turn + '-' + d.score.join(',');
+      if (W.cntKey !== ek) {
+        W.cntKey = ek;
+        var ct0 = countTerritory(d.state);
+        if (d.alone || !ct0.seq.length || window.__wlCntMs === 0) {
+          W.cntStep = ct0.seq.length; W.popReady = true;
+        } else {
+          W.cntStep = 0; W.popReady = false;
+          scheduleCount();
+        }
+      }
+    }
     if (k === W.gKey) return d;
     var was = W.gKey;
     W.gKey = k; W.gAt = k ? Date.now() : 0;
@@ -894,12 +987,12 @@
         W.brkMode = true;
         A.say('영역이 분리됐어요! 벽 부수기로 탈출하거나 포기(종료)를 선택하세요');
       } else {
-        A.say('내 차례! 말을 움직인 뒤 인접한 변에 벽을 세우세요');
+        A.say('내 차례! 말을 움직인 뒤 칸막이를 세우세요');
       }
     } else if (d.phase === 'end' && was) {
       if (d.alone) A.say('다른 사람이 나가서 게임이 끝났어요', 'win');
-      else if (d.me >= 0 && d.winners.indexOf(d.me) >= 0) A.say(d.winners.length > 1 ? '공동 우승!' : '승리! 가장 넓은 영역을 차지했어요', 'win');
-      else A.say('벽바둑 게임 종료!');
+      else if (d.me >= 0 && d.winners.indexOf(d.me) >= 0) A.say(d.winners.length > 1 ? '공동 우승! 바둑처럼 집을 세어 비교해요' : '승리! 바둑처럼 집을 세어 땅 크기를 비교해요', 'win');
+      else A.say('게임 종료! 바둑처럼 집을 세어 땅 크기를 비교해요');
     }
     return d;
   }
@@ -1059,6 +1152,7 @@
   async function leave() {
     if (A && A.showResult) A.showResult(null);
     if (W.aiT) { clearTimeout(W.aiT); W.aiT = null; }
+    clearCountTimer();
     if (W.R && W.role !== 'S') { W.left = true; push(); await new Promise(function (r) { setTimeout(r, 300); }); }
     try { if (W.unsub) W.unsub(); } catch (e) {}
     try { if (W.R) await W.R.leave(); } catch (e) {}
@@ -1070,34 +1164,119 @@
   function watchUrl() { return location.href.split('#')[0] + '#k-' + W.code; }
 
   /* ---------- 화면 그리기 ---------- */
-  function scoreBarHtml(d) {
+  function scoreBarHtml(d, liveCounts, counting) {
     var st = d.state, rks = ranksOf(d.score, d.maxRoom);
     return '<div class="wlsc">' + d.seats.map(function (s, i) {
       var isTurn = (d.phase === 'setup' || d.phase === 'play') && d.mover === i;
-      var cls = 'wlp' + (i === d.me ? ' me' : '') + (isTurn ? ' turn' : '') + (d.phase === 'end' && d.winners.indexOf(i) >= 0 ? ' win' : '') + ((d.left[i] || isAway(s.p)) ? ' away' : '');
+      var shownScore = counting ? liveCounts[i] : d.score[i];
+      var cls = 'wlp' + (i === d.me ? ' me' : '') + (isTurn ? ' turn' : '') + (d.phase === 'end' && !counting && d.winners.indexOf(i) >= 0 ? ' win' : '') + ((d.left[i] || isAway(s.p)) ? ' away' : '');
       var brkTag = st.n === 3 ? ('<span class="wlbrk' + (st.breaksLeft[i] > 0 ? '' : ' used') + '" title="벽 부수기">' + (st.breaksLeft[i] > 0 ? '💥1' : '💥0') + '</span>') : '';
-      var sub = d.left[i] ? '<small>나감</small>' : isAway(s.p) ? '<small>자리 비움</small>' : (d.phase === 'end' ? '<small class="ok">' + rks[i] + '위 · 최대 ' + d.maxRoom[i] + '칸</small>' : (isTurn ? '<small class="now">차례</small>' : '<small>최대 ' + d.maxRoom[i] + '칸</small>'));
-      return '<span class="' + cls + '"><i class="wldot" style="background:' + PCOLORS[i] + '"></i>' + A.esc(s.n) + ' <b>' + d.score[i] + '</b>' + brkTag + ' ' + sub + '</span>';
+      var sub = d.left[i] ? '<small>나감</small>' : isAway(s.p) ? '<small>자리 비움</small>' : (d.phase === 'end' ? (counting ? '<small class="now">집 세는 중…</small>' : '<small class="ok">' + rks[i] + '위 · 최대 ' + d.maxRoom[i] + '집</small>') : (isTurn ? '<small class="now">차례</small>' : '<small>최대 ' + d.maxRoom[i] + '집</small>'));
+      return '<span class="' + cls + '"><i class="wldot" style="background:' + PCOLORS[i] + '"></i>' + A.esc(s.n) + ' <b>' + shownScore + '집</b>' + brkTag + ' ' + sub + '</span>';
     }).join('') + '</div>';
   }
 
-  function boardHtml(d) {
+  function territoryCompareHtml(d, ct, shownStep) {
+    var totalCells = N * N;
+    var counting = shownStep < ct.seq.length;
+    var liveCounts = [];
+    for (var s = 0; s < d.n; s++) liveCounts.push(0);
+    for (var k = 0; k < shownStep && k < ct.seq.length; k++) liveCounts[ct.seq[k].owner]++;
+    var curEntry = counting && shownStep > 0 ? ct.seq[shownStep - 1] : null;
+    var rks = ranksOf(d.score, d.maxRoom);
+
+    // 49칸 비율 비교 막대
+    var segs = [];
+    var usedSum = 0;
+    for (var si = 0; si < d.n; si++) {
+      var cnt = counting ? liveCounts[si] : d.score[si];
+      usedSum += cnt;
+      if (cnt > 0) {
+        var pct = (cnt / totalCells * 100).toFixed(2);
+        segs.push('<span class="wlbarseg" style="width:' + pct + '%;background:' + PCOLORS[si] + '">' + (cnt >= 4 ? (cnt + '집') : '') + '</span>');
+      }
+    }
+    var remEmpty = Math.max(0, totalCells - usedSum);
+    if (remEmpty > 0) {
+      segs.push('<span class="wlbarseg empty" style="width:' + (remEmpty / totalCells * 100).toFixed(2) + '%">' + (!counting && remEmpty >= 4 ? ('빈 ' + remEmpty) : '') + '</span>');
+    }
+
+    // 순위별 집 세기 비교 카드
+    var ord = d.seats.map(function (seatObj, i) {
+      return { i: i, n: seatObj.n, sc: d.score[i], live: liveCounts[i], mr: d.maxRoom[i], rk: rks[i], rooms: ct.roomsBySeat[i] || [] };
+    });
+    if (!counting) ord.sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
+
+    var rowsHtml = ord.map(function (x) {
+      var val = counting ? x.live : x.sc;
+      var barW = Math.round(val / totalCells * 100);
+      var roomTags = !counting && x.rooms.length
+        ? x.rooms.map(function (rm, idx) {
+            return '<span class="wlrm' + (idx === 0 ? ' big' : '') + '">' + (idx === 0 ? '최대 방 ' : '방 ') + rm.size + '집</span>';
+          }).join('')
+        : (counting ? '<span class="wlrm">계집 중…</span>' : '<span class="wlrm">확정 집 없음</span>');
+      var badge = !counting ? (x.rk === 1 ? '👑 1위' : (x.rk + '위')) : (curEntry && curEntry.owner === x.i ? '▶ 세는 중' : '대기');
+      return '<div class="wlcmprow' + (!counting && x.rk === 1 ? ' win' : '') + (x.i === d.me ? ' me' : '') + '">'
+        + '<div class="wlcmptop"><span class="wlcmpn"><i class="wldot" style="background:' + PCOLORS[x.i] + '"></i><b>' + badge + '</b> ' + A.esc(x.n) + '</span>'
+        + '<strong class="wlcmptot" style="color:' + PCOLORS[x.i] + '">' + val + '집 <small>(' + Math.round(val / totalCells * 100) + '%)</small></strong></div>'
+        + '<div class="wlcmptrack"><span class="wlcmpfill" style="width:' + barW + '%;background:' + PCOLORS[x.i] + '"></span></div>'
+        + '<div class="wlcmprooms">' + roomTags + '</div></div>';
+    }).join('');
+
+    // 승패 차이 요약
+    var diffNote = '';
+    if (!counting && !d.alone && ord.length >= 2) {
+      var top = ord[0], sec = ord[1];
+      if (d.winners.length > 1) {
+        diffNote = '총 ' + top.sc + '집 · 최대 단일 영역 ' + top.mr + '집까지 완전 동률로 공동 우승입니다!';
+      } else if (top.sc === sec.sc) {
+        diffNote = '총 ' + top.sc + '집 동점! 가장 넓은 단일 영역 ' + top.mr + '집 vs ' + sec.mr + '집으로 ' + A.esc(top.n) + ' 님 승리!';
+      } else {
+        diffNote = A.esc(top.n) + ' 님이 ' + A.esc(sec.n) + ' 님보다 +' + (top.sc - sec.sc) + '집 더 넓게 차지했습니다! (빈 땅 ' + ct.emptyCells + '칸)';
+      }
+    } else if (counting) {
+      diffNote = '바둑 계집 진행 중 (' + shownStep + ' / ' + ct.seq.length + '집)';
+    }
+
+    var ctrlBtn = counting
+      ? '<button type="button" class="go sm" data-wl="cntall">한 번에 집 세기 →</button>'
+      : (ct.seq.length ? '<button type="button" class="ghost sm" data-wl="cntreplay">↻ 집 세기 다시 보기</button>' : '');
+
+    return '<div class="wlcmp" id="wlCompare">'
+      + '<div class="wlcmphd"><b>🏁 땅 크기 비교 (바둑 집 세기 · 전체 49칸)</b>' + ctrlBtn + '</div>'
+      + '<div class="wlbarall">' + segs.join('') + '</div>'
+      + '<div class="wlcmplist">' + rowsHtml + '</div>'
+      + (diffNote ? '<p class="wlcmpnote">' + diffNote + '</p>' : '')
+      + '</div>';
+  }
+
+  function boardHtml(d, ct, shownStep) {
     var st = d.state, reg = d.reg;
     var myTurn = d.me >= 0 && d.mover === d.me;
     var pieces = st.pieces.slice();
-    // 이동 미리보기 중이면 선택된 말을 목적지 칸으로 가상 배치
-    var previewPiece = null;
+    var movedFromKey = -1;
+    // 말이 이동한 직후: 선택된 말을 목적지 칸에 고정 배치하고 출발 칸에 흔적 표시
     if (myTurn && d.phase === 'play' && W.selPiece >= 0 && W.dest) {
       pieces = pieces.map(function (p) {
         if (p.id === W.selPiece) {
-          previewPiece = { id: p.id, owner: p.owner, type: p.type, r: W.dest.r, c: W.dest.c };
-          return previewPiece;
+          movedFromKey = cellKey(p.r, p.c);
+          return { id: p.id, owner: p.owner, type: p.type, r: W.dest.r, c: W.dest.c };
         }
         return p;
       });
     }
     var pieceMap = {};
     pieces.forEach(function (p) { pieceMap[cellKey(p.r, p.c)] = p; });
+
+    // 종료 집 세기 표시 맵 (shownStep 까지 카운트된 칸만 번호/선명한 색 표시)
+    var endNumMap = {}, endJustCell = -1;
+    if (d.phase === 'end' && ct) {
+      var lim = Math.min(shownStep, ct.seq.length);
+      for (var ci = 0; ci < lim; ci++) {
+        endNumMap[ct.seq[ci].cell] = ct.seq[ci];
+      }
+      if (lim > 0 && lim < ct.seq.length) endJustCell = ct.seq[lim - 1].cell;
+    }
 
     // 선택된 말의 합법 목적지 맵
     var destMap = {};
@@ -1116,7 +1295,7 @@
       }
     }
 
-    // 이동 확정 후 설치 가능한 인접 벽 맵
+    // 말이 움직인 뒤 설치할 칸막이(벽) 후보 맵
     var wallChoiceMap = {};
     if (myTurn && d.phase === 'play' && W.dest && !W.brkChoices) {
       wallOptions(st, W.dest.r, W.dest.c, W.dest.brk).forEach(function (e) { wallChoiceMap[e] = 1; });
@@ -1143,7 +1322,7 @@
     var lastWall = last && last.w ? last.w : '';
     var lastCell = last && !last.pass ? cellKey(last.setup ? last.r : last.tr, last.setup ? last.c : last.tc) : -1;
 
-    // 13×13 CSS Grid: 짝수 인덱스(0,2..12)는 칸(7개), 홀수 인덱스(1,3..11)는 벽(6개)
+    // 13×13 CSS Grid: 짝수 인덱스(0,2..12)는 칸(7개), 홀수 인덱스(1,3..11)는 칸막이(6개)
     var colsHead = '<div class="wlcols"><span></span>' + COLS.map(function (ch) { return '<span>' + ch + '</span>'; }).join('') + '</div>';
     var grid = [];
     for (var gr = 0; gr < 2 * N - 1; gr++) {
@@ -1156,48 +1335,69 @@
           var ck = cellKey(r, c);
           var pc = pieceMap[ck];
           var own = reg.cellOwner[ck];
-          var bgStyle = own >= 0 ? ' style="background:' + PTINTS[own] + '"' : '';
-          var cls = 'wlcell' + (own >= 0 ? ' own' : '') + (ck === lastCell ? ' last' : '');
+          var endInfo = endNumMap[ck] || null;
+          var bgStyle = '';
+          if (d.phase === 'end') {
+            if (endInfo) bgStyle = ' style="background:' + PTINTS[endInfo.owner] + ';border-color:' + PCOLORS[endInfo.owner] + '"';
+          } else if (own >= 0) {
+            bgStyle = ' style="background:' + PTINTS[own] + '"';
+          }
+          var cls = 'wlcell'
+            + (own >= 0 && d.phase !== 'end' ? ' own' : '')
+            + (d.phase === 'end' && endInfo ? ' counted' : '')
+            + (d.phase === 'end' && own < 0 ? ' neutral' : '')
+            + (ck === endJustCell ? ' justcnt' : '')
+            + (d.phase !== 'end' && ck === lastCell ? ' last' : '')
+            + (ck === movedFromKey ? ' from' : '');
           var isSetupTap = myTurn && d.phase === 'setup' && !pc;
           var isDestTap = myTurn && d.phase === 'play' && !W.dest && !!destMap[ck];
           var isPieceTap = myTurn && d.phase === 'play' && !W.dest && pc && pc.owner === d.me && movableMap[pc.id];
-          var isCancelTap = myTurn && d.phase === 'play' && W.dest && pc && pc.id === W.selPiece;
+          var isOriginCancel = myTurn && d.phase === 'play' && W.dest && ck === movedFromKey;
+          var isMovedSelf = myTurn && d.phase === 'play' && W.dest && pc && pc.id === W.selPiece;
           var attr = '';
           if (isSetupTap) { cls += ' tap setup'; attr = ' data-wl="setup" data-r="' + r + '" data-c="' + c + '"'; }
           else if (isDestTap) { cls += ' tap dest' + ((W.brkMode || d.breakOnly) ? ' brk' : ''); attr = ' data-wl="move" data-r="' + r + '" data-c="' + c + '"'; }
           else if (isPieceTap) { cls += ' tap' + (pc.id === W.selPiece ? ' sel' : ''); attr = ' data-wl="piece" data-p="' + pc.id + '"'; }
-          else if (isCancelTap) { cls += ' sel'; }
+          else if (isOriginCancel) { cls += ' tap'; attr = ' data-wl="cancel"'; }
+          else if (isMovedSelf) { cls += ' sel'; }
           var inner = '';
           if (pc) {
-            var pcls = 'wlpc ' + pc.type + (pc.id === W.selPiece ? ' sel' : '') + (previewPiece && pc.id === previewPiece.id ? ' ghost' : '');
+            var pcls = 'wlpc ' + pc.type + (pc.id === W.selPiece ? ' sel' : '');
             var glyph = pc.type === 'sq' ? '✚' : '↱';
             inner = '<span class="' + pcls + '" style="background:' + PCOLORS[pc.owner] + '" title="' + (pc.type === 'sq' ? '사각 말(직진 1~2칸)' : '원형 말(1칸·꺾기)') + '">' + glyph + '</span>';
+            if (endInfo) inner += '<i class="wlhbadge" style="background:' + PCOLORS[endInfo.owner] + '">' + endInfo.num + '</i>';
+          } else if (endInfo) {
+            inner = '<span class="wlhnum" style="color:' + PCOLORS[endInfo.owner] + '">' + endInfo.num + '</span>';
+          } else if (d.phase === 'end' && own < 0) {
+            inner = '<span class="wlhzero">·</span>';
           } else if (isDestTap) {
             inner = '<span class="wldestdot">' + ((W.brkMode || d.breakOnly) ? '💥' : '') + '</span>';
+          } else if (isOriginCancel) {
+            inner = '<span class="wlfromdot" title="누르면 이동 취소">↩</span>';
           }
           grid.push('<div class="' + cls + '"' + bgStyle + attr + '>' + inner + '</div>');
         } else if (isCellRow && !isCellCol) {
-          // 세로 벽: v_r_c
+          // 세로 칸막이: v_r_c
           var ve = 'v_' + r + '_' + c;
           var vBroken = W.dest && W.dest.brk === ve;
           var vHas = !!st.walls[ve] && !vBroken;
           var vPick = !!wallChoiceMap[ve];
           var vBrkPick = !!brkPickMap[ve];
-          var vcls = 'wlw v' + (vHas ? ' on' : '') + (ve === lastWall ? ' last' : '') + (vPick ? ' pick' : '') + (vBrkPick ? ' brkpick' : '') + (vBroken ? ' broken' : '');
+          var vcls = 'wlw v' + (vHas ? ' on' : '') + (d.phase !== 'end' && ve === lastWall ? ' last' : '') + (vPick ? ' pick' : '') + (vBrkPick ? ' brkpick' : '') + (vBroken ? ' broken' : '');
           var vattr = vPick ? (' data-wl="wall" data-e="' + ve + '"') : vBrkPick ? (' data-wl="brkedge" data-e="' + ve + '"') : '';
           grid.push('<div class="' + vcls + '"' + vattr + '></div>');
         } else if (!isCellRow && isCellCol) {
-          // 가로 벽: h_r_c
+          // 가로 칸막이: h_r_c
           var he = 'h_' + r + '_' + c;
           var hBroken = W.dest && W.dest.brk === he;
           var hHas = !!st.walls[he] && !hBroken;
           var hPick = !!wallChoiceMap[he];
           var hBrkPick = !!brkPickMap[he];
-          var hcls = 'wlw h' + (hHas ? ' on' : '') + (he === lastWall ? ' last' : '') + (hPick ? ' pick' : '') + (hBrkPick ? ' brkpick' : '') + (hBroken ? ' broken' : '');
+          var hcls = 'wlw h' + (hHas ? ' on' : '') + (d.phase !== 'end' && he === lastWall ? ' last' : '') + (hPick ? ' pick' : '') + (hBrkPick ? ' brkpick' : '') + (hBroken ? ' broken' : '');
           var hattr = hPick ? (' data-wl="wall" data-e="' + he + '"') : hBrkPick ? (' data-wl="brkedge" data-e="' + he + '"') : '';
           grid.push('<div class="' + hcls + '"' + hattr + '></div>');
         } else {
-          // 교차점 기둥
+          // 교차점
           grid.push('<div class="wlj"></div>');
         }
       }
@@ -1272,28 +1472,37 @@
         if (W.brkChoices) {
           banner = '<div class="wlrole brk"><span class="wlrb">💥 벽 부수기 방향 선택</span><strong>빨갛게 빛나는 벽 중 부술 벽 1개를 누르세요</strong><small>선택한 벽을 부수고 이동한 뒤 인접한 변에 새 벽을 세웁니다.</small></div>';
         } else if (W.dest) {
-          banner = '<div class="wlrole wall"><span class="wlrb">STEP 2 · 벽 설치</span><strong>이동한 말(' + coordLabel(W.dest.r, W.dest.c) + ') 주변의 빛나는 변을 눌러 벽을 세우세요</strong><small>다른 곳으로 움직이려면 아래 이동 취소를 누르세요.</small></div>';
+          banner = '<div class="wlrole wall"><span class="wlrb">STEP 2 · 칸막이 설치</span><strong>이동한 말(' + coordLabel(W.dest.r, W.dest.c) + ') 주변의 금색 칸막이 중 1곳을 눌러 세우세요</strong><small>출발 칸(↩)이나 아래 이동 취소를 누르면 다른 곳으로 다시 움직일 수 있어요.</small></div>';
         } else if (d.breakOnly) {
           banner = '<div class="wlrole brk"><span class="wlrb">💥 최종 벽 부수기 기회</span><strong>모든 영역이 분리됐어요! 벽을 부수고 탈출하거나 종료하세요</strong><small>남은 벽 부수기(1회)로 다른 구역에 침투할 수 있습니다. 지금 점수가 유리하다면 포기하고 종료하세요.</small></div>';
         } else if (W.selPiece >= 0) {
           var sp = null;
           for (var si = 0; si < st.pieces.length; si++) if (st.pieces[si].id === W.selPiece) { sp = st.pieces[si]; break; }
-          banner = '<div class="wlrole my"><span class="wlrb">STEP 1 · 이동할 칸 선택</span><strong>' + (sp && sp.type === 'sq' ? '□ 사각 말 (직진 1~2칸)' : '○ 원형 말 (1칸·ㄱ자 꺾기)') + ' 이동 칸을 누르세요</strong><small>' + (W.brkMode ? '💥 벽 부수기 활성: 벽 1개를 부수고 건너갈 수 있어요.' : '초록빛 칸을 누른 뒤 인접한 변에 벽을 세웁니다.') + '</small></div>';
+          banner = '<div class="wlrole my"><span class="wlrb">STEP 1 · 이동할 칸 선택</span><strong>' + (sp && sp.type === 'sq' ? '□ 사각 말 (직진 1~2칸)' : '○ 원형 말 (1칸·ㄱ자 꺾기)') + ' 이동 칸을 누르세요</strong><small>' + (W.brkMode ? '💥 벽 부수기 활성: 벽 1개를 부수고 건너갈 수 있어요.' : '이동할 칸을 누르면 그 말 주변에 칸막이 설치 위치가 나타납니다.') + '</small></div>';
         } else {
           banner = '<div class="wlrole my"><span class="wlrb">내 차례</span><strong>움직일 내 말을 먼저 누르세요</strong><small>□ 사각 말은 직진 1~2칸, ○ 원형 말은 1칸 또는 90° 꺾기 이동(제자리 불가).</small></div>';
         }
       } else {
-        banner = '<div class="wlrole wait"><span class="wlrb">상대 차례</span><strong>' + A.esc(moverName) + ' 님이 생각하고 있어요…</strong><small>모든 영역이 벽으로 완전히 분리되면 게임이 끝나고 확정 영역 칸 수로 승부해요.</small></div>';
+        banner = '<div class="wlrole wait"><span class="wlrb">상대 차례</span><strong>' + A.esc(moverName) + ' 님이 생각하고 있어요…</strong><small>모든 영역이 벽으로 완전히 분리되면 게임이 끝나고 바둑처럼 집을 세어 승부해요.</small></div>';
       }
     } else {
       var winNames = d.winners.map(function (i) { return d.seats[i] ? d.seats[i].n : ''; }).join(', ');
-      banner = '<div class="wlrole end"><span class="wlrb">게임 종료</span><strong>' + (d.alone ? '상대가 나가서 경기가 종료됐어요' : (d.winners.length > 1 ? winNames + ' 공동 우승!' : winNames + ' 님 우승!')) + '</strong><small>총 영역 칸 수 → 동점 시 가장 넓은 단일 영역 크기 순으로 순위가 결정돼요.</small></div>';
+      banner = '<div class="wlrole end"><span class="wlrb">게임 종료 · 바둑 집 세기</span><strong>' + (d.alone ? '상대가 나가서 경기가 종료됐어요' : (d.winners.length > 1 ? winNames + ' 공동 우승!' : winNames + ' 님 우승!')) + '</strong><small>각자 차지한 땅에 집 번호가 매겨집니다. 총 집 수 → 동점 시 가장 넓은 단일 영역 순으로 우승해요.</small></div>';
     }
 
-    // 액션 바 (벽 부수기 토글 / 이동 취소 / 종료 동의)
-    var acts = '';
+    // 종료 집 세기 상태 계산
+    var endCt = d.phase === 'end' ? countTerritory(st) : null;
+    var shownStep = endCt ? Math.min(W.cntStep, endCt.seq.length) : 0;
+    var isCounting = !!endCt && shownStep < endCt.seq.length;
+    var liveCounts = [];
+    for (var lc = 0; lc < d.n; lc++) liveCounts.push(0);
+    if (endCt) {
+      for (var li = 0; li < shownStep; li++) liveCounts[endCt.seq[li].owner]++;
+    }
+
+    // 액션 바 (벽 부수기 토글 / 이동 취소 / 종료 동의 — 고정 높이로 판 흔들림 방지)
+    var btns = [];
     if (myTurn && d.phase === 'play') {
-      var btns = [];
       if (W.dest || W.brkChoices) {
         btns.push('<button type="button" class="ghost" data-wl="cancel">↩ 이동 취소</button>');
       } else if (d.breakOnly) {
@@ -1301,15 +1510,15 @@
       } else if (st.n === 3 && st.breaksLeft[d.me] > 0) {
         btns.push('<button type="button" class="wlbrkbtn' + (W.brkMode ? ' on' : '') + '" data-wl="brkmode">💥 벽 부수기 ' + (W.brkMode ? '켜짐 (취소)' : '사용 (1회 남음)') + '</button>');
       }
-      if (btns.length) acts = '<div class="wlacts">' + btns.join('') + '</div>';
     }
-
-    var legend = '<div class="wlleg"><span><b>□ ✚</b> 사각 말: 직진 1~2칸</span><span><b>○ ↱</b> 원형 말: 1칸·90° 꺾기</span><span><i class="wlbar"></i> 공용 벽</span></div>';
-    board = scoreBarHtml(d) + banner + boardHtml(d) + acts + legend;
+    var acts = d.phase === 'play' ? ('<div class="wlacts">' + btns.join('') + '</div>') : '';
+    var cmpHtml = endCt ? territoryCompareHtml(d, endCt, shownStep) : '';
+    var legend = '<div class="wlleg"><span><b>□ ✚</b> 사각 말: 직진 1~2칸</span><span><b>○ ↱</b> 원형 말: 1칸·90° 꺾기</span><span><i class="wlbar"></i> 공용 칸막이</span></div>';
+    board = scoreBarHtml(d, liveCounts, isCounting) + banner + boardHtml(d, endCt, shownStep) + acts + cmpHtml + legend;
 
     var cbtns = [];
     if (d.phase === 'end') {
-      cbtns.push('<button type="button" class="go" data-wl="res">결과 보기</button>');
+      cbtns.push('<button type="button" class="go" data-wl="res">결과 팝업 보기</button>');
       if (W.solo === 'ai' || (W.role === 'A' && W.made)) cbtns.push('<button type="button" class="ghost" data-wl="again">새 게임</button>');
     }
     if (!W.solo && W.role === 'A') cbtns.push('<button type="button" class="ghost" data-wl="copy">관전 링크 복사</button>');
@@ -1320,13 +1529,15 @@
     A.setGauge('wlGauge', leftFrac());
 
     if (A.showResult) {
-      if (W.role !== 'S' && d.phase === 'end') {
+      if (W.role !== 'S' && d.phase === 'end' && W.popReady) {
         var rks = ranksOf(d.score, d.maxRoom);
         var ord = d.seats.map(function (s, i) {
-          return { i: i, n: s.n, sc: d.score[i], mr: d.maxRoom[i], rk: rks[i] };
+          var rms = endCt && endCt.roomsBySeat[i] ? endCt.roomsBySeat[i].map(function (r) { return r.size; }).join('+') : '';
+          return { i: i, n: s.n, sc: d.score[i], mr: d.maxRoom[i], rk: rks[i], rms: rms };
         }).sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
         var listHtml = '<ol>' + ord.map(function (x) {
-          return '<li class="' + (x.i === d.me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + A.esc(x.n) + '</span><em>' + x.sc + '칸 (최대 ' + x.mr + '칸)</em></li>';
+          var rmNote = x.rms ? (' · ' + x.rms) : '';
+          return '<li class="' + (x.i === d.me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + A.esc(x.n) + '</span><em>' + x.sc + '집 (최대 ' + x.mr + rmNote + ')</em></li>';
         }).join('') + '</ol>';
         var winRaw = d.winners.map(function (i) { return d.seats[i] ? d.seats[i].n : ''; }).filter(Boolean);
         var resActs = [];
@@ -1336,7 +1547,7 @@
         A.showResult({
           key: 'wlend-' + (W.code || 'solo') + '-' + W.epoch,
           title: d.alone ? '게임 끝 (상대가 나감)' : (winRaw.join(', ') + ' 님 우승!'),
-          sub: '벽바둑 최종 순위 (' + W.max + '인전 · 총 영역 칸 수 → 최대 단일 영역)',
+          sub: '벽바둑 바둑 집 세기 최종 순위 (' + W.max + '인전 · 총 집 수 → 최대 단일 영역)',
           list: listHtml,
           actions: resActs
         });
@@ -1360,7 +1571,21 @@
       return;
     }
     if (a === 'res' && d.phase === 'end') {
+      var ctR = countTerritory(d.state);
+      clearCountTimer(); W.cntStep = ctR.seq.length; W.popReady = true;
       if (A.reopenResult) A.reopenResult();
+      else render();
+      return;
+    }
+    if (a === 'cntall' && d.phase === 'end') {
+      var ctA = countTerritory(d.state);
+      clearCountTimer(); W.cntStep = ctA.seq.length; W.popReady = false;
+      render();
+      return;
+    }
+    if (a === 'cntreplay' && d.phase === 'end') {
+      clearCountTimer(); W.cntStep = 0; W.popReady = false;
+      render(); scheduleCount();
       return;
     }
     if (a === 'go' && W.role === 'A' && !inGame() && W.ok.length >= W.max) {
@@ -1460,13 +1685,14 @@
   });
 
   var CSS = 'body.wall .pad,body.wall .set{display:none}'
+    + 'body.wall .wrap{max-width:740px}body.wall .box{padding:14px 10px 12px}'
     + '.wlsc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}'
     + '.wlp{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid var(--line);border-radius:18px;font-size:14px;color:var(--ink);background:#101016}'
     + '.wlp b{color:var(--gold2);font:900 16px/1 var(--serif)}.wlp small{color:var(--sub);font-size:11px}.wlp small.now{color:var(--gold2);font-weight:700}.wlp small.ok{color:#7fe0b3}'
     + '.wlp.me{border-color:var(--gold)}.wlp.turn{box-shadow:0 0 0 1px var(--gold2),0 0 12px rgba(200,164,92,.25);background:rgba(200,164,92,.1)}.wlp.win{border-color:var(--gold2);background:rgba(200,164,92,.16)}.wlp.away{opacity:.5}'
     + '.wldot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}'
     + '.wlbrk{font-size:11px;font-weight:900;padding:1px 6px;border-radius:10px;background:rgba(232,90,79,.18);color:#ff9b93;border:1px solid rgba(232,90,79,.45)}.wlbrk.used{opacity:.4;background:transparent;color:var(--sub);border-color:var(--line)}'
-    + '.wlrole{max-width:520px;margin:0 auto 10px;padding:10px 13px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:6px;background:var(--panel2);text-align:left;display:grid;gap:4px}'
+    + '.wlrole{max-width:640px;min-height:76px;align-content:center;margin:0 auto 10px;padding:10px 13px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:6px;background:var(--panel2);text-align:left;display:grid;gap:4px}'
     + '.wlrole.my{border-left-color:var(--g);background:linear-gradient(135deg,rgba(53,201,139,.12),var(--panel2))}'
     + '.wlrole.wall{border-left-color:var(--gold2);background:linear-gradient(135deg,rgba(236,215,164,.14),var(--panel2))}'
     + '.wlrole.brk{border-left-color:#e85a4f;background:linear-gradient(135deg,rgba(232,90,79,.16),var(--panel2))}'
@@ -1474,48 +1700,70 @@
     + '.wlrb{font-size:11px;font-weight:900;color:var(--gold2)}.wlrole.my .wlrb{color:#7fe0b3}.wlrole.brk .wlrb{color:#ff9b93}'
     + '.wlrole strong{font:900 15.5px/1.3 var(--serif);color:var(--ink)}.wlrole small{font-size:12.5px;color:var(--sub);line-height:1.45}'
     + '.wlpick{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}.wlpick span{font-size:12px;color:var(--sub);font-weight:700}'
-    + '.wlwrap{max-width:460px;margin:0 auto 10px;user-select:none}'
-    + '.wlcols{display:grid;grid-template-columns:18px repeat(7,1fr);gap:0;margin-bottom:3px;padding:0 6px;font-size:11px;color:var(--sub);text-align:center;font-weight:700}'
-    + '.wlmain{display:grid;grid-template-columns:18px 1fr;align-items:stretch}'
-    + '.wlrows{display:grid;grid-template-rows:repeat(7,1fr);padding:6px 0;font-size:11px;color:var(--sub);align-items:center;justify-items:center;font-weight:700}'
-    + '.wlgrid{display:grid;grid-template-columns:repeat(6,1fr 12px) 1fr;grid-template-rows:repeat(6,1fr 12px) 1fr;aspect-ratio:1/1;padding:6px;border:2px solid var(--gold);border-radius:10px;background:#0d0d13;box-shadow:0 8px 26px rgba(0,0,0,.45)}'
-    + '.wlcell{position:relative;border-radius:5px;background:#191924;border:1px solid #262636;display:flex;align-items:center;justify-content:center;transition:background .15s,border-color .15s,box-shadow .15s}'
+    + '.wlwrap{width:100%;max-width:640px;margin:0 auto 10px;user-select:none}'
+    + '.wlcols{display:grid;grid-template-columns:20px repeat(7,1fr);gap:0;margin-bottom:4px;padding:0 6px;font-size:12px;color:var(--sub);text-align:center;font-weight:700}'
+    + '.wlmain{display:grid;grid-template-columns:20px 1fr;align-items:stretch}'
+    + '.wlrows{display:grid;grid-template-rows:repeat(7,1fr);padding:6px 0;font-size:12px;color:var(--sub);align-items:center;justify-items:center;font-weight:700}'
+    + '.wlgrid{display:grid;grid-template-columns:repeat(6,1fr 14px) 1fr;grid-template-rows:repeat(6,1fr 14px) 1fr;aspect-ratio:1/1;padding:7px;border:2px solid var(--gold);border-radius:10px;background:#0d0d13;box-shadow:0 8px 26px rgba(0,0,0,.45)}'
+    + '.wlcell{position:relative;border-radius:6px;background:#191924;border:1px solid #262636;display:flex;align-items:center;justify-content:center;transition:background-color .14s,border-color .14s}'
     + '.wlcell.last{box-shadow:inset 0 0 0 1.5px rgba(236,215,164,.55)}'
+    + '.wlcell.from{border:1.5px dashed rgba(236,215,164,.55);background:#151520}'
     + '.wlcell.tap{cursor:pointer}.wlcell.tap.setup:hover{border-color:var(--gold2);background:rgba(200,164,92,.14)}'
     + '.wlcell.tap.dest{border-color:var(--g);background:rgba(53,201,139,.18)!important;box-shadow:inset 0 0 0 1.5px rgba(53,201,139,.65)}'
     + '.wlcell.tap.dest:hover{background:rgba(53,201,139,.3)!important}'
     + '.wlcell.tap.dest.brk{border-color:#e85a4f;background:rgba(232,90,79,.22)!important;box-shadow:inset 0 0 0 1.5px rgba(232,90,79,.75)}'
-    + '.wlcell.sel{border-color:var(--gold2);box-shadow:0 0 0 2px rgba(236,215,164,.6)}'
-    + '.wldestdot{width:14px;height:14px;border-radius:50%;background:rgba(127,224,179,.85);display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1}'
-    + '.wlcell.tap.dest.brk .wldestdot{background:transparent;width:auto;height:auto;font-size:15px}'
-    + '.wlpc{width:76%;height:76%;display:flex;align-items:center;justify-content:center;color:#fff;font:900 clamp(14px,3.8vw,20px)/1 sans-serif;border:2px solid rgba(255,255,255,.82);box-shadow:0 3px 8px rgba(0,0,0,.5);transition:transform .14s,box-shadow .14s}'
-    + '.wlpc.sq{border-radius:6px}.wlpc.ci{border-radius:50%}'
-    + '.wlpc.sel{transform:scale(1.08);box-shadow:0 0 0 3px var(--gold2),0 4px 12px rgba(0,0,0,.6)}'
-    + '.wlpc.ghost{opacity:.82;border-style:dashed;animation:wlpulse 1s ease-in-out infinite}'
-    + '@keyframes wlpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}'
-    + '.wlj{background:#12121a;border-radius:2px}'
-    + '.wlw{position:relative;border-radius:3px;background:#14141d;transition:background .12s,box-shadow .12s,transform .12s}'
+    + '.wlcell.sel{border-color:var(--gold2);box-shadow:0 0 0 2px rgba(236,215,164,.65)}'
+    + '.wlcell.neutral{opacity:.42}.wlcell.justcnt{box-shadow:inset 0 0 0 2px #fff}'
+    + '.wldestdot{width:16px;height:16px;border-radius:50%;background:rgba(127,224,179,.85);display:flex;align-items:center;justify-content:center;font-size:13px;line-height:1}'
+    + '.wlcell.tap.dest.brk .wldestdot{background:transparent;width:auto;height:auto;font-size:17px}'
+    + '.wlfromdot{font-size:16px;font-weight:900;color:var(--gold2);opacity:.78}'
+    + '.wlpc{width:76%;height:76%;display:flex;align-items:center;justify-content:center;color:#fff;font:900 clamp(16px,4.2vw,24px)/1 sans-serif;border:2px solid rgba(255,255,255,.85);box-shadow:0 3px 8px rgba(0,0,0,.5)}'
+    + '.wlpc.sq{border-radius:7px}.wlpc.ci{border-radius:50%}'
+    + '.wlpc.sel{box-shadow:0 0 0 3px var(--gold2),0 3px 10px rgba(0,0,0,.6)}'
+    + '.wlhnum{font:900 clamp(16px,4vw,24px)/1 var(--serif);text-shadow:0 1px 4px rgba(0,0,0,.75)}'
+    + '.wlhzero{font-size:18px;color:var(--sub);opacity:.55}'
+    + '.wlhbadge{position:absolute;top:2px;right:2px;min-width:19px;height:19px;padding:0 4px;border-radius:10px;color:#fff;font:900 11px/19px var(--serif);text-align:center;border:1.5px solid #0d0d13;box-shadow:0 1px 4px rgba(0,0,0,.6)}'
+    + '.wlj{background:transparent}'
+    + '.wlw{position:relative;border-radius:4px;background:transparent;transition:background-color .12s,border-color .12s}'
     + '.wlw.on{background:linear-gradient(180deg,#f0d89a,#c89c48);box-shadow:0 0 8px rgba(200,164,92,.45)}'
     + '.wlw.on.last{background:linear-gradient(180deg,#fff0c2,#e0b052);box-shadow:0 0 12px rgba(255,230,150,.75)}'
     + '.wlw.broken{background:rgba(232,90,79,.28);border:1px dashed #e85a4f}'
-    + '.wlw.pick{cursor:pointer;background:rgba(236,215,164,.42);box-shadow:0 0 10px rgba(236,215,164,.65);animation:wlglow 1.1s ease-in-out infinite}'
-    + '.wlw.pick:hover{background:#f0d89a;transform:scale(1.12);z-index:2}'
-    + '.wlw.pick::after{content:"";position:absolute;inset:-6px}'
-    + '.wlw.brkpick{cursor:pointer;background:rgba(232,90,79,.85);box-shadow:0 0 12px rgba(232,90,79,.9);animation:wlglow .9s ease-in-out infinite;z-index:2}'
-    + '.wlw.brkpick::after{content:"";position:absolute;inset:-6px}'
-    + '@keyframes wlglow{0%,100%{opacity:.7}50%{opacity:1}}'
-    + '.wlacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0 10px}'
+    + '.wlw.pick{cursor:pointer;background:rgba(240,216,154,.55);border:2px solid #fff2c6;box-shadow:0 0 10px rgba(236,215,164,.75);z-index:2}'
+    + '.wlw.pick:hover{background:#f5df9e;border-color:#fff}'
+    + '.wlw.pick::after{content:"";position:absolute;inset:-7px}'
+    + '.wlw.brkpick{cursor:pointer;background:rgba(232,90,79,.85);border:2px solid #ffc7c2;box-shadow:0 0 12px rgba(232,90,79,.9);z-index:2}'
+    + '.wlw.brkpick::after{content:"";position:absolute;inset:-7px}'
+    + '.wlacts{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;min-height:46px;margin:6px 0 8px}'
     + '.wlbrkbtn{padding:8px 14px;border-radius:6px;border:1.5px solid rgba(232,90,79,.6);background:rgba(232,90,79,.14);color:#ffb0a8;font:700 13.5px/1.2 sans-serif;cursor:pointer}'
     + '.wlbrkbtn.on{background:#e85a4f;color:#170a09;border-color:#ff9b93;box-shadow:0 0 12px rgba(232,90,79,.5)}'
+    + '.wlcmp{max-width:640px;margin:10px auto 12px;padding:13px 14px;border:1px solid var(--gold);border-radius:8px;background:linear-gradient(180deg,#151410,#101016);display:grid;gap:10px;text-align:left}'
+    + '.wlcmphd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}'
+    + '.wlcmphd b{font:900 15px/1.2 var(--serif);color:var(--gold2)}'
+    + '.wlcmphd .sm{min-height:34px;padding:0 12px;font-size:12.5px}'
+    + '.wlbarall{display:flex;height:26px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:#0c0c11}'
+    + '.wlbarseg{display:flex;align-items:center;justify-content:center;color:#fff;font:900 12px/1 var(--serif);text-shadow:0 1px 2px rgba(0,0,0,.6);transition:width .12s linear;white-space:nowrap;overflow:hidden}'
+    + '.wlbarseg.empty{background:#232330;color:var(--sub);font-weight:700;text-shadow:none}'
+    + '.wlcmplist{display:grid;gap:8px}'
+    + '.wlcmprow{display:grid;gap:5px;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:#121219}'
+    + '.wlcmprow.win{border-color:var(--gold2);background:rgba(200,164,92,.11)}.wlcmprow.me{border-left:4px solid var(--g)}'
+    + '.wlcmptop{display:flex;align-items:baseline;justify-content:space-between;gap:8px}'
+    + '.wlcmpn{display:inline-flex;align-items:center;gap:6px;font-size:14.5px;color:var(--ink)}.wlcmpn b{color:var(--gold2);font-family:var(--serif)}'
+    + '.wlcmptot{font:900 18px/1 var(--serif)}.wlcmptot small{font:400 12px/1 sans-serif;color:var(--sub)}'
+    + '.wlcmptrack{height:9px;border-radius:5px;background:#0b0b10;overflow:hidden;border:1px solid #262634}'
+    + '.wlcmpfill{display:block;height:100%;border-radius:5px;transition:width .12s linear}'
+    + '.wlcmprooms{display:flex;flex-wrap:wrap;gap:5px}'
+    + '.wlrm{font-size:11.5px;padding:2px 7px;border-radius:10px;background:#1b1b26;border:1px solid #2f2f40;color:var(--sub)}'
+    + '.wlrm.big{color:var(--gold2);border-color:rgba(200,164,92,.45);background:rgba(200,164,92,.12);font-weight:700}'
+    + '.wlcmpnote{margin:0;font-size:13px;color:var(--gold2);text-align:center;font-weight:700}'
     + '.wlleg{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;font-size:12px;color:var(--sub);margin:6px 0 8px}'
     + '.wlleg b{color:var(--gold2)}.wlbar{display:inline-block;width:16px;height:5px;border-radius:2px;background:linear-gradient(90deg,#f0d89a,#c89c48);vertical-align:middle;margin-right:3px}'
     + '.wllist{display:grid;gap:6px;width:100%;max-width:340px;margin:8px auto}'
     + '.wlseat{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:#101016;font-size:14px}'
     + '.wlseat small{margin-left:auto;color:var(--gold2);font-size:11px;font-weight:700}'
     + '.wlnote{text-align:center;color:var(--sub);font-size:13.5px;margin:6px 0}'
-    + '.wlguide{display:grid;gap:5px;text-align:left;max-width:420px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45;margin:6px auto}'
+    + '.wlguide{display:grid;gap:5px;text-align:left;max-width:460px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45;margin:6px auto}'
     + '.wlguide b{color:var(--gold2)}.wlguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
-    + '@media (max-width:440px){.wlgrid{grid-template-columns:repeat(6,1fr 9px) 1fr;grid-template-rows:repeat(6,1fr 9px) 1fr;padding:4px}}';
+    + '@media (max-width:480px){body.wall .wrap{padding-left:6px;padding-right:6px}body.wall .box{padding:10px 6px}.wlgrid{grid-template-columns:repeat(6,1fr 11px) 1fr;grid-template-rows:repeat(6,1fr 11px) 1fr;padding:5px}}';
 
   api.init = function (h) {
     A = h;
