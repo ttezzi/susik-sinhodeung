@@ -29,7 +29,7 @@ ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
   try { new Function(scriptMatch[1]); return true; } catch (e) { console.error(e); return false; }
 })());
 
-for (const f of ['net.js', 'link.js', 'word.js', 'poker.js']) {
+for (const f of ['net.js', 'link.js', 'word.js', 'poker.js', 'wall.js']) {
   const full = path.join(root, f);
   const exists = fs.existsSync(full);
   let synOk = false;
@@ -40,13 +40,13 @@ for (const f of ['net.js', 'link.js', 'word.js', 'poker.js']) {
   ok(`${f} 파일 존재 · JS 문법 · 캐시 버전 쿼리 확인`, exists && synOk && !!tagMatch, tagMatch ? 'v=' + tagMatch[1] : '버전 쿼리 없음');
 }
 
-const versions = [...html.matchAll(/<script\s+src="(?:net|link|word|poker)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
-ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 4 && new Set(versions).size === 1, versions[0] || '');
+const versions = [...html.matchAll(/<script\s+src="(?:net|link|word|poker|wall)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
+ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 5 && new Set(versions).size === 1, versions[0] || '');
 ok('하단 최근 배포 시각(.ver)이 포함되어 있다', /<footer class="ver">최근 배포: \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(KST\)<\/footer>/.test(html));
 ok('상단 고정 시간 게이지(#topGauge) 요소가 존재한다', /<div class="topgauge" id="topGauge" hidden><\/div>/.test(html));
 
 console.log('\n=== 2단계: 게임 규칙 단위 검수 ===');
-for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js']) {
+for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js']) {
   let ran = false, summary = '';
   try {
     const out = execFileSync(process.execPath, [path.join(root, testFile)], { encoding: 'utf8' });
@@ -328,12 +328,109 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('기억포커 혼자하기(AI 대전) 새로고침 시 이전 라운드 상태로 자동 복구된다', bootedPk);
   await SSDPoker.leave();
 
+  // 벽바둑 AI 대전 모듈 로드 및 실전 진행(2인 배치 → AI 자동 배치 → 본 게임 이동·벽 설치 → 3인 벽 부수기 UI → 새로고침 복구) 검증
+  let wlClick = null;
+  const origAdd3 = global.document.addEventListener;
+  global.document.addEventListener = (ev, fn) => { if (ev === 'click') wlClick = fn; };
+  delete require.cache[require.resolve(path.join(root, 'wall.js'))];
+  const SSDWall = require(path.join(root, 'wall.js'));
+  global.document.addEventListener = origAdd3;
+  ok('SSDWall.startSolo 함수가 정상 노출되어 있다', typeof SSDWall.startSolo === 'function');
+
+  let wlPaint = null;
+  SSDWall.init({
+    paint: (who, board, ctrl, info) => { wlPaint = { who, board, ctrl, info }; },
+    say: () => {},
+    esc: s => String(s),
+    getRoom: async () => null,
+    newCode: () => 'wlcd',
+    gauge: (id) => `<span class="gauge" id="${id}"><i></i></span>`,
+    setGauge: () => {},
+    dclock: () => '02:00',
+    limMs: m => m * 60000,
+    showList: () => {},
+    askName: () => {},
+    showResult: () => {},
+    reopenResult: () => {},
+    openMake: () => {},
+    confirmNav: () => {},
+    getMode: () => mode,
+    setMode: m => { mode = m; },
+    myName: () => '검수자',
+    leaveOthers: async () => {}
+  });
+
+  // 2인전 AI 대전 시작 (플레이어가 선공이 되는 시드 선택)
+  let wlSeedP0 = 1;
+  for (let s = 1; s <= 20; s++) {
+    if (SSDWall.rules.turnOrder(s, 2)[0] === 0) { wlSeedP0 = s; break; }
+  }
+  window.__wlSeed = wlSeedP0;
+  await SSDWall.startSolo({ max: 2, diff: 'normal', lim: 2 });
+  delete window.__wlSeed;
+  const wlS1 = SSDWall.peek();
+  ok('벽바둑 2인 AI 대전: 초기 배치 단계(7×7 격자 · 사전 배치 원형 말 4개)가 정상 렌더링된다',
+    wlS1.phase === 'setup' && wlS1.mover === 0 && wlPaint && wlPaint.board.includes('id="wlGrid"') && (wlPaint.board.match(/class="wlpc ci"/g) || []).length === 4);
+
+  const fireWl = (a, ds = {}) => wlClick && wlClick({ target: { closest: () => ({ dataset: Object.assign({ wl: a }, ds), disabled: false }) } });
+  // P0 첫 사각 말 (3,3) 배치 → AI가 2개 연속 배치 → P0 마지막 사각 말 (3,2) 배치 → 본 게임 진입
+  fireWl('setup', { r: '3', c: '3' });
+  await new Promise(r => setTimeout(r, 1500));
+  const wlAfterAiSetup = SSDWall.peek();
+  let wlPlaced2 = false;
+  if (wlAfterAiSetup.phase === 'setup' && wlAfterAiSetup.mover === 0) {
+    // 빈 칸 찾아서 두 번째 사각 말 배치
+    const setupMatch = wlPaint.board.match(/data-wl="setup" data-r="(\d)" data-c="(\d)"/);
+    if (setupMatch) {
+      fireWl('setup', { r: setupMatch[1], c: setupMatch[2] });
+      wlPlaced2 = true;
+    }
+  }
+  const wlPlay1 = SSDWall.peek();
+  ok('벽바둑 2인 AI 대전: 스네이크 배치 완료 후 본 게임(play) 단계로 전환된다',
+    wlPlaced2 && wlPlay1.phase === 'play' && wlPlay1.mover === 0);
+
+  // 플레이어 말 선택 → 이동 → 벽 설치
+  const pieceMatch = wlPaint.board.match(/data-wl="piece" data-p="(\d+)"/);
+  let wlMovedOk = false;
+  if (pieceMatch) {
+    fireWl('piece', { p: pieceMatch[1] });
+    const destMatch = wlPaint.board.match(/data-wl="move" data-r="(\d)" data-c="(\d)"/);
+    if (destMatch) {
+      fireWl('move', { r: destMatch[1], c: destMatch[2] });
+      const wallMatch = wlPaint.board.match(/data-wl="wall" data-e="([^"]+)"/);
+      if (wallMatch) {
+        fireWl('wall', { e: wallMatch[1] });
+        wlMovedOk = SSDWall.peek().turn >= 1;
+      }
+    }
+  }
+  ok('벽바둑 2인 AI 대전: 말 선택 → 이동 → 인접 벽 설치까지 1턴 착수가 정상 동작한다', wlMovedOk);
+
+  const savedWl = store['ssd-wl-solo'];
+  const bootedWl = !!savedWl && SSDWall.boot() && SSDWall.peek().phase === 'play';
+  ok('벽바둑 혼자하기(AI 대전) 새로고침 시 이전 진행 상태가 자동 복구된다', bootedWl);
+  await SSDWall.leave();
+
+  // 3인전 AI 대전 시작 (말 종류 선택 UI 및 벽 부수기 표시 확인)
+  let wl3Seed = 1;
+  for (let s = 1; s <= 20; s++) {
+    if (SSDWall.rules.turnOrder(s, 3)[0] === 0) { wl3Seed = s; break; }
+  }
+  window.__wlSeed = wl3Seed;
+  await SSDWall.startSolo({ max: 3, diff: 'easy', lim: 2 });
+  delete window.__wlSeed;
+  ok('벽바둑 3인 AI 대전: 빈 보드 · 말 종류 선택(사각/원형) · 벽 부수기(💥1) 배지가 표시된다',
+    SSDWall.peek().phase === 'setup' && wlPaint && wlPaint.board.includes('data-wl="stype"') && wlPaint.board.includes('💥1'));
+  await SSDWall.leave();
+
   const wordSrc = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
   const pokerSrc = fs.readFileSync(path.join(root, 'poker.js'), 'utf8');
-  ok('수식신호등·컬러링크·숨은낱말·기억포커 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
-    html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo'));
-  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(4종 게임 선택 → 인원·옵션)가 구현되어 있다',
-    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-mkgame="poker"') && html.includes('STEP 2 / 2'));
+  const wallSrc = fs.readFileSync(path.join(root, 'wall.js'), 'utf8');
+  ok('수식신호등·컬러링크·숨은낱말·기억포커·벽바둑 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
+    html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo'));
+  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(5종 게임 선택 → 인원·옵션)가 구현되어 있다',
+    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-mkgame="poker"') && html.includes('data-mkgame="wall"') && html.includes('STEP 2 / 2'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

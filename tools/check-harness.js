@@ -76,6 +76,7 @@ ok('낱말 자료 라이선스 출처 표기(fastText · open-korean-text)가 �
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const linkJs = fs.readFileSync(path.join(root, 'link.js'), 'utf8');
 const pokerJs = fs.readFileSync(path.join(root, 'poker.js'), 'utf8');
+const wallJs = fs.readFileSync(path.join(root, 'wall.js'), 'utf8');
 
 // 4a. 3분(180000ms) 이상 연결 끊김 유예 유지
 function awayValue(src) {
@@ -87,8 +88,9 @@ const aways = [
   ['link.js', awayValue(linkJs)],
   ['word.js', awayValue(wordJs)],
   ['poker.js', awayValue(pokerJs)],
+  ['wall.js', awayValue(wallJs)],
 ];
-ok('4개 게임 모두 모바일 연결 끊김 유예(AWAY_MS)가 180000ms(3분) 이상이다',
+ok('5개 게임 모두 모바일 연결 끊김 유예(AWAY_MS)가 180000ms(3분) 이상이다',
   aways.every(([, v]) => v >= 180000),
   aways.map(([n, v]) => `${n}=${v}`).join(', '));
 

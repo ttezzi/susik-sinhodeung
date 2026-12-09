@@ -1,0 +1,1577 @@
+/* 벽바둑(Wall Baduk): 7×7 격자판에서 사각 말(직진 1~2칸)과 원형 말(1칸 또는 ㄱ자 꺾기)을 이동한 뒤
+   인접한 변에 벽을 세워 내 말의 영역을 가장 넓게 만드는 2~3인 추상 전략 게임.
+   - 앞부분 rules 는 화면 없이 도는 순수 함수다(tests/wall-rules.js 가 node 로 검사한다)
+   - 2인전: 각자 원형 말 2개(사전 고정 배치) + 사각 말 2개(스네이크 배치), 벽 부수기 없음
+   - 3인전: 각자 사각 말 1개 + 원형 말 1개(빈 판에서 스네이크 배치), 1인 1회 벽 부수기 사용 가능
+   - 온라인(2~3인 + 관전)과 혼자하기(AI 대전 2~3인, 쉬움/보통/어려움)를 모두 지원한다 */
+(function (root) {
+  'use strict';
+  var N = 7, MAXP = 3;
+  var COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+  var DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  var PCOLORS = ['#e85a4f', '#3b9eff', '#2ec995'];
+  var PTINTS = ['rgba(232,90,79,.22)', 'rgba(59,158,255,.22)', 'rgba(46,201,149,.22)'];
+  var PNAMES_COLOR = ['레드', '블루', '그린'];
+
+  /* ---------- 결정론 난수 · 좌표/경계 유틸 ---------- */
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function inBounds(r, c) { return r >= 0 && r < N && c >= 0 && c < N; }
+  function cellKey(r, c) { return r * N + c; }
+  function coordLabel(r, c) { return COLS[c] + (r + 1); }
+
+  /* 두 인접 칸 사이의 공용 벽 ID ('h_r_c': (r,c)-(r+1,c), 'v_r_c': (r,c)-(r,c+1)) */
+  function edgeBetween(r1, c1, r2, c2) {
+    if (!inBounds(r1, c1) || !inBounds(r2, c2)) return '';
+    var dr = r2 - r1, dc = c2 - c1;
+    if (dr === 1 && dc === 0) return 'h_' + r1 + '_' + c1;
+    if (dr === -1 && dc === 0) return 'h_' + r2 + '_' + c2;
+    if (dr === 0 && dc === 1) return 'v_' + r1 + '_' + c1;
+    if (dr === 0 && dc === -1) return 'v_' + r2 + '_' + c2;
+    return '';
+  }
+  function validEdge(e) {
+    if (typeof e !== 'string') return false;
+    var m = /^([hv])_(\d)_(\d)$/.exec(e);
+    if (!m) return false;
+    var r = +m[2], c = +m[3];
+    return m[1] === 'h' ? (r >= 0 && r < N - 1 && c >= 0 && c < N) : (r >= 0 && r < N && c >= 0 && c < N - 1);
+  }
+  function adjEdges(r, c) {
+    var out = [];
+    if (r > 0) out.push({ edge: 'h_' + (r - 1) + '_' + c, dir: 'top' });
+    if (r < N - 1) out.push({ edge: 'h_' + r + '_' + c, dir: 'bot' });
+    if (c > 0) out.push({ edge: 'v_' + r + '_' + (c - 1), dir: 'left' });
+    if (c < N - 1) out.push({ edge: 'v_' + r + '_' + c, dir: 'right' });
+    return out;
+  }
+
+  /* 씨앗값 기반 결정론적 턴 순서 생성 */
+  function turnOrder(seed, n) {
+    var arr = [], i, j, tmp;
+    for (i = 0; i < n; i++) arr.push(i);
+    var rnd = mulberry32(((+seed || 1) * 2654435761) >>> 0);
+    for (i = n - 1; i > 0; i--) {
+      j = Math.floor(rnd() * (i + 1));
+      tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  /* 초기 빈 상태 생성 (2인전: 원형 말 각 2개 사전 배치 / 3인전: 빈 보드 시작) */
+  function initState(seed, n) {
+    n = n === 3 ? 3 : 2;
+    var order = turnOrder(seed, n);
+    var pieces = [];
+    var setupPlan = [];
+    if (n === 2) {
+      // 2인전: 선공(order[0]) 원형 말 B2(1,1)·F6(5,5), 후공(order[1]) 원형 말 F2(1,5)·B6(5,1) 사전 배치
+      var p0 = order[0], p1 = order[1];
+      pieces.push({ id: 0, owner: p0, type: 'ci', r: 1, c: 1 });
+      pieces.push({ id: 1, owner: p0, type: 'ci', r: 5, c: 5 });
+      pieces.push({ id: 2, owner: p1, type: 'ci', r: 1, c: 5 });
+      pieces.push({ id: 3, owner: p1, type: 'ci', r: 5, c: 1 });
+      // 남은 사각 말 2개씩 스네이크 순서 배치 (선→후→후→선)
+      setupPlan = [
+        { seat: p0, fixedType: 'sq' },
+        { seat: p1, fixedType: 'sq' },
+        { seat: p1, fixedType: 'sq' },
+        { seat: p0, fixedType: 'sq' }
+      ];
+    } else {
+      // 3인전: 빈 보드에서 스네이크 순서 배치 (1→2→3→3→2→1), 각자 사각 1 + 원형 1
+      setupPlan = [
+        { seat: order[0], fixedType: '' },
+        { seat: order[1], fixedType: '' },
+        { seat: order[2], fixedType: '' },
+        { seat: order[2], fixedType: '' },
+        { seat: order[1], fixedType: '' },
+        { seat: order[0], fixedType: '' }
+      ];
+    }
+    var breaksLeft = [];
+    for (var i = 0; i < n; i++) breaksLeft.push(n === 3 ? 1 : 0);
+    return {
+      n: n,
+      order: order,
+      pieces: pieces,
+      walls: {},
+      breaksLeft: breaksLeft,
+      setupPlan: setupPlan,
+      setupIdx: 0,
+      turnIdx: 0,
+      orderPos: 0,
+      lastAction: null
+    };
+  }
+
+  function cloneState(st) {
+    var w = {};
+    for (var k in st.walls) if (st.walls[k]) w[k] = 1;
+    return {
+      n: st.n,
+      order: st.order.slice(),
+      pieces: st.pieces.map(function (p) { return { id: p.id, owner: p.owner, type: p.type, r: p.r, c: p.c }; }),
+      walls: w,
+      breaksLeft: st.breaksLeft.slice(),
+      setupPlan: st.setupPlan,
+      setupIdx: st.setupIdx,
+      turnIdx: st.turnIdx,
+      orderPos: st.orderPos,
+      lastAction: st.lastAction
+    };
+  }
+
+  function occupiedMap(pieces) {
+    var m = {};
+    for (var i = 0; i < pieces.length; i++) m[cellKey(pieces[i].r, pieces[i].c)] = pieces[i];
+    return m;
+  }
+
+  /* 3인전 배치 시 해당 플레이어가 아직 배치하지 않은 말 종류 목록 */
+  function remainingTypes(st, seat) {
+    var hasSq = false, hasCi = false;
+    for (var i = 0; i < st.pieces.length; i++) {
+      if (st.pieces[i].owner !== seat) continue;
+      if (st.pieces[i].type === 'sq') hasSq = true;
+      if (st.pieces[i].type === 'ci') hasCi = true;
+    }
+    var out = [];
+    if (!hasSq) out.push('sq');
+    if (!hasCi) out.push('ci');
+    return out;
+  }
+
+  /* 특정 말의 도달 가능한 이동 후보 목록 반환: [{ r, c, brk }]
+     - allowBreak=false: 벽을 통과하지 않는 일반 이동 (brk: '')
+     - allowBreak=true: 정확히 1개의 벽을 부수며 이동하는 후보 (brk: edgeId) */
+  function pieceMoves(st, piece, allowBreak) {
+    var occ = occupiedMap(st.pieces);
+    var walls = st.walls;
+    var r = piece.r, c = piece.c;
+    var seen = {}, out = [];
+    function add(nr, nc, brk) {
+      var k = nr + ',' + nc + ',' + (brk || '');
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push({ r: nr, c: nc, brk: brk || '' });
+    }
+    var i, d, d2, r1, c1, r2, c2, e1, e2, w1, w2;
+    if (piece.type === 'sq') {
+      // 사각 말: 상하좌우 한 방향으로 곧게 1칸 또는 2칸 직진 (꺾기·제자리 불가)
+      for (i = 0; i < 4; i++) {
+        d = DIRS[i];
+        r1 = r + d[0]; c1 = c + d[1];
+        if (!inBounds(r1, c1) || occ[cellKey(r1, c1)]) continue;
+        e1 = edgeBetween(r, c, r1, c1);
+        w1 = !!walls[e1];
+        if (!allowBreak) {
+          if (w1) continue;
+          add(r1, c1, '');
+          r2 = r1 + d[0]; c2 = c1 + d[1];
+          if (inBounds(r2, c2) && !occ[cellKey(r2, c2)]) {
+            e2 = edgeBetween(r1, c1, r2, c2);
+            if (!walls[e2]) add(r2, c2, '');
+          }
+        } else {
+          if (w1) {
+            add(r1, c1, e1);
+            r2 = r1 + d[0]; c2 = c1 + d[1];
+            if (inBounds(r2, c2) && !occ[cellKey(r2, c2)]) {
+              e2 = edgeBetween(r1, c1, r2, c2);
+              if (!walls[e2]) add(r2, c2, e1);
+            }
+          } else {
+            r2 = r1 + d[0]; c2 = c1 + d[1];
+            if (inBounds(r2, c2) && !occ[cellKey(r2, c2)]) {
+              e2 = edgeBetween(r1, c1, r2, c2);
+              if (walls[e2]) add(r2, c2, e2);
+            }
+          }
+        }
+      }
+    } else {
+      // 원형 말: 상하좌우 1칸 이동, 또는 1칸 이동 후 좌·우 90도 꺾어 1칸 이동 (직진 2칸·제자리 불가)
+      for (i = 0; i < 4; i++) {
+        d = DIRS[i];
+        r1 = r + d[0]; c1 = c + d[1];
+        if (!inBounds(r1, c1) || occ[cellKey(r1, c1)]) continue;
+        e1 = edgeBetween(r, c, r1, c1);
+        w1 = !!walls[e1];
+        var turns = d[0] !== 0 ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]];
+        if (!allowBreak) {
+          if (w1) continue;
+          add(r1, c1, '');
+          for (var j = 0; j < 2; j++) {
+            d2 = turns[j];
+            r2 = r1 + d2[0]; c2 = c1 + d2[1];
+            if (!inBounds(r2, c2) || occ[cellKey(r2, c2)]) continue;
+            e2 = edgeBetween(r1, c1, r2, c2);
+            if (!walls[e2]) add(r2, c2, '');
+          }
+        } else {
+          if (w1) {
+            add(r1, c1, e1);
+            for (var j2 = 0; j2 < 2; j2++) {
+              d2 = turns[j2];
+              r2 = r1 + d2[0]; c2 = c1 + d2[1];
+              if (!inBounds(r2, c2) || occ[cellKey(r2, c2)]) continue;
+              e2 = edgeBetween(r1, c1, r2, c2);
+              if (!walls[e2]) add(r2, c2, e1);
+            }
+          } else {
+            for (var j3 = 0; j3 < 2; j3++) {
+              d2 = turns[j3];
+              r2 = r1 + d2[0]; c2 = c1 + d2[1];
+              if (!inBounds(r2, c2) || occ[cellKey(r2, c2)]) continue;
+              e2 = edgeBetween(r1, c1, r2, c2);
+              if (walls[e2]) add(r2, c2, e2);
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /* 이동한 위치 (r, c) 에서 설치 가능한 빈 벽 목록 반환.
+     벽 부수기 직후에는 방금 부순 벽(brk)은 가급적 제외하되, 유일한 빈 변이면 허용해 교착 방지 */
+  function wallOptions(st, r, c, brk) {
+    var adj = adjEdges(r, c), out = [], fallback = [];
+    for (var i = 0; i < adj.length; i++) {
+      var e = adj[i].edge;
+      if (st.walls[e] && e !== brk) continue;
+      if (brk && e === brk) fallback.push(e);
+      else out.push(e);
+    }
+    return out.length ? out : fallback;
+  }
+
+  /* 특정 플레이어의 전체 합법 수 목록 반환 */
+  function legalMoves(st, seat, includeBreak) {
+    var out = [], canBrk = !!includeBreak && st.breaksLeft[seat] > 0;
+    for (var i = 0; i < st.pieces.length; i++) {
+      var pc = st.pieces[i];
+      if (pc.owner !== seat) continue;
+      var norm = pieceMoves(st, pc, false);
+      for (var m = 0; m < norm.length; m++) {
+        var ws = wallOptions(st, norm[m].r, norm[m].c, '');
+        for (var k = 0; k < ws.length; k++) {
+          out.push({ p: pc.id, tr: norm[m].r, tc: norm[m].c, w: ws[k], brk: '' });
+        }
+      }
+      if (canBrk) {
+        var brks = pieceMoves(st, pc, true);
+        for (var b = 0; b < brks.length; b++) {
+          var bws = wallOptions(st, brks[b].r, brks[b].c, brks[b].brk);
+          for (var bk = 0; bk < bws.length; bk++) {
+            out.push({ p: pc.id, tr: brks[b].r, tc: brks[b].c, w: bws[bk], brk: brks[b].brk });
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /* 연결 영역(컴포넌트) 및 점수 계산
+     - cellOwner[0..48]: 순수 확정 영역이면 seat(0..n-1), 공유/미확정 영역이면 -1, 빈 구역이면 -2
+     - score[seat]: 내 말만 포함된 확정 영역들의 총 칸 수
+     - maxRoom[seat]: 내 확정 영역 중 가장 넓은 단일 구역의 칸 수
+     - separated: 두 명 이상의 말이 섞인 구역이 하나도 없으면 true */
+  function analyzeRegions(st) {
+    var vis = new Uint8Array(N * N);
+    var cellOwner = new Int8Array(N * N);
+    var cellComp = new Int8Array(N * N);
+    for (var z = 0; z < N * N; z++) { cellOwner[z] = -2; cellComp[z] = -1; }
+    var pieceAt = {};
+    for (var pi = 0; pi < st.pieces.length; pi++) {
+      pieceAt[cellKey(st.pieces[pi].r, st.pieces[pi].c)] = st.pieces[pi];
+    }
+    var score = [], maxRoom = [], rooms = [];
+    for (var s = 0; s < st.n; s++) { score.push(0); maxRoom.push(0); rooms.push([]); }
+    var comps = [], contestedCount = 0;
+
+    for (var r = 0; r < N; r++) {
+      for (var c = 0; c < N; c++) {
+        var start = cellKey(r, c);
+        if (vis[start]) continue;
+        var q = [start], head = 0, cells = [], owners = {};
+        vis[start] = 1;
+        while (head < q.length) {
+          var cur = q[head++];
+          cells.push(cur);
+          var pc = pieceAt[cur];
+          if (pc) owners[pc.owner] = 1;
+          var cr = Math.floor(cur / N), cc = cur % N;
+          for (var d = 0; d < 4; d++) {
+            var nr = cr + DIRS[d][0], nc = cc + DIRS[d][1];
+            if (!inBounds(nr, nc)) continue;
+            var nk = cellKey(nr, nc);
+            if (vis[nk]) continue;
+            if (st.walls[edgeBetween(cr, cc, nr, nc)]) continue;
+            vis[nk] = 1;
+            q.push(nk);
+          }
+        }
+        var oList = Object.keys(owners).map(Number);
+        var cid = comps.length;
+        var own = oList.length === 1 ? oList[0] : (oList.length > 1 ? -1 : -2);
+        if (own === -1) contestedCount++;
+        if (own >= 0) {
+          score[own] += cells.length;
+          if (cells.length > maxRoom[own]) maxRoom[own] = cells.length;
+          rooms[own].push(cells.length);
+        }
+        for (var ci = 0; ci < cells.length; ci++) {
+          cellOwner[cells[ci]] = own;
+          cellComp[cells[ci]] = cid;
+        }
+        comps.push({ id: cid, cells: cells, owner: own, owners: oList });
+      }
+    }
+    return {
+      cellOwner: cellOwner,
+      cellComp: cellComp,
+      comps: comps,
+      score: score,
+      maxRoom: maxRoom,
+      rooms: rooms,
+      separated: contestedCount === 0,
+      contestedCount: contestedCount
+    };
+  }
+
+  /* 분리 상태에서 특정 플레이어가 벽 부수기로 다른 구역(빈 구역/타인 구역)에 진입할 수 있는지 */
+  function breakOutMoves(st, seat, reg) {
+    if (st.breaksLeft[seat] <= 0) return [];
+    var out = [];
+    for (var i = 0; i < st.pieces.length; i++) {
+      var pc = st.pieces[i];
+      if (pc.owner !== seat) continue;
+      var myComp = reg.cellComp[cellKey(pc.r, pc.c)];
+      var brks = pieceMoves(st, pc, true);
+      for (var b = 0; b < brks.length; b++) {
+        var targetComp = reg.cellComp[cellKey(brks[b].r, brks[b].c)];
+        if (targetComp !== myComp) {
+          var bws = wallOptions(st, brks[b].r, brks[b].c, brks[b].brk);
+          for (var bk = 0; bk < bws.length; bk++) {
+            out.push({ p: pc.id, tr: brks[b].r, tc: brks[b].c, w: bws[bk], brk: brks[b].brk });
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function applyMove(st, seat, mv) {
+    var next = cloneState(st);
+    if (mv && mv.pass) {
+      // 분리 후 벽 부수기 포기(패스)
+      next.breaksLeft[seat] = 0;
+      next.turnIdx++;
+      next.lastAction = { seat: seat, pass: true };
+      return next;
+    }
+    var pc = null;
+    for (var i = 0; i < next.pieces.length; i++) if (next.pieces[i].id === mv.p) { pc = next.pieces[i]; break; }
+    if (!pc || pc.owner !== seat) return null;
+    var fr = pc.r, fc = pc.c;
+    if (mv.brk) {
+      if (next.breaksLeft[seat] <= 0 || !next.walls[mv.brk]) return null;
+      delete next.walls[mv.brk];
+      next.breaksLeft[seat]--;
+    }
+    pc.r = mv.tr; pc.c = mv.tc;
+    next.walls[mv.w] = 1;
+    next.turnIdx++;
+    next.lastAction = { seat: seat, p: pc.id, fr: fr, fc: fc, tr: mv.tr, tc: mv.tc, w: mv.w, brk: mv.brk || '' };
+    return next;
+  }
+
+  /* 수 유효성 검증 */
+  function isValidMove(st, seat, mv, breakOnly) {
+    if (!mv || typeof mv !== 'object') return false;
+    if (mv.pass) return !!breakOnly && st.breaksLeft[seat] > 0;
+    var p = +mv.p, tr = +mv.tr, tc = +mv.tc, w = mv.w, brk = typeof mv.brk === 'string' ? mv.brk : '';
+    if ((p | 0) !== p || !inBounds(tr, tc) || !validEdge(w)) return false;
+    if (brk && !validEdge(brk)) return false;
+    if (breakOnly && !brk) return false;
+    var pc = null;
+    for (var i = 0; i < st.pieces.length; i++) if (st.pieces[i].id === p) { pc = st.pieces[i]; break; }
+    if (!pc || pc.owner !== seat) return false;
+    if (brk && st.breaksLeft[seat] <= 0) return false;
+    var cands = pieceMoves(st, pc, !!brk);
+    var match = false;
+    for (var j = 0; j < cands.length; j++) {
+      if (cands[j].r === tr && cands[j].c === tc && cands[j].brk === brk) { match = true; break; }
+    }
+    if (!match) return false;
+    var ws = wallOptions(st, tr, tc, brk);
+    return ws.indexOf(w) >= 0;
+  }
+
+  /* 점수·최대 단일 영역 기준 순위 계산 (1등부터, 동점은 공동 순위) */
+  function compareScores(scoreA, roomA, scoreB, roomB) {
+    if (scoreA !== scoreB) return scoreA - scoreB;
+    return roomA - roomB;
+  }
+  function ranksOf(score, maxRoom) {
+    return score.map(function (v, i) {
+      var rk = 1;
+      for (var j = 0; j < score.length; j++) {
+        if (compareScores(score[j], maxRoom[j], v, maxRoom[i]) > 0) rk++;
+      }
+      return rk;
+    });
+  }
+
+  /* ---------- AI (쉬움 / 보통 / 어려움) ---------- */
+  function aiSetup(st, seat, diff, rnd) {
+    rnd = rnd || Math.random;
+    var occ = occupiedMap(st.pieces);
+    var plan = st.setupPlan[st.setupIdx];
+    var rem = remainingTypes(st, seat);
+    var type = plan && plan.fixedType ? plan.fixedType : (rem.length === 1 ? rem[0] : (rnd() < 0.55 ? 'sq' : 'ci'));
+    var cands = [];
+    for (var r = 0; r < N; r++) {
+      for (var c = 0; c < N; c++) {
+        if (occ[cellKey(r, c)]) continue;
+        // 중앙 선호 + 자기 말과 적절한 거리 + 상대 말과 적당한 견제 거리
+        var distCenter = Math.abs(r - 3) + Math.abs(c - 3);
+        var val = (6 - distCenter) * 3.5;
+        if (r === 0 || r === N - 1 || c === 0 || c === N - 1) val -= 5;
+        var minOwn = 99, minOpp = 99;
+        for (var i = 0; i < st.pieces.length; i++) {
+          var d = Math.abs(r - st.pieces[i].r) + Math.abs(c - st.pieces[i].c);
+          if (st.pieces[i].owner === seat) { if (d < minOwn) minOwn = d; }
+          else { if (d < minOpp) minOpp = d; }
+        }
+        if (minOwn < 99) {
+          if (minOwn <= 1) val -= 6;
+          else if (minOwn >= 2 && minOwn <= 4) val += 4;
+        }
+        if (minOpp < 99) {
+          if (minOpp === 2 || minOpp === 3) val += 2.5;
+          else if (minOpp === 1) val -= 1.5;
+        }
+        val += (rnd() - 0.5) * (diff === 'easy' ? 14 : diff === 'normal' ? 4 : 1.2);
+        cands.push({ r: r, c: c, t: type, v: val });
+      }
+    }
+    cands.sort(function (a, b) { return b.v - a.v; });
+    var topK = diff === 'easy' ? Math.min(10, cands.length) : diff === 'normal' ? Math.min(3, cands.length) : 1;
+    var pick = cands[Math.floor(rnd() * topK)];
+    return { r: pick.r, c: pick.c, t: pick.t };
+  }
+
+  /* 보드 평가 함수: 확정 영역 + Voronoi 영향력(다중 BFS) + 기동성 + 벽 부수기 보존 */
+  function evalBoard(st, seat) {
+    var reg = analyzeRegions(st);
+    var bestOppScore = -1, bestOppRoom = -1;
+    for (var i = 0; i < st.n; i++) {
+      if (i === seat) continue;
+      if (compareScores(reg.score[i], reg.maxRoom[i], bestOppScore, bestOppRoom) > 0) {
+        bestOppScore = reg.score[i]; bestOppRoom = reg.maxRoom[i];
+      }
+    }
+    // 완전 분리 시 정확한 승패 점수
+    if (reg.separated) {
+      var cmp = compareScores(reg.score[seat], reg.maxRoom[seat], bestOppScore, bestOppRoom);
+      var base = cmp > 0 ? 5000 : cmp < 0 ? -5000 : 0;
+      return base + (reg.score[seat] - bestOppScore) * 40 + (reg.maxRoom[seat] - bestOppRoom) * 6;
+    }
+
+    // 다중 출발지 BFS 로 Voronoi 영향권 계산 (벽 존중)
+    var dist = new Int8Array(N * N);
+    var owner = new Int8Array(N * N);
+    for (var z = 0; z < N * N; z++) { dist[z] = 99; owner[z] = -2; }
+    var q = [], head = 0;
+    for (var pi = 0; pi < st.pieces.length; pi++) {
+      var pc = st.pieces[pi], k = cellKey(pc.r, pc.c);
+      dist[k] = 0; owner[k] = pc.owner; q.push(k);
+    }
+    while (head < q.length) {
+      var cur = q[head++], cd = dist[cur], co = owner[cur];
+      var cr = Math.floor(cur / N), cc = cur % N;
+      for (var d = 0; d < 4; d++) {
+        var nr = cr + DIRS[d][0], nc = cc + DIRS[d][1];
+        if (!inBounds(nr, nc)) continue;
+        if (st.walls[edgeBetween(cr, cc, nr, nc)]) continue;
+        var nk = cellKey(nr, nc);
+        if (dist[nk] > cd + 1) {
+          dist[nk] = cd + 1;
+          owner[nk] = co;
+          q.push(nk);
+        } else if (dist[nk] === cd + 1 && owner[nk] !== co) {
+          owner[nk] = -1; // 경합 칸
+        }
+      }
+    }
+    var vor = [];
+    for (var s = 0; s < st.n; s++) vor.push(0);
+    for (var z2 = 0; z2 < N * N; z2++) {
+      if (reg.cellOwner[z2] >= 0) vor[reg.cellOwner[z2]] += 1.35;
+      else if (owner[z2] >= 0) vor[owner[z2]] += 1;
+    }
+    var bestOppVor = 0;
+    for (var s2 = 0; s2 < st.n; s2++) if (s2 !== seat && vor[s2] > bestOppVor) bestOppVor = vor[s2];
+
+    // 기동성 (말이 갇히지 않게 유지)
+    var myMob = 0, oppMob = 0;
+    for (var m = 0; m < st.pieces.length; m++) {
+      var p2 = st.pieces[m];
+      var cnt = pieceMoves(st, p2, false).length;
+      if (p2.owner === seat) myMob += Math.min(cnt, 6);
+      else oppMob += Math.min(cnt, 6);
+    }
+    var val = (reg.score[seat] - bestOppScore) * 18
+      + (vor[seat] - bestOppVor) * 8.5
+      + (reg.maxRoom[seat] - bestOppRoom) * 2
+      + (myMob - oppMob / (st.n - 1)) * 1.4
+      + st.breaksLeft[seat] * 14;
+    return val;
+  }
+
+  function aiMove(st, seat, diff, breakOnly, rnd) {
+    rnd = rnd || Math.random;
+    var reg = analyzeRegions(st);
+    if (breakOnly) {
+      var bMoves = breakOutMoves(st, seat, reg);
+      if (!bMoves.length) return { pass: 1 };
+      var curEval = evalBoard(st, seat);
+      var bestB = null, bestBv = curEval + 2;
+      for (var bi = 0; bi < bMoves.length; bi++) {
+        var ns = applyMove(st, seat, bMoves[bi]);
+        if (!ns) continue;
+        var v = evalBoard(ns, seat);
+        if (v > bestBv) { bestBv = v; bestB = bMoves[bi]; }
+      }
+      return bestB || { pass: 1 };
+    }
+
+    var moves = legalMoves(st, seat, true);
+    if (!moves.length) return null;
+    if (diff === 'easy' && rnd() < 0.35) {
+      var normOnly = moves.filter(function (m) { return !m.brk; });
+      var pool = normOnly.length ? normOnly : moves;
+      return pool[Math.floor(rnd() * pool.length)];
+    }
+
+    var scored = [];
+    for (var i = 0; i < moves.length; i++) {
+      var mv = moves[i];
+      var nxt = applyMove(st, seat, mv);
+      if (!nxt) continue;
+      var sc = evalBoard(nxt, seat);
+      // 초반에 벽 부수기를 낭비하지 않도록 가중치 부여
+      if (mv.brk && !analyzeRegions(nxt).separated) sc -= 8;
+      sc += (rnd() - 0.5) * (diff === 'easy' ? 12 : diff === 'normal' ? 2.5 : 0.4);
+      scored.push({ mv: mv, nxt: nxt, sc: sc });
+    }
+    scored.sort(function (a, b) { return b.sc - a.sc; });
+    if (diff === 'easy') {
+      var kE = Math.min(6, scored.length);
+      return scored[Math.floor(rnd() * kE)].mv;
+    }
+    if (diff === 'normal') return scored[0].mv;
+
+    // 어려움: 상위 후보에 대해 상대 최선 응수(2-ply minimax) 탐색
+    var topN = Math.min(8, scored.length);
+    var nextSeat = st.order[(st.orderPos + 1) % st.n];
+    var bestMv = scored[0].mv, bestVal = -1e9;
+    for (var ti = 0; ti < topN; ti++) {
+      var cand = scored[ti];
+      var regAfter = analyzeRegions(cand.nxt);
+      if (regAfter.separated) {
+        if (cand.sc > bestVal) { bestVal = cand.sc; bestMv = cand.mv; }
+        continue;
+      }
+      var oppMoves = legalMoves(cand.nxt, nextSeat, false);
+      if (!oppMoves.length) {
+        if (cand.sc > bestVal) { bestVal = cand.sc; bestMv = cand.mv; }
+        continue;
+      }
+      // 상대의 최선 응수(내 평가 최소) 찾기
+      var worstForMe = 1e9;
+      // 속도를 위해 상대 후보가 많으면 간격 샘플링 + 최대 45개 평가
+      var step = oppMoves.length > 45 ? Math.ceil(oppMoves.length / 45) : 1;
+      for (var oi = 0; oi < oppMoves.length; oi += step) {
+        var oppNxt = applyMove(cand.nxt, nextSeat, oppMoves[oi]);
+        if (!oppNxt) continue;
+        var v2 = evalBoard(oppNxt, seat);
+        if (v2 < worstForMe) worstForMe = v2;
+        if (worstForMe <= bestVal) break; // 알파-베타 가지치기
+      }
+      if (worstForMe > bestVal) { bestVal = worstForMe; bestMv = cand.mv; }
+    }
+    return bestMv;
+  }
+
+  /* ---------- 판 재생 (결정론) ---------- */
+  function obj(x) { return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
+  function newRec() { return { v: 0, s: {}, m: {} }; }
+  function cleanRec(r) {
+    r = obj(r);
+    return { s: obj(r.s), m: obj(r.m) };
+  }
+
+  function replay(seed, n, recs, left) {
+    n = n === 3 ? 3 : 2;
+    left = left || [];
+    var R = [], i, alive = [];
+    for (i = 0; i < n; i++) {
+      R.push(cleanRec(recs[i]));
+      if (!left[i]) alive.push(i);
+    }
+    var st = initState(seed, n);
+    var reg = analyzeRegions(st);
+    var base = {
+      n: n, state: st, reg: reg,
+      phase: 'setup', mover: st.setupPlan[0].seat,
+      setupStep: 0, setupTotal: st.setupPlan.length, fixedType: st.setupPlan[0].fixedType,
+      remTypes: [], breakOnly: false,
+      turn: 0, score: reg.score, maxRoom: reg.maxRoom,
+      winners: [], alone: false, history: []
+    };
+    if (alive.length < 2) {
+      base.phase = 'end'; base.alone = true;
+      base.winners = alive.length === 1 ? [alive[0]] : [];
+      return base;
+    }
+
+    // 1. 초기 말 배치 단계 (setup)
+    while (st.setupIdx < st.setupPlan.length) {
+      var stepInfo = st.setupPlan[st.setupIdx];
+      var seat = stepInfo.seat;
+      var rem = remainingTypes(st, seat);
+      var key = String(st.setupIdx);
+      var mv = R[seat].s[key];
+      if (!mv || typeof mv !== 'object') {
+        // 나간 플레이어 차례라면 빈 칸에 결정론 자동 배치해 남은 사람끼리 계속 진행
+        if (left[seat]) {
+          var occL = occupiedMap(st.pieces), autoPlaced = false;
+          for (var ar = 0; ar < N && !autoPlaced; ar++) {
+            for (var ac = 0; ac < N && !autoPlaced; ac++) {
+              if (!occL[cellKey(ar, ac)]) {
+                var at = stepInfo.fixedType || rem[0] || 'sq';
+                st.pieces.push({ id: st.pieces.length, owner: seat, type: at, r: ar, c: ac });
+                st.lastAction = { seat: seat, setup: true, r: ar, c: ac, t: at };
+                st.setupIdx++; autoPlaced = true;
+              }
+            }
+          }
+          continue;
+        }
+        reg = analyzeRegions(st);
+        return {
+          n: n, state: st, reg: reg,
+          phase: 'setup', mover: seat,
+          setupStep: st.setupIdx, setupTotal: st.setupPlan.length,
+          fixedType: stepInfo.fixedType, remTypes: rem, breakOnly: false,
+          turn: 0, score: reg.score, maxRoom: reg.maxRoom,
+          winners: [], alone: false, history: base.history
+        };
+      }
+      var r = +mv.r, c = +mv.c, t = stepInfo.fixedType || (mv.t === 'ci' ? 'ci' : 'sq');
+      var occ = occupiedMap(st.pieces);
+      if (!inBounds(r, c) || occ[cellKey(r, c)] || (!stepInfo.fixedType && rem.indexOf(t) < 0)) {
+        reg = analyzeRegions(st);
+        return {
+          n: n, state: st, reg: reg,
+          phase: 'setup', mover: seat,
+          setupStep: st.setupIdx, setupTotal: st.setupPlan.length,
+          fixedType: stepInfo.fixedType, remTypes: rem, breakOnly: false,
+          turn: 0, score: reg.score, maxRoom: reg.maxRoom,
+          winners: [], alone: false, history: base.history
+        };
+      }
+      st.pieces.push({ id: st.pieces.length, owner: seat, type: t, r: r, c: c });
+      st.lastAction = { seat: seat, setup: true, r: r, c: c, t: t };
+      base.history.push(st.lastAction);
+      st.setupIdx++;
+    }
+
+    // 2. 본 게임 (이동 + 벽 설치)
+    var maxTurns = 180; // 이론상 84개 벽 + 최대 3개 벽 부수기 = 최대 ~87수, 안전 상한 180
+    for (var guard = 0; guard < maxTurns; guard++) {
+      reg = analyzeRegions(st);
+      var breakOnly = false;
+      var activeSeat = -1;
+
+      if (reg.separated) {
+        // 모든 영역이 분리된 경우: 3인전에서 벽 부수기가 남은 플레이어가 다른 구역으로 뚫고 나갈 수 있는지 확인
+        for (var k = 0; k < n; k++) {
+          var pos = (st.orderPos + k) % n;
+          var sCand = st.order[pos];
+          if (left[sCand]) continue;
+          if (breakOutMoves(st, sCand, reg).length > 0) {
+            activeSeat = sCand;
+            st.orderPos = pos;
+            breakOnly = true;
+            break;
+          }
+        }
+        if (activeSeat < 0) break; // 완전 종료!
+      } else {
+        // 일반 진행: 현재 차례부터 합법 수가 있는 플레이어를 찾는다 (갇힌 플레이어는 자동 스킵)
+        for (var k2 = 0; k2 < n; k2++) {
+          var pos2 = (st.orderPos + k2) % n;
+          var sCand2 = st.order[pos2];
+          if (left[sCand2]) continue;
+          if (legalMoves(st, sCand2, true).length > 0) {
+            activeSeat = sCand2;
+            st.orderPos = pos2;
+            break;
+          }
+        }
+        if (activeSeat < 0) break; // 아무도 움직일 수 없으면 종료
+      }
+
+      var tKey = String(st.turnIdx);
+      var pmv = R[activeSeat].m[tKey];
+      if (!pmv || !isValidMove(st, activeSeat, pmv, breakOnly)) {
+        return {
+          n: n, state: st, reg: reg,
+          phase: 'play', mover: activeSeat,
+          setupStep: st.setupPlan.length, setupTotal: st.setupPlan.length,
+          fixedType: '', remTypes: [], breakOnly: breakOnly,
+          turn: st.turnIdx, score: reg.score, maxRoom: reg.maxRoom,
+          winners: [], alone: false, history: base.history
+        };
+      }
+      var nextSt = applyMove(st, activeSeat, pmv);
+      if (!nextSt) break;
+      st = nextSt;
+      base.history.push(st.lastAction);
+      st.orderPos = (st.orderPos + 1) % n;
+    }
+
+    // 3. 종국 판정
+    reg = analyzeRegions(st);
+    var rks = ranksOf(reg.score, reg.maxRoom);
+    var winners = [];
+    for (i = 0; i < n; i++) if (rks[i] === 1) winners.push(i);
+    return {
+      n: n, state: st, reg: reg,
+      phase: 'end', mover: -1,
+      setupStep: st.setupPlan.length, setupTotal: st.setupPlan.length,
+      fixedType: '', remTypes: [], breakOnly: false,
+      turn: st.turnIdx, score: reg.score, maxRoom: reg.maxRoom,
+      winners: winners, alone: false, history: base.history
+    };
+  }
+
+  var rules = {
+    N: N, MAXP: MAXP, COLS: COLS, PCOLORS: PCOLORS, PTINTS: PTINTS, PNAMES_COLOR: PNAMES_COLOR,
+    inBounds: inBounds, cellKey: cellKey, coordLabel: coordLabel, edgeBetween: edgeBetween,
+    validEdge: validEdge, adjEdges: adjEdges, turnOrder: turnOrder,
+    initState: initState, cloneState: cloneState, remainingTypes: remainingTypes,
+    pieceMoves: pieceMoves, wallOptions: wallOptions, legalMoves: legalMoves,
+    analyzeRegions: analyzeRegions, breakOutMoves: breakOutMoves,
+    applyMove: applyMove, isValidMove: isValidMove, compareScores: compareScores, ranks: ranksOf,
+    aiSetup: aiSetup, evalBoard: evalBoard, aiMove: aiMove,
+    newRec: newRec, replay: replay
+  };
+  var api = { rules: rules };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.SSDWall = api;
+  if (typeof document === 'undefined') return;
+
+  /* ---------- 브라우저 상태 및 온라인/AI 실행 ---------- */
+  var A = null, $ = function (id) { return document.getElementById(id); };
+  var AWAY_MS = 180000, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' }, AI_NAMES = ['AI 루나', 'AI 카이'];
+  function fresh() {
+    return {
+      R: null, unsub: null, role: '', code: '', rn: '', ph: '', made: false, status: '',
+      pid: '', name: '', hostPid: '', lockCode: '', hostQ: null, left: false, last: '',
+      max: 2, lim: 2, epoch: 0, go: -1, seed: 1,
+      ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {},
+      selPiece: -1, dest: null, brkMode: false, brkChoices: null, setupType: 'sq',
+      gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: [], aiT: null
+    };
+  }
+  var W = fresh(), saved = '';
+  function on() { return !!A && A.getMode() === 'wall'; }
+  var okMax = function (v) { return +v === 3 ? 3 : 2; };
+  var okLim = function (v) { return [1, 2, 3].indexOf(+v) >= 0 ? +v : 2; };
+  var okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
+  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { return { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; }) : []; }
+  function inGame() { return !!W.seats && W.seatsEp === W.epoch; }
+  function bump() { W.rec.v = (W.rec.v || 0) + 1; }
+  function peersNow() { return W.R ? W.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'wl' && q.code === W.code; }).map(function (p) { return p.presence; }) : []; }
+  function recOf(pid) { if (pid === W.pid) return W.rec; var c = W.cache[pid]; return c && c.ep === W.epoch ? c.rec : {}; }
+  function awayFor(pid) { return pid === W.pid ? 0 : Date.now() - (W.seen[pid] || 0); }
+  var isAway = function (pid) { return !W.solo && awayFor(pid) > 16000; };
+  function turnMs() { return +window.__wlLimitMs || W.lim * 60000; }
+
+  function view() {
+    if (W.solo === 'ai') {
+      var seatsS = W.seats || [];
+      var recsS = seatsS.map(function (s, i) { return i === 0 ? W.rec : (W.ai[i - 1] ? W.ai[i - 1].rec : newRec()); });
+      var leftS = seatsS.map(function () { return false; });
+      var dS = replay(W.seed, seatsS.length, recsS, leftS);
+      dS.seats = seatsS; dS.left = leftS; dS.me = 0;
+      return dS;
+    }
+    if (!W.R) return { phase: W.status || 'connecting' };
+    if (!inGame()) {
+      if (W.role === 'A') return { phase: 'lobby', list: W.ok };
+      var h = W.hostQ;
+      if (!h) return { phase: 'wait' };
+      var ok = seatList(h.ok);
+      if (W.role === 'B' && ((h.go === (+h.ep || 0) && !seatList(h.seats).some(function (s) { return s.p === W.pid; })) || (ok.length >= okMax(h.max) && !ok.some(function (s) { return s.p === W.pid; })))) return { phase: 'full' };
+      return { phase: 'lobby', list: ok };
+    }
+    var seats = W.seats, recs = [], left = [], me = -1;
+    seats.forEach(function (s, i) {
+      if (s.p === W.pid && W.role !== 'S') me = i;
+      recs.push(recOf(s.p));
+      left.push(s.p !== W.pid && !!(W.cache[s.p] && W.cache[s.p].left));
+    });
+    var d = replay(W.seed, seats.length, recs, left);
+    d.seats = seats; d.left = left; d.me = me;
+    return d;
+  }
+
+  function push() {
+    if (!W.R) return;
+    var pr = { g: 'wl', code: W.code, role: 'S' };
+    if (W.role !== 'S') {
+      pr = { g: 'wl', code: W.code, role: W.role, name: W.name, pid: W.pid, ph: W.ph || '', left: W.left, ep: W.epoch, rec: W.rec, seats: inGame() ? W.seats : null };
+      if (W.role === 'A') { pr.rn = W.rn; pr.max = W.max; pr.lim = W.lim; pr.seed = W.seed; pr.ok = W.ok; pr.go = W.go; }
+    }
+    var js = JSON.stringify(pr);
+    if (js !== W.last) { W.last = js; W.R.presence(JSON.parse(js)).catch(function () { W.last = ''; }); }
+    if (W.role !== 'S') try { save(JSON.stringify({ code: W.code, role: W.role, made: W.made, rn: W.rn, ph: W.ph, max: W.max, lim: W.lim, seed: W.seed, name: W.name, pid: W.pid, hostPid: W.hostPid, epoch: W.epoch, go: W.go, ok: W.ok, seats: W.seats, seatsEp: W.seatsEp, rec: W.rec, cache: W.cache, gKey: W.gKey, gAt: W.gAt })); } catch (e) {}
+  }
+  function save(js) { if (js === saved) return; saved = js; sessionStorage.setItem('ssd-wl', js); }
+  function readSession() { try { return JSON.parse(sessionStorage.getItem('ssd-wl') || 'null'); } catch (e) { return null; } }
+  function saveSolo() {
+    if (W.solo !== 'ai') return;
+    try {
+      sessionStorage.setItem('ssd-wl-solo', JSON.stringify({ solo: 'ai', max: W.max, lim: W.lim, diff: W.diff, seed: W.seed, name: W.name, epoch: W.epoch, seats: W.seats, rec: W.rec, ai: W.ai, gKey: W.gKey, gAt: W.gAt }));
+    } catch (e) {}
+  }
+  function restore(s) {
+    W.made = !!s.made; W.rn = typeof s.rn === 'string' ? s.rn.slice(0, 14) : ''; W.ph = typeof s.ph === 'string' ? s.ph : '';
+    W.max = okMax(s.max); W.lim = okLim(s.lim); W.seed = +s.seed || 1;
+    W.name = typeof s.name === 'string' ? s.name.slice(0, 8) : ''; W.pid = typeof s.pid === 'string' ? s.pid : ''; W.hostPid = typeof s.hostPid === 'string' ? s.hostPid : ''; W.lockCode = s.code;
+    W.epoch = +s.epoch || 0; W.go = typeof s.go === 'number' ? s.go : -1; W.ok = seatList(s.ok);
+    W.seats = s.seats ? seatList(s.seats) : null; W.seatsEp = typeof s.seatsEp === 'number' ? s.seatsEp : -1;
+    var r = obj(s.rec), c = cleanRec(r); W.rec = { v: +r.v || 0, s: c.s, m: c.m };
+    W.cache = obj(s.cache); W.gKey = typeof s.gKey === 'string' ? s.gKey : ''; W.gAt = +s.gAt || 0;
+  }
+  function reset(ep) {
+    W.epoch = ep; W.seats = null; W.seatsEp = -1; W.rec = newRec();
+    W.selPiece = -1; W.dest = null; W.brkMode = false; W.brkChoices = null; W.setupType = 'sq';
+    W.gKey = ''; W.gAt = 0; W.seed = ((Math.random() * 1e9) | 0) + 1;
+  }
+  function elapsed() { return W.gAt ? Date.now() - W.gAt : 0; }
+  function msLeft() { var d = view(); return (d.phase === 'setup' || d.phase === 'play') ? Math.max(0, turnMs() - elapsed()) : 0; }
+  function leftFrac() { var d = view(); return (d.phase === 'setup' || d.phase === 'play') ? msLeft() / turnMs() : 1; }
+
+  function clearSel() { W.selPiece = -1; W.dest = null; W.brkMode = false; W.brkChoices = null; }
+
+  function sync() {
+    var d = view(), k = '';
+    if (d.phase === 'setup') k = 's' + W.epoch + '-' + d.setupStep;
+    else if (d.phase === 'play') k = 't' + W.epoch + '-' + d.turn;
+    if (k === W.gKey) return d;
+    var was = W.gKey;
+    W.gKey = k; W.gAt = k ? Date.now() : 0;
+    clearSel();
+    if (d.phase === 'setup' && d.mover === d.me) {
+      W.setupType = d.fixedType || (d.remTypes && d.remTypes[0]) || 'sq';
+      A.say(d.fixedType === 'sq' ? '빈 칸을 눌러 내 사각 말(□)을 배치하세요' : '배치할 말 종류를 고르고 빈 칸을 누르세요');
+    } else if (d.phase === 'play' && d.mover === d.me) {
+      if (d.breakOnly) {
+        W.brkMode = true;
+        A.say('영역이 분리됐어요! 벽 부수기로 탈출하거나 포기(종료)를 선택하세요');
+      } else {
+        A.say('내 차례! 말을 움직인 뒤 인접한 변에 벽을 세우세요');
+      }
+    } else if (d.phase === 'end' && was) {
+      if (d.alone) A.say('다른 사람이 나가서 게임이 끝났어요', 'win');
+      else if (d.me >= 0 && d.winners.indexOf(d.me) >= 0) A.say(d.winners.length > 1 ? '공동 우승!' : '승리! 가장 넓은 영역을 차지했어요', 'win');
+      else A.say('벽바둑 게임 종료!');
+    }
+    return d;
+  }
+
+  function commit() {
+    var d = sync();
+    push();
+    saveSolo();
+    render();
+    if (W.solo === 'ai') aiSchedule();
+    return d;
+  }
+
+  function aiSchedule() {
+    if (W.aiT) { clearTimeout(W.aiT); W.aiT = null; }
+    if (!on() || W.solo !== 'ai') return;
+    var d = view();
+    if ((d.phase !== 'setup' && d.phase !== 'play') || d.mover <= 0) return;
+    var botSeat = d.mover, phase = d.phase, stepKey = phase === 'setup' ? String(d.setupStep) : String(d.turn);
+    W.aiT = setTimeout(function () {
+      W.aiT = null;
+      if (!on() || W.solo !== 'ai') return;
+      var cur = view();
+      if (cur.phase !== phase || cur.mover !== botSeat) return;
+      var bot = W.ai[botSeat - 1];
+      if (!bot) return;
+      if (phase === 'setup') {
+        bot.rec.s[stepKey] = aiSetup(cur.state, botSeat, W.diff);
+      } else {
+        var mv = aiMove(cur.state, botSeat, W.diff, cur.breakOnly);
+        if (mv) bot.rec.m[stepKey] = mv;
+      }
+      commit();
+    }, 650);
+  }
+
+  function tick() {
+    if (!on() || !W.R) return;
+    var now = Date.now(), ps = peersNow(), host = null, best = null;
+    ps.forEach(function (q) {
+      if (q.role === 'S' || typeof q.pid !== 'string' || !q.pid || q.pid === W.pid) return;
+      W.seen[q.pid] = now;
+      var c = W.cache[q.pid], ep = +q.ep || 0, v = +(q.rec && q.rec.v) || 0;
+      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) W.cache[q.pid] = { ep: ep, v: v, rec: obj(q.rec), name: String(q.name || '').slice(0, 8), left: !!((c && c.left) || q.left) };
+      else if (q.left) c.left = true;
+      if (q.role === 'A' && (!W.hostPid || W.hostPid === q.pid) && (!host || ep >= (+host.ep || 0))) host = q;
+      if (q.seats && (!best || ep > (+best.ep || 0))) best = q;
+    });
+    if (W.role === 'A') {
+      if (W.go !== W.epoch) {
+        var ok = W.ok.filter(function (s, i) { return i === 0 || !(W.cache[s.p] && W.cache[s.p].left) && awayFor(s.p) < AWAY_MS; });
+        ps.forEach(function (q) {
+          if (q.role !== 'B' || typeof q.pid !== 'string' || !q.pid || q.left || (W.ph && q.ph !== W.ph)) return;
+          var at = -1; ok.forEach(function (s, i) { if (s.p === q.pid) at = i; });
+          if (at >= 0) ok[at].n = String(q.name || '').slice(0, 8);
+          else if (ok.length < W.max && (+q.ep || 0) <= W.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8) });
+        });
+        W.ok = ok;
+      }
+    } else if (W.role === 'B') {
+      if (host) {
+        W.hostQ = host; W.hostPid = host.pid;
+        if (typeof host.rn === 'string') W.rn = host.rn.slice(0, 14);
+        W.max = okMax(host.max); W.lim = okLim(host.lim); W.seed = +host.seed || 1;
+        var hep = +host.ep || 0;
+        if (hep > W.epoch) { reset(hep); W.seed = +host.seed || 1; A.say('새 게임을 준비해요'); }
+        if (host.left && !inGame()) { leave().then(function () { A.showList(); A.say('방장이 나가서 방이 사라졌어요', 'bad'); }); return; }
+        var hs = seatList(host.seats);
+        if (host.go === hep && hep === W.epoch && !inGame() && hs.some(function (s) { return s.p === W.pid; })) { W.seats = hs; W.seatsEp = hep; A.say('시작!'); }
+      } else if (W.hostQ && !inGame() && W.cache[W.hostPid] && W.cache[W.hostPid].left) { leave().then(function () { A.showList(); A.say('방장이 나가서 방이 사라졌어요', 'bad'); }); return; }
+    } else {
+      var src = host || best;
+      if (src) {
+        var ep = +src.ep || 0;
+        if (host) { W.hostQ = host; W.hostPid = host.pid; if (typeof host.rn === 'string') W.rn = host.rn.slice(0, 14); W.max = okMax(host.max); W.lim = okLim(host.lim); W.seed = +host.seed || 1; }
+        if (ep >= W.epoch) {
+          var ss = host ? (host.go === ep ? seatList(host.seats) : null) : seatList(src.seats);
+          W.epoch = ep; W.seats = ss && ss.length >= 2 ? ss : null; W.seatsEp = W.seats ? ep : -1;
+        }
+      }
+    }
+    commit();
+  }
+
+  setInterval(function () {
+    if (!on()) return;
+    A.setGauge('wlGauge', leftFrac());
+    var el = $('wlLeft'); if (el) el.textContent = A.dclock(msLeft());
+    if (W.role === 'S' || (!W.R && !W.solo) || (!W.solo && !inGame()) || !W.gAt) return;
+    if (!W.solo && W.role === 'A' && W.go !== W.epoch) return;
+    var d = view(), me = d.me;
+    if (me < 0 || d.mover !== me || (d.phase !== 'setup' && d.phase !== 'play')) return;
+    if (elapsed() >= turnMs()) {
+      if (d.phase === 'setup') {
+        W.rec.s[String(d.setupStep)] = aiSetup(d.state, me, 'easy');
+        bump(); commit();
+        A.say('시간이 끝나 자동으로 말이 배치됐어요');
+      } else {
+        var auto = aiMove(d.state, me, 'easy', d.breakOnly);
+        if (auto) {
+          W.rec.m[String(d.turn)] = auto;
+          bump(); commit();
+          A.say('시간이 끝나 자동으로 착수됐어요');
+        }
+      }
+    }
+  }, 200);
+
+  async function start(role, code, opt) {
+    opt = opt || {};
+    await A.leaveOthers();
+    if (W.R || W.status || W.solo) await leave();
+    if (opt.restore) restore(opt.restore);
+    else {
+      W.made = !!opt.made; W.rn = opt.rn || ''; W.ph = opt.ph || '';
+      if (opt.made) { W.max = okMax(opt.max); W.lim = okLim(opt.lim); W.seed = +window.__wlSeed || (((Math.random() * 1e9) | 0) + 1); }
+    }
+    A.setMode('wall'); W.role = role; W.code = code;
+    var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'word', 'poker'); b.add('wall'); b.toggle('watch', role === 'S');
+    if (W.lockCode !== code) { W.hostPid = ''; W.lockCode = code; }
+    if (!W.pid) W.pid = A.newCode() + A.newCode() + A.newCode();
+    if (!W.name) W.name = A.myName();
+    if (role === 'A' && !W.ok.length) W.ok = [{ p: W.pid, n: W.name }];
+    if (!(role === 'A' && W.made)) try { history.replaceState(null, '', '#' + (role === 'S' ? 'k-' : 'b-') + code); } catch (e) {}
+    W.R = null; W.status = 'connecting';
+    render();
+    var room = await A.getRoom(), R = null;
+    if (!room) { W.status = 'noroom'; render(); return; }
+    try { R = await room.join('ssd-' + code); } catch (e) { W.status = 'noroom'; render(); return; }
+    if (!on() || W.code !== code || W.status !== 'connecting') { try { R.leave(); } catch (e) {} return; }
+    W.R = R; W.status = ''; W.last = '';
+    W.unsub = R.onPeers(tick);
+    push(); tick();
+  }
+
+  async function startSolo(opt) {
+    opt = opt || {};
+    await A.leaveOthers();
+    if (W.R || W.status || W.solo) await leave();
+    W.solo = 'ai'; W.role = 'A'; W.name = A.myName() || '나';
+    W.max = okMax(opt.max);
+    W.lim = okLim(opt.lim);
+    W.diff = okDiff(opt.diff);
+    W.seed = +window.__wlSeed || (((Math.random() * 1e9) | 0) + 1);
+    W.seats = [{ p: 'me', n: W.name }];
+    W.ai = [];
+    for (var i = 0; i < W.max - 1; i++) {
+      W.seats.push({ p: 'ai' + i, n: AI_NAMES[i] || ('AI ' + (i + 1)) });
+      W.ai.push({ rec: newRec() });
+    }
+    W.seatsEp = W.epoch; W.go = W.epoch;
+    A.setMode('wall');
+    var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'word', 'poker', 'watch'); b.add('wall');
+    commit();
+  }
+
+  async function leave() {
+    if (A && A.showResult) A.showResult(null);
+    if (W.aiT) { clearTimeout(W.aiT); W.aiT = null; }
+    if (W.R && W.role !== 'S') { W.left = true; push(); await new Promise(function (r) { setTimeout(r, 300); }); }
+    try { if (W.unsub) W.unsub(); } catch (e) {}
+    try { if (W.R) await W.R.leave(); } catch (e) {}
+    W = fresh(); saved = '';
+    document.body.classList.remove('watch', 'wall');
+    try { sessionStorage.removeItem('ssd-wl'); sessionStorage.removeItem('ssd-wl-solo'); } catch (e) {}
+    if (/^#[bk]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+  }
+  function watchUrl() { return location.href.split('#')[0] + '#k-' + W.code; }
+
+  /* ---------- 화면 그리기 ---------- */
+  function scoreBarHtml(d) {
+    var st = d.state, rks = ranksOf(d.score, d.maxRoom);
+    return '<div class="wlsc">' + d.seats.map(function (s, i) {
+      var isTurn = (d.phase === 'setup' || d.phase === 'play') && d.mover === i;
+      var cls = 'wlp' + (i === d.me ? ' me' : '') + (isTurn ? ' turn' : '') + (d.phase === 'end' && d.winners.indexOf(i) >= 0 ? ' win' : '') + ((d.left[i] || isAway(s.p)) ? ' away' : '');
+      var brkTag = st.n === 3 ? ('<span class="wlbrk' + (st.breaksLeft[i] > 0 ? '' : ' used') + '" title="벽 부수기">' + (st.breaksLeft[i] > 0 ? '💥1' : '💥0') + '</span>') : '';
+      var sub = d.left[i] ? '<small>나감</small>' : isAway(s.p) ? '<small>자리 비움</small>' : (d.phase === 'end' ? '<small class="ok">' + rks[i] + '위 · 최대 ' + d.maxRoom[i] + '칸</small>' : (isTurn ? '<small class="now">차례</small>' : '<small>최대 ' + d.maxRoom[i] + '칸</small>'));
+      return '<span class="' + cls + '"><i class="wldot" style="background:' + PCOLORS[i] + '"></i>' + A.esc(s.n) + ' <b>' + d.score[i] + '</b>' + brkTag + ' ' + sub + '</span>';
+    }).join('') + '</div>';
+  }
+
+  function boardHtml(d) {
+    var st = d.state, reg = d.reg;
+    var myTurn = d.me >= 0 && d.mover === d.me;
+    var pieces = st.pieces.slice();
+    // 이동 미리보기 중이면 선택된 말을 목적지 칸으로 가상 배치
+    var previewPiece = null;
+    if (myTurn && d.phase === 'play' && W.selPiece >= 0 && W.dest) {
+      pieces = pieces.map(function (p) {
+        if (p.id === W.selPiece) {
+          previewPiece = { id: p.id, owner: p.owner, type: p.type, r: W.dest.r, c: W.dest.c };
+          return previewPiece;
+        }
+        return p;
+      });
+    }
+    var pieceMap = {};
+    pieces.forEach(function (p) { pieceMap[cellKey(p.r, p.c)] = p; });
+
+    // 선택된 말의 합법 목적지 맵
+    var destMap = {};
+    if (myTurn && d.phase === 'play' && W.selPiece >= 0 && !W.dest) {
+      var sp = null;
+      for (var pi = 0; pi < st.pieces.length; pi++) if (st.pieces[pi].id === W.selPiece) { sp = st.pieces[pi]; break; }
+      if (sp) {
+        var useBrk = W.brkMode || d.breakOnly;
+        var moves = pieceMoves(st, sp, useBrk);
+        moves.forEach(function (mv) {
+          if (d.breakOnly && reg.cellComp[cellKey(mv.r, mv.c)] === reg.cellComp[cellKey(sp.r, sp.c)]) return;
+          var k = cellKey(mv.r, mv.c);
+          if (!destMap[k]) destMap[k] = [];
+          destMap[k].push(mv.brk);
+        });
+      }
+    }
+
+    // 이동 확정 후 설치 가능한 인접 벽 맵
+    var wallChoiceMap = {};
+    if (myTurn && d.phase === 'play' && W.dest && !W.brkChoices) {
+      wallOptions(st, W.dest.r, W.dest.c, W.dest.brk).forEach(function (e) { wallChoiceMap[e] = 1; });
+    }
+    // 대각선 벽 부수기 시 2개의 후보 벽 중 고를 때
+    var brkPickMap = {};
+    if (myTurn && d.phase === 'play' && W.brkChoices) {
+      W.brkChoices.edges.forEach(function (e) { brkPickMap[e] = 1; });
+    }
+
+    // 이동 가능한 내 말 ID 집합
+    var movableMap = {};
+    if (myTurn && d.phase === 'play' && !W.dest) {
+      var uBrk = W.brkMode || d.breakOnly;
+      st.pieces.forEach(function (p) {
+        if (p.owner !== d.me) return;
+        var ms = pieceMoves(st, p, uBrk);
+        if (d.breakOnly) ms = ms.filter(function (m) { return reg.cellComp[cellKey(m.r, m.c)] !== reg.cellComp[cellKey(p.r, p.c)]; });
+        if (ms.length) movableMap[p.id] = 1;
+      });
+    }
+
+    var last = st.lastAction;
+    var lastWall = last && last.w ? last.w : '';
+    var lastCell = last && !last.pass ? cellKey(last.setup ? last.r : last.tr, last.setup ? last.c : last.tc) : -1;
+
+    // 13×13 CSS Grid: 짝수 인덱스(0,2..12)는 칸(7개), 홀수 인덱스(1,3..11)는 벽(6개)
+    var colsHead = '<div class="wlcols"><span></span>' + COLS.map(function (ch) { return '<span>' + ch + '</span>'; }).join('') + '</div>';
+    var grid = [];
+    for (var gr = 0; gr < 2 * N - 1; gr++) {
+      var isCellRow = gr % 2 === 0;
+      var r = gr >> 1;
+      for (var gc = 0; gc < 2 * N - 1; gc++) {
+        var isCellCol = gc % 2 === 0;
+        var c = gc >> 1;
+        if (isCellRow && isCellCol) {
+          var ck = cellKey(r, c);
+          var pc = pieceMap[ck];
+          var own = reg.cellOwner[ck];
+          var bgStyle = own >= 0 ? ' style="background:' + PTINTS[own] + '"' : '';
+          var cls = 'wlcell' + (own >= 0 ? ' own' : '') + (ck === lastCell ? ' last' : '');
+          var isSetupTap = myTurn && d.phase === 'setup' && !pc;
+          var isDestTap = myTurn && d.phase === 'play' && !W.dest && !!destMap[ck];
+          var isPieceTap = myTurn && d.phase === 'play' && !W.dest && pc && pc.owner === d.me && movableMap[pc.id];
+          var isCancelTap = myTurn && d.phase === 'play' && W.dest && pc && pc.id === W.selPiece;
+          var attr = '';
+          if (isSetupTap) { cls += ' tap setup'; attr = ' data-wl="setup" data-r="' + r + '" data-c="' + c + '"'; }
+          else if (isDestTap) { cls += ' tap dest' + ((W.brkMode || d.breakOnly) ? ' brk' : ''); attr = ' data-wl="move" data-r="' + r + '" data-c="' + c + '"'; }
+          else if (isPieceTap) { cls += ' tap' + (pc.id === W.selPiece ? ' sel' : ''); attr = ' data-wl="piece" data-p="' + pc.id + '"'; }
+          else if (isCancelTap) { cls += ' sel'; }
+          var inner = '';
+          if (pc) {
+            var pcls = 'wlpc ' + pc.type + (pc.id === W.selPiece ? ' sel' : '') + (previewPiece && pc.id === previewPiece.id ? ' ghost' : '');
+            var glyph = pc.type === 'sq' ? '✚' : '↱';
+            inner = '<span class="' + pcls + '" style="background:' + PCOLORS[pc.owner] + '" title="' + (pc.type === 'sq' ? '사각 말(직진 1~2칸)' : '원형 말(1칸·꺾기)') + '">' + glyph + '</span>';
+          } else if (isDestTap) {
+            inner = '<span class="wldestdot">' + ((W.brkMode || d.breakOnly) ? '💥' : '') + '</span>';
+          }
+          grid.push('<div class="' + cls + '"' + bgStyle + attr + '>' + inner + '</div>');
+        } else if (isCellRow && !isCellCol) {
+          // 세로 벽: v_r_c
+          var ve = 'v_' + r + '_' + c;
+          var vBroken = W.dest && W.dest.brk === ve;
+          var vHas = !!st.walls[ve] && !vBroken;
+          var vPick = !!wallChoiceMap[ve];
+          var vBrkPick = !!brkPickMap[ve];
+          var vcls = 'wlw v' + (vHas ? ' on' : '') + (ve === lastWall ? ' last' : '') + (vPick ? ' pick' : '') + (vBrkPick ? ' brkpick' : '') + (vBroken ? ' broken' : '');
+          var vattr = vPick ? (' data-wl="wall" data-e="' + ve + '"') : vBrkPick ? (' data-wl="brkedge" data-e="' + ve + '"') : '';
+          grid.push('<div class="' + vcls + '"' + vattr + '></div>');
+        } else if (!isCellRow && isCellCol) {
+          // 가로 벽: h_r_c
+          var he = 'h_' + r + '_' + c;
+          var hBroken = W.dest && W.dest.brk === he;
+          var hHas = !!st.walls[he] && !hBroken;
+          var hPick = !!wallChoiceMap[he];
+          var hBrkPick = !!brkPickMap[he];
+          var hcls = 'wlw h' + (hHas ? ' on' : '') + (he === lastWall ? ' last' : '') + (hPick ? ' pick' : '') + (hBrkPick ? ' brkpick' : '') + (hBroken ? ' broken' : '');
+          var hattr = hPick ? (' data-wl="wall" data-e="' + he + '"') : hBrkPick ? (' data-wl="brkedge" data-e="' + he + '"') : '';
+          grid.push('<div class="' + hcls + '"' + hattr + '></div>');
+        } else {
+          // 교차점 기둥
+          grid.push('<div class="wlj"></div>');
+        }
+      }
+    }
+    var rowsLab = '<div class="wlrows">' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<span>' + n + '</span>'; }).join('') + '</div>';
+    return '<div class="wlwrap">' + colsHead + '<div class="wlmain">' + rowsLab + '<div class="wlgrid" id="wlGrid">' + grid.join('') + '</div></div></div>';
+  }
+
+  function render() {
+    if (!on()) return;
+    var d = view(), st = d.state;
+    var who = '', board = '', ctrl = '', info = '';
+    if (d.phase !== 'end' && A.showResult) A.showResult(null);
+
+    if (d.phase === 'connecting' || d.phase === 'noroom' || d.phase === 'wait' || d.phase === 'full') {
+      var msg = d.phase === 'connecting' ? '연결하는 중…' : d.phase === 'noroom' ? '연결할 수 없어요' : d.phase === 'full' ? '이미 가득 찬 방이에요' : '방장을 기다리는 중…';
+      board = '<div class="curtain"><p class="invite">' + msg + '</p>' + (d.phase === 'full' ? '<button type="button" class="go" data-wl="watch">관전하기</button>' : '') + '<button type="button" class="ghost" data-wl="home">목록으로</button></div>';
+      A.paint(who, board, ctrl, info, false, {});
+      return;
+    }
+
+    if (d.phase === 'lobby') {
+      var list = d.list || [];
+      who = A.esc(W.rn || '벽바둑 방') + ' · 대기실 (' + list.length + '/' + W.max + '명)';
+      var rows = list.map(function (s, i) {
+        return '<div class="wlseat"><i class="wldot" style="background:' + PCOLORS[i % 3] + '"></i><b>' + A.esc(s.n) + '</b>' + (i === 0 ? '<small>방장</small>' : '') + '</div>';
+      }).join('');
+      var rulesSummary = '<div class="wlguide"><b>벽바둑 규칙 요약</b>'
+        + '<span>• <b>□ 사각 말</b>: 상하좌우 직선으로 1~2칸 이동</span>'
+        + '<span>• <b>○ 원형 말</b>: 1칸 이동 또는 1칸 후 90° 꺾기 이동</span>'
+        + '<span>• 매 차례 <b>말을 이동</b>한 뒤(제자리 불가) <b>인접한 변에 벽 1개</b> 설치</span>'
+        + '<span>• ' + (W.max === 3 ? '<b>3인전</b>: 사각1·원형1 배치 + <b>1인 1회 벽 부수기(💥)</b> 가능' : '<b>2인전</b>: 원형2 고정 배치 + 사각2 스네이크 배치') + '</span></div>';
+      board = '<div class="curtain"><p class="invite">' + A.esc(W.rn || '벽바둑') + '</p>'
+        + '<div class="wllist">' + rows + '</div>'
+        + '<p class="wlnote">' + W.max + '인전 · 차례당 ' + W.lim + '분 · ' + (list.length < W.max ? '상대를 기다리는 중 (' + list.length + '/' + W.max + '명)' : '모두 모였어요!') + '</p>'
+        + rulesSummary
+        + (W.role === 'A' ? '<button type="button" class="go" data-wl="go"' + (list.length < W.max ? ' disabled' : '') + '>게임 시작 (' + list.length + '/' + W.max + ')</button>' : '<p class="wlnote">방장이 시작하면 게임이 열려요</p>')
+        + '<button type="button" class="ghost" data-wl="home">방 나가기</button></div>';
+      A.paint(who, board, ctrl, info, false, {});
+      return;
+    }
+
+    var myTurn = d.me >= 0 && d.mover === d.me;
+    var moverName = d.mover >= 0 && d.seats[d.mover] ? d.seats[d.mover].n : '';
+    var topBadge = W.solo === 'ai' ? ('벽바둑 · AI 대전 (' + DIFF[W.diff] + ')') : (A.esc(W.rn || '벽바둑') + (W.role === 'S' ? ' · 관전' : ''));
+
+    if (d.phase === 'setup') {
+      who = topBadge + ' · 말 배치 (' + (d.setupStep + 1) + '/' + d.setupTotal + ') · ' + A.gauge('wlGauge') + ' <span class="wltm" id="wlLeft">' + A.dclock(msLeft()) + '</span>';
+    } else if (d.phase === 'play') {
+      who = topBadge + ' · ' + (d.turn + 1) + '수째 · ' + A.gauge('wlGauge') + ' <span class="wltm" id="wlLeft">' + A.dclock(msLeft()) + '</span>';
+    } else {
+      who = topBadge + ' · 게임 종료';
+    }
+
+    // 역할/단계 배너
+    var banner = '';
+    if (d.phase === 'setup') {
+      if (myTurn) {
+        var typePicker = '';
+        if (!d.fixedType && d.remTypes.length > 1) {
+          typePicker = '<div class="wlpick"><span>배치할 말 선택:</span>'
+            + '<button type="button" class="chip' + (W.setupType === 'sq' ? ' on' : '') + '" data-wl="stype" data-t="sq">□ 사각 말 (직진 1~2칸)</button>'
+            + '<button type="button" class="chip' + (W.setupType === 'ci' ? ' on' : '') + '" data-wl="stype" data-t="ci">○ 원형 말 (1칸·꺾기)</button></div>';
+        }
+        var labelType = (d.fixedType || W.setupType) === 'sq' ? '사각 말(□)' : '원형 말(○)';
+        banner = '<div class="wlrole my"><span class="wlrb">초기 배치 · 내 차례</span><strong>빈 칸을 눌러 ' + labelType + '을 놓으세요</strong><small>2인전은 원형 말 2개가 미리 놓여 있고 사각 말 2개를 교대로 배치해요. 3인전은 사각·원형 각 1개를 배치해요.</small>' + typePicker + '</div>';
+      } else {
+        banner = '<div class="wlrole wait"><span class="wlrb">초기 배치</span><strong>' + A.esc(moverName) + ' 님이 말을 배치하고 있어요…</strong><small>차례가 오면 빈 칸을 눌러 말을 놓을 수 있어요.</small></div>';
+      }
+    } else if (d.phase === 'play') {
+      if (myTurn) {
+        if (W.brkChoices) {
+          banner = '<div class="wlrole brk"><span class="wlrb">💥 벽 부수기 방향 선택</span><strong>빨갛게 빛나는 벽 중 부술 벽 1개를 누르세요</strong><small>선택한 벽을 부수고 이동한 뒤 인접한 변에 새 벽을 세웁니다.</small></div>';
+        } else if (W.dest) {
+          banner = '<div class="wlrole wall"><span class="wlrb">STEP 2 · 벽 설치</span><strong>이동한 말(' + coordLabel(W.dest.r, W.dest.c) + ') 주변의 빛나는 변을 눌러 벽을 세우세요</strong><small>다른 곳으로 움직이려면 아래 이동 취소를 누르세요.</small></div>';
+        } else if (d.breakOnly) {
+          banner = '<div class="wlrole brk"><span class="wlrb">💥 최종 벽 부수기 기회</span><strong>모든 영역이 분리됐어요! 벽을 부수고 탈출하거나 종료하세요</strong><small>남은 벽 부수기(1회)로 다른 구역에 침투할 수 있습니다. 지금 점수가 유리하다면 포기하고 종료하세요.</small></div>';
+        } else if (W.selPiece >= 0) {
+          var sp = null;
+          for (var si = 0; si < st.pieces.length; si++) if (st.pieces[si].id === W.selPiece) { sp = st.pieces[si]; break; }
+          banner = '<div class="wlrole my"><span class="wlrb">STEP 1 · 이동할 칸 선택</span><strong>' + (sp && sp.type === 'sq' ? '□ 사각 말 (직진 1~2칸)' : '○ 원형 말 (1칸·ㄱ자 꺾기)') + ' 이동 칸을 누르세요</strong><small>' + (W.brkMode ? '💥 벽 부수기 활성: 벽 1개를 부수고 건너갈 수 있어요.' : '초록빛 칸을 누른 뒤 인접한 변에 벽을 세웁니다.') + '</small></div>';
+        } else {
+          banner = '<div class="wlrole my"><span class="wlrb">내 차례</span><strong>움직일 내 말을 먼저 누르세요</strong><small>□ 사각 말은 직진 1~2칸, ○ 원형 말은 1칸 또는 90° 꺾기 이동(제자리 불가).</small></div>';
+        }
+      } else {
+        banner = '<div class="wlrole wait"><span class="wlrb">상대 차례</span><strong>' + A.esc(moverName) + ' 님이 생각하고 있어요…</strong><small>모든 영역이 벽으로 완전히 분리되면 게임이 끝나고 확정 영역 칸 수로 승부해요.</small></div>';
+      }
+    } else {
+      var winNames = d.winners.map(function (i) { return d.seats[i] ? d.seats[i].n : ''; }).join(', ');
+      banner = '<div class="wlrole end"><span class="wlrb">게임 종료</span><strong>' + (d.alone ? '상대가 나가서 경기가 종료됐어요' : (d.winners.length > 1 ? winNames + ' 공동 우승!' : winNames + ' 님 우승!')) + '</strong><small>총 영역 칸 수 → 동점 시 가장 넓은 단일 영역 크기 순으로 순위가 결정돼요.</small></div>';
+    }
+
+    // 액션 바 (벽 부수기 토글 / 이동 취소 / 종료 동의)
+    var acts = '';
+    if (myTurn && d.phase === 'play') {
+      var btns = [];
+      if (W.dest || W.brkChoices) {
+        btns.push('<button type="button" class="ghost" data-wl="cancel">↩ 이동 취소</button>');
+      } else if (d.breakOnly) {
+        btns.push('<button type="button" class="go" data-wl="passbrk">벽 부수기 안 함 · 그대로 종료</button>');
+      } else if (st.n === 3 && st.breaksLeft[d.me] > 0) {
+        btns.push('<button type="button" class="wlbrkbtn' + (W.brkMode ? ' on' : '') + '" data-wl="brkmode">💥 벽 부수기 ' + (W.brkMode ? '켜짐 (취소)' : '사용 (1회 남음)') + '</button>');
+      }
+      if (btns.length) acts = '<div class="wlacts">' + btns.join('') + '</div>';
+    }
+
+    var legend = '<div class="wlleg"><span><b>□ ✚</b> 사각 말: 직진 1~2칸</span><span><b>○ ↱</b> 원형 말: 1칸·90° 꺾기</span><span><i class="wlbar"></i> 공용 벽</span></div>';
+    board = scoreBarHtml(d) + banner + boardHtml(d) + acts + legend;
+
+    var cbtns = [];
+    if (d.phase === 'end') {
+      cbtns.push('<button type="button" class="go" data-wl="res">결과 보기</button>');
+      if (W.solo === 'ai' || (W.role === 'A' && W.made)) cbtns.push('<button type="button" class="ghost" data-wl="again">새 게임</button>');
+    }
+    if (!W.solo && W.role === 'A') cbtns.push('<button type="button" class="ghost" data-wl="copy">관전 링크 복사</button>');
+    cbtns.push('<button type="button" class="ghost" data-wl="home">' + (W.solo ? '대기실로' : '방 나가기') + '</button>');
+    ctrl = cbtns.join('');
+
+    A.paint(who, board, ctrl, info, false, {});
+    A.setGauge('wlGauge', leftFrac());
+
+    if (A.showResult) {
+      if (W.role !== 'S' && d.phase === 'end') {
+        var rks = ranksOf(d.score, d.maxRoom);
+        var ord = d.seats.map(function (s, i) {
+          return { i: i, n: s.n, sc: d.score[i], mr: d.maxRoom[i], rk: rks[i] };
+        }).sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
+        var listHtml = '<ol>' + ord.map(function (x) {
+          return '<li class="' + (x.i === d.me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + A.esc(x.n) + '</span><em>' + x.sc + '칸 (최대 ' + x.mr + '칸)</em></li>';
+        }).join('') + '</ol>';
+        var winRaw = d.winners.map(function (i) { return d.seats[i] ? d.seats[i].n : ''; }).filter(Boolean);
+        var resActs = [];
+        if (W.solo === 'ai' || (W.role === 'A' && W.made)) resActs.push({ label: '다음 게임 진행', cls: 'go', onClick: function () { act('again'); } });
+        resActs.push({ label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'wall', wlMode: W.solo === 'ai' ? 'ai' : 'online', max: W.max, wlLim: W.lim, diff: W.diff }); } });
+        resActs.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } });
+        A.showResult({
+          key: 'wlend-' + (W.code || 'solo') + '-' + W.epoch,
+          title: d.alone ? '게임 끝 (상대가 나감)' : (winRaw.join(', ') + ' 님 우승!'),
+          sub: '벽바둑 최종 순위 (' + W.max + '인전 · 총 영역 칸 수 → 최대 단일 영역)',
+          list: listHtml,
+          actions: resActs
+        });
+      } else A.showResult(null);
+    }
+  }
+
+  /* ---------- 클릭 동작 ---------- */
+  function act(a, el) {
+    var d = view();
+    if (a === 'home') {
+      var leaveFn = function () { leave().then(function () { A.showList(); }); };
+      if ((d.phase === 'setup' || d.phase === 'play') && W.role !== 'S' && A.confirmNav) {
+        A.confirmNav('게임에서 나갈까요?', '지금 나가면 진행 중인 벽바둑 게임이 종료돼요.', '대기실로 이동', leaveFn);
+      } else leaveFn();
+      return;
+    }
+    if (a === 'watch') { start('S', W.code); return; }
+    if (a === 'copy') {
+      try { navigator.clipboard.writeText(watchUrl()); A.say('관전 링크를 복사했어요'); } catch (e) { A.say(watchUrl()); }
+      return;
+    }
+    if (a === 'res' && d.phase === 'end') {
+      if (A.reopenResult) A.reopenResult();
+      return;
+    }
+    if (a === 'go' && W.role === 'A' && !inGame() && W.ok.length >= W.max) {
+      W.seats = W.ok.slice(0, W.max); W.seatsEp = W.epoch; W.go = W.epoch;
+      commit(); return;
+    }
+    if (a === 'again' && d.phase === 'end') {
+      if (W.solo === 'ai') {
+        W.epoch++; W.rec = newRec(); W.ai.forEach(function (b) { b.rec = newRec(); });
+        W.seed = +window.__wlSeed || (((Math.random() * 1e9) | 0) + 1);
+        W.seatsEp = W.epoch; W.go = W.epoch; W.gKey = ''; W.gAt = 0; W.sig = '';
+        clearSel();
+        if (A.showResult) A.showResult(null);
+        commit(); return;
+      }
+      if (W.role === 'A' && W.made) {
+        reset(W.epoch + 1);
+        W.ok = W.ok.filter(function (s, i) { return i === 0 || !(W.cache[s.p] && W.cache[s.p].left); });
+        W.sig = '';
+        if (A.showResult) A.showResult(null);
+        commit(); return;
+      }
+    }
+
+    if (d.me < 0 || d.mover !== d.me) return;
+
+    if (a === 'stype' && d.phase === 'setup') {
+      var t = el.dataset.t;
+      if (t === 'sq' || t === 'ci') { W.setupType = t; render(); }
+      return;
+    }
+    if (a === 'setup' && d.phase === 'setup') {
+      var sr = +el.dataset.r, sc = +el.dataset.c;
+      var stype = d.fixedType || W.setupType || (d.remTypes && d.remTypes[0]) || 'sq';
+      if (!inBounds(sr, sc)) return;
+      W.rec.s[String(d.setupStep)] = { r: sr, c: sc, t: stype };
+      bump(); commit(); return;
+    }
+
+    if (d.phase !== 'play') return;
+
+    if (a === 'cancel') {
+      W.dest = null; W.brkChoices = null; render(); return;
+    }
+    if (a === 'brkmode' && !d.breakOnly && d.state.n === 3 && d.state.breaksLeft[d.me] > 0) {
+      W.brkMode = !W.brkMode; W.dest = null; W.brkChoices = null; render(); return;
+    }
+    if (a === 'passbrk' && d.breakOnly) {
+      W.rec.m[String(d.turn)] = { pass: 1 };
+      bump(); commit(); return;
+    }
+    if (a === 'piece') {
+      var pid = +el.dataset.p;
+      W.selPiece = (W.selPiece === pid) ? -1 : pid;
+      W.dest = null; W.brkChoices = null;
+      render(); return;
+    }
+    if (a === 'move' && W.selPiece >= 0) {
+      var mr = +el.dataset.r, mc = +el.dataset.c;
+      var sp = null;
+      for (var i = 0; i < d.state.pieces.length; i++) if (d.state.pieces[i].id === W.selPiece) { sp = d.state.pieces[i]; break; }
+      if (!sp) return;
+      var useBrk = W.brkMode || d.breakOnly;
+      var cands = pieceMoves(d.state, sp, useBrk).filter(function (m) { return m.r === mr && m.c === mc; });
+      if (!cands.length) return;
+      if (useBrk && cands.length > 1) {
+        // 원형 말 대각선 이동 시 두 경로 모두 벽 1개씩 있을 때 부술 벽 선택
+        W.brkChoices = { r: mr, c: mc, edges: cands.map(function (m) { return m.brk; }) };
+        W.dest = null;
+      } else {
+        W.dest = { r: mr, c: mc, brk: cands[0].brk || '' };
+        W.brkChoices = null;
+      }
+      render(); return;
+    }
+    if (a === 'brkedge' && W.brkChoices) {
+      var be = el.dataset.e;
+      if (W.brkChoices.edges.indexOf(be) < 0) return;
+      W.dest = { r: W.brkChoices.r, c: W.brkChoices.c, brk: be };
+      W.brkChoices = null;
+      render(); return;
+    }
+    if (a === 'wall' && W.selPiece >= 0 && W.dest) {
+      var we = el.dataset.e;
+      var mv = { p: W.selPiece, tr: W.dest.r, tc: W.dest.c, w: we };
+      if (W.dest.brk) mv.brk = W.dest.brk;
+      if (!isValidMove(d.state, d.me, mv, d.breakOnly)) return;
+      W.rec.m[String(d.turn)] = mv;
+      clearSel(); bump(); commit(); return;
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    if (!on() || !e.target.closest) return;
+    var b = e.target.closest('[data-wl]');
+    if (b && !b.disabled) act(b.dataset.wl, b);
+  });
+
+  var CSS = 'body.wall .pad,body.wall .set{display:none}'
+    + '.wlsc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}'
+    + '.wlp{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid var(--line);border-radius:18px;font-size:14px;color:var(--ink);background:#101016}'
+    + '.wlp b{color:var(--gold2);font:900 16px/1 var(--serif)}.wlp small{color:var(--sub);font-size:11px}.wlp small.now{color:var(--gold2);font-weight:700}.wlp small.ok{color:#7fe0b3}'
+    + '.wlp.me{border-color:var(--gold)}.wlp.turn{box-shadow:0 0 0 1px var(--gold2),0 0 12px rgba(200,164,92,.25);background:rgba(200,164,92,.1)}.wlp.win{border-color:var(--gold2);background:rgba(200,164,92,.16)}.wlp.away{opacity:.5}'
+    + '.wldot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}'
+    + '.wlbrk{font-size:11px;font-weight:900;padding:1px 6px;border-radius:10px;background:rgba(232,90,79,.18);color:#ff9b93;border:1px solid rgba(232,90,79,.45)}.wlbrk.used{opacity:.4;background:transparent;color:var(--sub);border-color:var(--line)}'
+    + '.wlrole{max-width:520px;margin:0 auto 10px;padding:10px 13px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:6px;background:var(--panel2);text-align:left;display:grid;gap:4px}'
+    + '.wlrole.my{border-left-color:var(--g);background:linear-gradient(135deg,rgba(53,201,139,.12),var(--panel2))}'
+    + '.wlrole.wall{border-left-color:var(--gold2);background:linear-gradient(135deg,rgba(236,215,164,.14),var(--panel2))}'
+    + '.wlrole.brk{border-left-color:#e85a4f;background:linear-gradient(135deg,rgba(232,90,79,.16),var(--panel2))}'
+    + '.wlrole.wait{border-left-color:#6b665c}.wlrole.end{border-left-color:var(--gold2)}'
+    + '.wlrb{font-size:11px;font-weight:900;color:var(--gold2)}.wlrole.my .wlrb{color:#7fe0b3}.wlrole.brk .wlrb{color:#ff9b93}'
+    + '.wlrole strong{font:900 15.5px/1.3 var(--serif);color:var(--ink)}.wlrole small{font-size:12.5px;color:var(--sub);line-height:1.45}'
+    + '.wlpick{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}.wlpick span{font-size:12px;color:var(--sub);font-weight:700}'
+    + '.wlwrap{max-width:460px;margin:0 auto 10px;user-select:none}'
+    + '.wlcols{display:grid;grid-template-columns:18px repeat(7,1fr);gap:0;margin-bottom:3px;padding:0 6px;font-size:11px;color:var(--sub);text-align:center;font-weight:700}'
+    + '.wlmain{display:grid;grid-template-columns:18px 1fr;align-items:stretch}'
+    + '.wlrows{display:grid;grid-template-rows:repeat(7,1fr);padding:6px 0;font-size:11px;color:var(--sub);align-items:center;justify-items:center;font-weight:700}'
+    + '.wlgrid{display:grid;grid-template-columns:repeat(6,1fr 12px) 1fr;grid-template-rows:repeat(6,1fr 12px) 1fr;aspect-ratio:1/1;padding:6px;border:2px solid var(--gold);border-radius:10px;background:#0d0d13;box-shadow:0 8px 26px rgba(0,0,0,.45)}'
+    + '.wlcell{position:relative;border-radius:5px;background:#191924;border:1px solid #262636;display:flex;align-items:center;justify-content:center;transition:background .15s,border-color .15s,box-shadow .15s}'
+    + '.wlcell.last{box-shadow:inset 0 0 0 1.5px rgba(236,215,164,.55)}'
+    + '.wlcell.tap{cursor:pointer}.wlcell.tap.setup:hover{border-color:var(--gold2);background:rgba(200,164,92,.14)}'
+    + '.wlcell.tap.dest{border-color:var(--g);background:rgba(53,201,139,.18)!important;box-shadow:inset 0 0 0 1.5px rgba(53,201,139,.65)}'
+    + '.wlcell.tap.dest:hover{background:rgba(53,201,139,.3)!important}'
+    + '.wlcell.tap.dest.brk{border-color:#e85a4f;background:rgba(232,90,79,.22)!important;box-shadow:inset 0 0 0 1.5px rgba(232,90,79,.75)}'
+    + '.wlcell.sel{border-color:var(--gold2);box-shadow:0 0 0 2px rgba(236,215,164,.6)}'
+    + '.wldestdot{width:14px;height:14px;border-radius:50%;background:rgba(127,224,179,.85);display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1}'
+    + '.wlcell.tap.dest.brk .wldestdot{background:transparent;width:auto;height:auto;font-size:15px}'
+    + '.wlpc{width:76%;height:76%;display:flex;align-items:center;justify-content:center;color:#fff;font:900 clamp(14px,3.8vw,20px)/1 sans-serif;border:2px solid rgba(255,255,255,.82);box-shadow:0 3px 8px rgba(0,0,0,.5);transition:transform .14s,box-shadow .14s}'
+    + '.wlpc.sq{border-radius:6px}.wlpc.ci{border-radius:50%}'
+    + '.wlpc.sel{transform:scale(1.08);box-shadow:0 0 0 3px var(--gold2),0 4px 12px rgba(0,0,0,.6)}'
+    + '.wlpc.ghost{opacity:.82;border-style:dashed;animation:wlpulse 1s ease-in-out infinite}'
+    + '@keyframes wlpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}'
+    + '.wlj{background:#12121a;border-radius:2px}'
+    + '.wlw{position:relative;border-radius:3px;background:#14141d;transition:background .12s,box-shadow .12s,transform .12s}'
+    + '.wlw.on{background:linear-gradient(180deg,#f0d89a,#c89c48);box-shadow:0 0 8px rgba(200,164,92,.45)}'
+    + '.wlw.on.last{background:linear-gradient(180deg,#fff0c2,#e0b052);box-shadow:0 0 12px rgba(255,230,150,.75)}'
+    + '.wlw.broken{background:rgba(232,90,79,.28);border:1px dashed #e85a4f}'
+    + '.wlw.pick{cursor:pointer;background:rgba(236,215,164,.42);box-shadow:0 0 10px rgba(236,215,164,.65);animation:wlglow 1.1s ease-in-out infinite}'
+    + '.wlw.pick:hover{background:#f0d89a;transform:scale(1.12);z-index:2}'
+    + '.wlw.pick::after{content:"";position:absolute;inset:-6px}'
+    + '.wlw.brkpick{cursor:pointer;background:rgba(232,90,79,.85);box-shadow:0 0 12px rgba(232,90,79,.9);animation:wlglow .9s ease-in-out infinite;z-index:2}'
+    + '.wlw.brkpick::after{content:"";position:absolute;inset:-6px}'
+    + '@keyframes wlglow{0%,100%{opacity:.7}50%{opacity:1}}'
+    + '.wlacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0 10px}'
+    + '.wlbrkbtn{padding:8px 14px;border-radius:6px;border:1.5px solid rgba(232,90,79,.6);background:rgba(232,90,79,.14);color:#ffb0a8;font:700 13.5px/1.2 sans-serif;cursor:pointer}'
+    + '.wlbrkbtn.on{background:#e85a4f;color:#170a09;border-color:#ff9b93;box-shadow:0 0 12px rgba(232,90,79,.5)}'
+    + '.wlleg{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;font-size:12px;color:var(--sub);margin:6px 0 8px}'
+    + '.wlleg b{color:var(--gold2)}.wlbar{display:inline-block;width:16px;height:5px;border-radius:2px;background:linear-gradient(90deg,#f0d89a,#c89c48);vertical-align:middle;margin-right:3px}'
+    + '.wllist{display:grid;gap:6px;width:100%;max-width:340px;margin:8px auto}'
+    + '.wlseat{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:#101016;font-size:14px}'
+    + '.wlseat small{margin-left:auto;color:var(--gold2);font-size:11px;font-weight:700}'
+    + '.wlnote{text-align:center;color:var(--sub);font-size:13.5px;margin:6px 0}'
+    + '.wlguide{display:grid;gap:5px;text-align:left;max-width:420px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45;margin:6px auto}'
+    + '.wlguide b{color:var(--gold2)}.wlguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
+    + '@media (max-width:440px){.wlgrid{grid-template-columns:repeat(6,1fr 9px) 1fr;grid-template-rows:repeat(6,1fr 9px) 1fr;padding:4px}}';
+
+  api.init = function (h) {
+    A = h;
+    var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s);
+  };
+  api.start = start;
+  api.startSolo = startSolo;
+  api.leave = leave;
+  api.render = render;
+  api.active = function () { return !!(W.R || W.status || W.solo); };
+  api.info = function () {
+    if (!on() || W.solo || !W.R || W.role !== 'A' || !W.made) return null;
+    return { g: 'room', code: W.code, kind: 'wall', rn: W.rn, host: W.name, n: W.ok.length, max: W.max, L: 7, lv: 0, lim: W.lim, ph: W.ph || '', st: W.go === W.epoch ? 'play' : 'wait' };
+  };
+  api.fromHash = function () {
+    var m = /^#([bk])-([a-z0-9]{4,8})(?:-([a-z0-9]{1,12}))?$/.exec(location.hash || '');
+    if (!m || !A) return false;
+    var watch = m[1] === 'k', code = m[2];
+    if (on() && W.code === code && (W.role === 'S') === watch && (W.R || W.status === 'connecting')) return true;
+    if (watch) { start('S', code); return true; }
+    var s = readSession();
+    if (s && s.code === code && s.name && (s.role === 'A' || s.role === 'B')) { start(s.role, code, { restore: s }); return true; }
+    A.askName(function () { start('B', code, { ph: m[3] || '' }); });
+    return true;
+  };
+  api.boot = function () {
+    if (!A) return false;
+    var s = readSession();
+    if (s && s.role === 'A' && s.made && /^[a-z0-9]{4,8}$/.test(s.code || '')) {
+      start('A', s.code, { restore: s });
+      return true;
+    }
+    var ss = null;
+    try { ss = JSON.parse(sessionStorage.getItem('ssd-wl-solo') || 'null'); } catch (e) {}
+    if (!ss || ss.solo !== 'ai' || !Array.isArray(ss.seats) || ss.seats.length < 2) return false;
+    W = fresh();
+    W.solo = 'ai'; W.role = 'A'; W.name = typeof ss.name === 'string' ? ss.name.slice(0, 8) : (A.myName() || '나');
+    W.max = okMax(ss.max || ss.seats.length); W.lim = okLim(ss.lim); W.diff = okDiff(ss.diff); W.seed = +ss.seed || 1;
+    W.epoch = +ss.epoch || 0; W.seats = seatList(ss.seats); W.seatsEp = W.epoch; W.go = W.epoch;
+    var r = obj(ss.rec), c = cleanRec(r); W.rec = { v: +r.v || 0, s: c.s, m: c.m };
+    W.ai = Array.isArray(ss.ai) ? ss.ai : [];
+    W.gKey = typeof ss.gKey === 'string' ? ss.gKey : ''; W.gAt = +ss.gAt || 0;
+    A.setMode('wall');
+    var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'word', 'poker', 'watch'); b.add('wall');
+    commit();
+    A.say('이전 벽바둑 AI 대전으로 돌아왔어요');
+    return true;
+  };
+  api.peek = function () {
+    var d = view();
+    return {
+      phase: d.phase, mover: d.mover, me: d.me, turn: d.turn,
+      setupStep: d.setupStep, setupTotal: d.setupTotal,
+      score: d.score ? d.score.slice() : [], maxRoom: d.maxRoom ? d.maxRoom.slice() : [],
+      winners: d.winners ? d.winners.slice() : [], breakOnly: !!d.breakOnly,
+      n: d.seats ? d.seats.length : 0, role: W.role, selPiece: W.selPiece, dest: W.dest
+    };
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
