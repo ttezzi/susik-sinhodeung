@@ -60,12 +60,29 @@ for (let i = 0; i < ordered.length - 1; i++) {
 }
 ok('10개 족보 및 휠 스트레이트 우열 순서가 정확하다', orderOk);
 
-// 3. 키커 동점 판정 & 완전 무승부
+// 3. 키커 동점 판정 & 무늬 서열(♠ > ♥ > ♦ > ♣) & 완전 동일 카드 무승부
 const p1 = R.evalHand([C(0, 10), C(1, 10), C(2, 14), C(3, 9), C(0, 4)]);
 const p2 = R.evalHand([C(2, 10), C(3, 10), C(0, 14), C(1, 8), C(2, 7)]);
 const p3 = R.evalHand([C(2, 10), C(3, 10), C(0, 14), C(1, 9), C(2, 4)]);
+const p1Same = R.evalHand([C(0, 10), C(1, 10), C(2, 14), C(3, 9), C(0, 4)]);
 ok('같은 원페어라도 높은 키커(9 > 8)가 승리한다', R.compareHands(p1, p2) > 0);
-ok('무늬만 다르고 숫자 구성이 같은 원페어는 무승부(0)다', R.compareHands(p1, p3) === 0);
+ok('숫자 구성이 같은 원페어는 무늬 서열(♠10 > ♦10)로 승리한다', R.compareHands(p1, p3) > 0);
+ok('완전히 동일한 5장 조합은 무승부(0)다', R.compareHands(p1, p1Same) === 0);
+
+const sSpade = R.evalHand([C(0, 14), C(1, 12), C(2, 9), C(3, 6), C(0, 2)]);
+const sHeart = R.evalHand([C(1, 14), C(0, 12), C(2, 9), C(3, 6), C(1, 2)]);
+const sDiam = R.evalHand([C(2, 14), C(0, 12), C(1, 9), C(3, 6), C(2, 2)]);
+const sClub = R.evalHand([C(3, 14), C(0, 12), C(1, 9), C(2, 6), C(3, 2)]);
+ok('하이카드 무늬 서열: ♠ > ♥ > ♦ > ♣ 순서가 정확하다',
+  R.compareHands(sSpade, sHeart) > 0 && R.compareHands(sHeart, sDiam) > 0 && R.compareHands(sDiam, sClub) > 0);
+
+const stSpade = R.evalHand([C(0, 10), C(1, 9), C(2, 8), C(3, 7), C(0, 6)]);
+const stClub = R.evalHand([C(3, 10), C(1, 9), C(2, 8), C(0, 7), C(1, 6)]);
+ok('같은 스트레이트는 탑 카드 무늬(♠10 > ♣10)가 승리한다', R.compareHands(stSpade, stClub) > 0);
+
+const wSpade = R.evalHand([C(0, 5), C(1, 4), C(2, 3), C(3, 2), C(1, 14)]);
+const wHeart = R.evalHand([C(1, 5), C(0, 4), C(2, 3), C(3, 2), C(0, 14)]);
+ok('휠 스트레이트(A-2-3-4-5)는 탑인 5의 무늬(♠5 > ♥5)가 승리한다', R.compareHands(wSpade, wHeart) > 0);
 
 const fh1 = R.evalHand([C(0, 9), C(1, 9), C(2, 9), C(0, 14), C(1, 14)]);
 const fh2 = R.evalHand([C(0, 10), C(1, 10), C(2, 10), C(0, 2), C(1, 2)]);
@@ -136,6 +153,14 @@ ok('이탈한 참가자를 기다리지 않고 3라운드까지 완주해 게임
 
 const alone = R.replay(42, 3, 2, [R.newRec(), R.newRec()], [false, true]);
 ok('혼자 남으면 즉시 종료(alone=true)된다', alone.phase === 'end' && alone.alone === true);
+
+// 7. 순차 오픈 순서(revealOrder): 1장씩 번갈아 오픈 + 라운드마다 선공 교대
+const o2r0 = R.revealOrder(0, 2, { 0: [1, 5], 1: [2, 9] }).map(x => `${x.seat}:${x.slot}:${x.cardIdx}`).join(',');
+const o2r1 = R.revealOrder(1, 2, { 0: [1, 5], 1: [2, 9] }).map(x => `${x.seat}:${x.slot}:${x.cardIdx}`).join(',');
+const o3r1 = R.revealOrder(1, 3, { 0: [0, 3], 1: [1, 4], 2: [2, 5] }).map(x => `${x.seat}:${x.slot}`).join(',');
+ok('revealOrder: 2인 1라운드는 A1→B1→A2→B2 순으로 번갈아 오픈한다', o2r0 === '0:0:1,1:0:2,0:1:5,1:1:9', o2r0);
+ok('revealOrder: 2인 2라운드는 선공이 교대되어 B1→A1→B2→A2 순으로 오픈한다', o2r1 === '1:0:2,0:0:1,1:1:9,0:1:5', o2r1);
+ok('revealOrder: 3인 2라운드는 B→C→A 순으로 1장씩 2바퀴 오픈한다', o3r1 === '1:0,2:0,0:0,1:1,2:1,0:1', o3r1);
 
 console.log(`기억포커 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

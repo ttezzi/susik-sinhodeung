@@ -314,8 +314,14 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   firePk('pickok');
   await new Promise(r => setTimeout(r, 1050));
   const pkS3 = SSDPoker.peek();
-  ok('기억포커 AI 대전: 결과 공개(reveal) 시 2줄 게이머 결과 카드(.pkr-top/.pkr-bot)와 최강 조합이 표시된다',
-    pkS3.phase === 'reveal' && pkPaint && pkPaint.board.includes('pkr-top') && pkPaint.board.includes('pkr-bot') && pkPaint.board.includes('이번 판 최강 조합') && !pkPaint.board.includes('class="pknum"'));
+  ok('기억포커 AI 대전: 결과 진입 시 한 장씩 순차 오픈 상태(카드 순차 오픈 · 다음 카드 오픈)로 시작한다',
+    pkS3.phase === 'reveal' && pkPaint && pkPaint.board.includes('카드 순차 오픈') && pkPaint.board.includes('data-pk="revnext"') && pkPaint.board.includes('pkmc hide'));
+
+  firePk('revnext');
+  const pkStep1Ok = pkPaint && pkPaint.board.includes('카드 순차 오픈 (1/4)') && pkPaint.board.includes('1번째 카드');
+  firePk('revall');
+  ok('기억포커 AI 대전: 순차 오픈(1장씩) 및 전체 공개 후 2줄 결과 카드(.pkr-top/.pkr-bot)와 최강 조합이 표시된다',
+    pkStep1Ok && pkPaint && pkPaint.board.includes('pkr-top') && pkPaint.board.includes('pkr-bot') && pkPaint.board.includes('이번 판 최강 조합') && !pkPaint.board.includes('class="pknum"'));
 
   const savedPk = store['ssd-pk-solo'];
   const bootedPk = !!savedPk && SSDPoker.boot() && SSDPoker.peek().phase === 'reveal';
