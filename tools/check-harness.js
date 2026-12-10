@@ -77,6 +77,7 @@ const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const linkJs = fs.readFileSync(path.join(root, 'link.js'), 'utf8');
 const pokerJs = fs.readFileSync(path.join(root, 'poker.js'), 'utf8');
 const wallJs = fs.readFileSync(path.join(root, 'wall.js'), 'utf8');
+const omokJs = fs.readFileSync(path.join(root, 'omok.js'), 'utf8');
 
 // 4a. 3분(180000ms) 이상 연결 끊김 유예 유지
 function awayValue(src) {
@@ -89,8 +90,9 @@ const aways = [
   ['word.js', awayValue(wordJs)],
   ['poker.js', awayValue(pokerJs)],
   ['wall.js', awayValue(wallJs)],
+  ['omok.js', awayValue(omokJs)],
 ];
-ok('5개 게임 모두 모바일 연결 끊김 유예(AWAY_MS)가 180000ms(3분) 이상이다',
+ok('6개 게임 모두 모바일 연결 끊김 유예(AWAY_MS)가 180000ms(3분) 이상이다',
   aways.every(([, v]) => v >= 180000),
   aways.map(([n, v]) => `${n}=${v}`).join(', '));
 
@@ -99,6 +101,12 @@ const pushMatch = wordJs.match(/function push\(\)\s*\{([\s\S]*?)W\.R\.presence\(
 const pushNetBlock = pushMatch ? pushMatch[1] : '';
 ok('숨은낱말 push() 네트워크 페이로드에 W.sec · W.hw · W.deal이 포함되지 않는다',
   !!pushMatch && !/\bW\.(sec|hw|deal)\b/.test(pushNetBlock));
+
+// 4b-2. 포인트 오목 push() 네트워크 페이로드에 원본 O.rec 대신 비밀 필터링된 publicRec() 사용
+const omPushMatch = omokJs.match(/function push\(\)\s*\{([\s\S]*?)O\.R\.presence\(/);
+const omPushBlock = omPushMatch ? omPushMatch[1] : '';
+ok('포인트 오목 push() 네트워크 페이로드가 커밋 전 배팅 비노출용 publicRec()를 사용한다',
+  !!omPushMatch && omPushBlock.includes('rec: publicRec()') && !/rec:\s*O\.rec\b/.test(omPushBlock));
 
 // 4c. 숨은낱말 한글 IME 증분 렌더링(frame + put) 유지
 ok('숨은낱말 한글 IME 보호용 증분 렌더링(frame · put)이 유지되어 있다',

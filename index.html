@@ -273,6 +273,7 @@ body.watch.ctl:not(.noset) .set{display:grid}
     <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="word">숨은낱말 규칙</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="poker">기억포커 규칙</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="wall">벽바둑 규칙</button>
+    <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="omok">포인트 오목 규칙</button>
   </div>
   <div class="rpan" data-rpan="math" hidden>
     <ul>
@@ -315,17 +316,26 @@ body.watch.ctl:not(.noset) .set{display:grid}
       <li>모든 플레이어의 영역이 벽으로 완전히 분리되면 종료해요. 내 말만 포함된 <b>확정 영역 총 칸 수</b>(동점 시 가장 넓은 단일 영역)가 큰 사람이 우승해요.</li>
     </ul>
   </div>
+  <div class="rpan" data-rpan="omok" hidden>
+    <ul>
+      <li><b>둘이하기(2명)</b> · <b>혼자하기(AI 대전)</b>를 지원해요. 15×15 오목판에서 비밀 포인트 배팅으로 돌을 차지해 <b>정확히 5목</b>을 먼저 만드는 심리 전략 게임이에요.</li>
+      <li>매 라운드 번갈아 출제자가 <b>한 줄(가로·세로·대각선)로 이어진 빈 점 3개</b>를 고르면, 두 사람이 각 점에 <b>최소 1pt 이상</b> 포인트를 비밀로 배팅해요.</li>
+      <li>점마다 더 많이 건 사람의 돌이 놓이며, <b>동점 시 그 라운드에 점을 고르지 않은(비출제) 사람</b>의 돌이 놓여요.</li>
+      <li>매 라운드 기본 <b>10pt</b>가 지급되고, 남긴 포인트의 <b>절반(소수점 버림)</b>이 다음 라운드로 이월돼요. <b>6목 이상(장목)</b>은 오목으로 인정되지 않아요.</li>
+    </ul>
+  </div>
 </section>
-<footer class="ver">최근 배포: 2026-12-09 20:28 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-10 11:40 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261209-2028"></script>
-<script src="link.js?v=20261209-2028"></script>
-<script src="word.js?v=20261209-2028"></script>
-<script src="poker.js?v=20261209-2028"></script>
-<script src="wall.js?v=20261209-2028"></script>
+<script src="net.js?v=20261210-1140"></script>
+<script src="link.js?v=20261210-1140"></script>
+<script src="word.js?v=20261210-1140"></script>
+<script src="poker.js?v=20261210-1140"></script>
+<script src="wall.js?v=20261210-1140"></script>
+<script src="omok.js?v=20261210-1140"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -545,6 +555,7 @@ function bdInfo(){
   if(mode==='word')return SSDWord.info();
   if(mode==='poker')return SSDPoker.info();
   if(mode==='wall')return SSDWall.info();
+  if(mode==='omok')return SSDOmok.info();
   return null;
 }
 function bdSync(){
@@ -565,7 +576,7 @@ function bdRooms(){
     if(p.sameTab||q.g!=='room'||!/^[a-z0-9]{4}$/.test(q.code||''))continue;
     if(!m[q.code]||p.updatedAt>m[q.code].at)m[q.code]={at:p.updatedAt,q};
   }
-  return Object.keys(m).map(c=>{const q=m[c].q;return {code:c,kind:q.kind==='race'?'race':q.kind==='link'?'link':q.kind==='word'?'word':q.kind==='poker'?'poker':q.kind==='wall'?'wall':'online',rn:String(q.rn||'게임방').slice(0,14),host:String(q.host||'').slice(0,8),n:Math.max(0,Math.min(8,+q.n||0)),max:Math.max(2,Math.min(8,+q.max||2)),L:+q.L,lv:+q.lv,sh:typeof q.sh==='string'?q.sh.slice(0,8):'sq',lim:+q.lim,ph:typeof q.ph==='string'?q.ph.slice(0,12):'',st:q.st==='play'?'play':'wait'}})
+  return Object.keys(m).map(c=>{const q=m[c].q;return {code:c,kind:q.kind==='race'?'race':q.kind==='link'?'link':q.kind==='word'?'word':q.kind==='poker'?'poker':q.kind==='wall'?'wall':q.kind==='omok'?'omok':'online',rn:String(q.rn||'게임방').slice(0,14),host:String(q.host||'').slice(0,8),n:Math.max(0,Math.min(8,+q.n||0)),max:Math.max(2,Math.min(8,+q.max||2)),L:+q.L,lv:+q.lv,sh:typeof q.sh==='string'?q.sh.slice(0,8):'sq',lim:+q.lim,ph:typeof q.ph==='string'?q.ph.slice(0,12):'',st:q.st==='play'?'play':'wait'}})
     .sort((a,b)=>(a.st===b.st?0:a.st==='wait'?-1:1)||(a.rn<b.rn?-1:a.rn>b.rn?1:0)||(a.code<b.code?-1:1));
 }
 function showList(){
@@ -580,7 +591,7 @@ function renderList(){
     const full=r.n>=r.max,can=r.st==='wait'&&!full;
     const shMap=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
     const lkN=r.L===9?9:r.L===8?8:7,lkSh=shMap[r.sh]&&r.sh!=='sq'?' · '+shMap[r.sh]:'',lkW=r.lv===-1?'랜덤':(r.lv>0&&r.lv<=12?r.lv+'개':'없음');
-    const desc=r.kind==='wall'?`벽바둑 · ${r.n}/${r.max}명 · 7×7 · 차례마다 ${[1,2,3].includes(r.lim)?r.lim:2}분 · 방장 ${esc(r.host)}`:r.kind==='poker'?`기억포커 · ${r.n}/${r.max}명 · ${[3,5,7].includes(r.L)?r.L:5}라운드 · 암기 ${[15,20,30].includes(r.lv)?r.lv:20}초 · 방장 ${esc(r.host)}`:r.kind==='word'?`숨은낱말 · ${r.n}/${r.max}명 · 힌트 시간 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:r.kind==='link'?`컬러링크 · ${r.n}/${r.max}명 · 판 ${lkN}×${lkN}${lkSh} · 벽 ${lkW} · 차례마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:`${r.kind==='online'?'둘이하기':'여러 명이 하기'} · ${r.n}/${r.max}명 · ${LENS.includes(r.L)?r.L:'?'}칸 · ${LV[r.lv]?r.lv:'?'}단계 · 단계마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`;
+    const desc=r.kind==='omok'?`포인트 오목 · ${r.n}/2명 · 15×15 · 단계마다 ${[1,2,3].includes(r.lim)?r.lim:2}분 · 방장 ${esc(r.host)}`:r.kind==='wall'?`벽바둑 · ${r.n}/${r.max}명 · 7×7 · 차례마다 ${[1,2,3].includes(r.lim)?r.lim:2}분 · 방장 ${esc(r.host)}`:r.kind==='poker'?`기억포커 · ${r.n}/${r.max}명 · ${[3,5,7].includes(r.L)?r.L:5}라운드 · 암기 ${[15,20,30].includes(r.lv)?r.lv:20}초 · 방장 ${esc(r.host)}`:r.kind==='word'?`숨은낱말 · ${r.n}/${r.max}명 · 힌트 시간 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:r.kind==='link'?`컬러링크 · ${r.n}/${r.max}명 · 판 ${lkN}×${lkN}${lkSh} · 벽 ${lkW} · 차례마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`:`${r.kind==='online'?'둘이하기':'여러 명이 하기'} · ${r.n}/${r.max}명 · ${LENS.includes(r.L)?r.L:'?'}칸 · ${LV[r.lv]?r.lv:'?'}단계 · 단계마다 ${LIMS.includes(r.lim)?r.lim:'?'}분 · 방장 ${esc(r.host)}`;
     return `<div class="rm" data-code="${r.code}"><div class="rmt"><b>${r.ph?'<em>잠금</em>':''}${esc(r.rn)}</b><span>${desc}</span><i class="st ${r.st}${full?' full':''}">${r.st==='play'?'게임 중 · 관전만 할 수 있어요':full?'가득 참 · 관전만 할 수 있어요':'대기 중'}</i></div><div class="rmb">${can?`<button type="button" class="go sm" data-act="lj" data-code="${r.code}">입장</button>`:''}<button type="button" class="ghost" data-act="lw" data-code="${r.code}">관전</button></div></div>`;
   }).join('');
   const body=!BD.R?'<small class="empty">방 목록을 불러오는 중…</small>':(rows||'<small class="empty">대기 중인 방이 없어요. 방을 만들어 보세요.</small>');
@@ -590,7 +601,8 @@ let pend=null; // 비밀번호를 물어보는 중인 방
 function listJoin(r,ph){
   // 비밀번호를 묻는 동안에는 목록 연결이 닫혀 있으므로, 고른 방의 정보를 그대로 넘겨받아 쓴다
   say('');
-  if(r.kind==='wall')SSDWall.start('B',r.code,{ph:ph||''});
+  if(r.kind==='omok')SSDOmok.start('B',r.code,{ph:ph||''});
+  else if(r.kind==='wall')SSDWall.start('B',r.code,{ph:ph||''});
   else if(r.kind==='poker')SSDPoker.start('B',r.code,{ph:ph||''});
   else if(r.kind==='word')SSDWord.start('B',r.code,{ph:ph||''});
   else if(r.kind==='link')SSDLink.start('B',r.code,{ph:ph||''});
@@ -602,7 +614,7 @@ function listAct(act,code){
   if(act==='lmake'){askMake();return}
   if(act==='lback'){showList();return}
   if(!r){say('방이 사라졌어요','bad');return}
-  if(act==='lw'){say('');if(r.kind==='wall')SSDWall.start('S',code);else if(r.kind==='poker')SSDPoker.start('S',code);else if(r.kind==='word')SSDWord.start('S',code);else if(r.kind==='link')SSDLink.start('S',code);else if(r.kind==='online')startOnline('S',code);else{rcReset();startRace(code,true,false)}return}
+  if(act==='lw'){say('');if(r.kind==='omok')SSDOmok.start('S',code);else if(r.kind==='wall')SSDWall.start('S',code);else if(r.kind==='poker')SSDPoker.start('S',code);else if(r.kind==='word')SSDWord.start('S',code);else if(r.kind==='link')SSDLink.start('S',code);else if(r.kind==='online')startOnline('S',code);else{rcReset();startRace(code,true,false)}return}
   if(act==='lj'){
     if(r.n>=r.max||r.st!=='wait'){say('지금은 관전만 할 수 있어요','bad');return}
     if(!r.ph){listJoin(r,'');return}
@@ -618,19 +630,21 @@ function pwOk(){
   const r=pend;pend=null;listJoin(r,r.ph);
 }
 /* 방 만들기: 1단계 게임 선택 → 2단계 인원 및 옵션 선택 */
-let mk={step:1,game:'math',kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',wdMode:'online',pkMode:'online',pkR:5,pkMem:20,wlMode:'online',wlLim:2,diff:'normal',pwOn:0};
+let mk={step:1,game:'math',kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',wdMode:'online',pkMode:'online',pkR:5,pkMem:20,wlMode:'online',wlLim:2,omMode:'online',omLim:2,diff:'normal',pwOn:0};
 function syncMakeUi(){
-  const isMath=mk.game==='math',isLk=mk.game==='link',isWd=mk.game==='word',isPk=mk.game==='poker',isWl=mk.game==='wall';
+  const isMath=mk.game==='math',isLk=mk.game==='link',isWd=mk.game==='word',isPk=mk.game==='poker',isWl=mk.game==='wall',isOm=mk.game==='omok';
   if(isLk)mk.kind='link';
   else if(isWd)mk.kind='word';
   else if(isPk)mk.kind='poker';
   else if(isWl)mk.kind='wall';
+  else if(isOm)mk.kind='omok';
   else if(!['solo','online','race'].includes(mk.kind))mk.kind='online';
   const isLkSolo=isLk&&mk.lkMode!=='online';
   const isWdSolo=isWd&&mk.wdMode==='ai';
   const isPkSolo=isPk&&mk.pkMode==='ai';
   const isWlSolo=isWl&&mk.wlMode==='ai';
-  const isSolo=(isMath&&mk.kind==='solo')||isLkSolo||isWdSolo||isPkSolo||isWlSolo;
+  const isOmSolo=isOm&&mk.omMode==='ai';
+  const isSolo=(isMath&&mk.kind==='solo')||isLkSolo||isWdSolo||isPkSolo||isWlSolo||isOmSolo;
   const elMax=$('mkMax');if(elMax)elMax.hidden=!(isMath&&mk.kind==='race')&&!isWd&&!isPk&&!isWl;
   const maxCap=isWl?3:(isWdSolo||isPkSolo)?4:isPk?6:isWd?7:8;
   if(mk.max>maxCap)mk.max=maxCap;
@@ -640,14 +654,16 @@ function syncMakeUi(){
   if($('mkWdMode'))$('mkWdMode').hidden=!isWd;
   if($('mkPkMode'))$('mkPkMode').hidden=!isPk;
   if($('mkWlMode'))$('mkWlMode').hidden=!isWl;
-  if($('mkDiff'))$('mkDiff').hidden=!isLkSolo&&!isWdSolo&&!isPkSolo&&!isWlSolo;
+  if($('mkOmMode'))$('mkOmMode').hidden=!isOm;
+  if($('mkDiff'))$('mkDiff').hidden=!isLkSolo&&!isWdSolo&&!isPkSolo&&!isWlSolo&&!isOmSolo;
   if($('mkBn'))$('mkBn').hidden=!isLk;
   if($('mkSh'))$('mkSh').hidden=!isLk;
   if($('mkNb'))$('mkNb').hidden=!isLk;
   if($('mkPkR'))$('mkPkR').hidden=!isPk;
   if($('mkPkMem'))$('mkPkMem').hidden=!isPk;
   if($('mkWlLim'))$('mkWlLim').hidden=!isWl;
-  if($('mkLim'))$('mkLim').hidden=(isMath&&mk.kind==='solo')||(isLk&&mk.lkMode==='puzzle')||isPk||isWl;
+  if($('mkOmLim'))$('mkOmLim').hidden=!isOm;
+  if($('mkLim'))$('mkLim').hidden=(isMath&&mk.kind==='solo')||(isLk&&mk.lkMode==='puzzle')||isPk||isWl||isOm;
   if($('mkPw'))$('mkPw').hidden=isSolo;
   if($('mkTip'))$('mkTip').hidden=isSolo;
   const go=$('mkGoBtn');if(go)go.textContent=isSolo?'게임 시작':'방 만들기';
@@ -662,16 +678,18 @@ function renderMake(){
         <button type="button" class="gcard" data-mkgame="word"><em>HIDDEN WORD</em><b>숨은낱말</b><span>유사도 점수로 숨은 낱말 맞히기 · 여러 명 / AI 대전</span></button>
         <button type="button" class="gcard" data-mkgame="poker"><em>MEMORY POKER</em><b>기억포커</b><span>카드 16장 암기 후 2장을 골라 5장 족보 대결 · 여러 명 / AI 대전</span></button>
         <button type="button" class="gcard" data-mkgame="wall"><em>WALL BADUK</em><b>벽바둑</b><span>말 이동과 벽 설치로 가장 넓은 영역 차지 · 2~3인 / AI 대전</span></button>
+        <button type="button" class="gcard" data-mkgame="omok"><em>POINT GOMOKU</em><b>포인트 오목</b><span>한 줄 3칸 비밀 배팅으로 정확히 5목 완성 · 둘이 / AI 대전</span></button>
       </div>
       <button type="button" class="ghost" data-act="lback">목록으로</button></div>`,'','',false,{});
     return;
   }
   const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
-  const gNames={math:'수식신호등',link:'컬러링크',word:'숨은낱말',poker:'기억포커',wall:'벽바둑'};
+  const gNames={math:'수식신호등',link:'컬러링크',word:'숨은낱말',poker:'기억포커',wall:'벽바둑',omok:'포인트 오목'};
   const shLab={sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
   const lkModeLab={online:'둘이하기',ai:'혼자하기 · AI 대전',puzzle:'혼자하기 · 퍼즐'};
   const wdModeLab={online:'여러 명이 하기',ai:'혼자하기 · AI 대전'};
   const wlModeLab={online:'온라인 대전 (2~3명)',ai:'혼자하기 · AI 대전'};
+  const omModeLab={online:'둘이하기 (온라인 2인)',ai:'혼자하기 · AI 대전'};
   const diffLab={easy:'쉬움',normal:'보통',hard:'어려움'};
   const limLbl=mk.game==='word'?'힌트 시간':mk.game==='link'?'차례별 시간':'단계별 시간';
   paint('',`<div class="curtain"><span class="mkstep">STEP 2 / 2 · 인원 및 옵션</span><p class="invite">${gNames[mk.game]}</p>
@@ -680,6 +698,7 @@ function renderMake(){
     <div class="pick" id="mkWdMode" hidden><b>인원 · 플레이 방식</b><span class="srow">${chips('wdMode',['online','ai'],v=>wdModeLab[v])}</span></div>
     <div class="pick" id="mkPkMode" hidden><b>인원 · 플레이 방식</b><span class="srow">${chips('pkMode',['online','ai'],v=>wdModeLab[v])}</span></div>
     <div class="pick" id="mkWlMode" hidden><b>인원 · 플레이 방식</b><span class="srow">${chips('wlMode',['online','ai'],v=>wlModeLab[v])}</span></div>
+    <div class="pick" id="mkOmMode" hidden><b>인원 · 플레이 방식</b><span class="srow">${chips('omMode',['online','ai'],v=>omModeLab[v])}</span></div>
     <div class="pick" id="mkMax" hidden><b>최대 인원</b><span class="srow">${chips('max',[2,3,4,5,6,7,8],v=>v+'명')}</span></div>
     <div class="pick" id="mkDiff" hidden><b>난이도</b><span class="srow">${chips('diff',['easy','normal','hard'],v=>diffLab[v])}</span></div>
     <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8,9],v=>v+'×'+v)}</span></div>
@@ -688,6 +707,7 @@ function renderMake(){
     <div class="pick" id="mkPkR" hidden><b>라운드 수</b><span class="srow">${chips('pkR',[3,5,7],v=>v+'라운드')}</span></div>
     <div class="pick" id="mkPkMem" hidden><b>암기 시간</b><span class="srow">${chips('pkMem',[15,20,30],v=>v+'초')}</span></div>
     <div class="pick" id="mkWlLim" hidden><b>차례별 시간</b><span class="srow">${chips('wlLim',[1,2,3],v=>v+'분')}</span></div>
+    <div class="pick" id="mkOmLim" hidden><b>단계별 시간</b><span class="srow">${chips('omLim',[1,2,3],v=>v+'분')}</span></div>
     <div class="pick" id="mkLim"><b>${limLbl}</b><span class="srow">${chips('lim',LIMS,v=>v+'분')}</span></div>
     <div class="pick" id="mkPw"><b>비밀번호</b><span class="srow">${chips('pwOn',[0,1],v=>v?'사용':'없음')}</span><input id="pwIn" class="namein code4" maxlength="4" inputmode="numeric" placeholder="숫자 4자리" autocomplete="off" hidden></div>
     <small id="mkTip">방 이름은 자동으로 붙어요. 관전은 비밀번호 없이도 할 수 있어요.</small>
@@ -698,10 +718,10 @@ function renderMake(){
 }
 function askMake(preset){
   showResult(null);rcRankPop(null);
-  mk={step:1,game:'math',kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',wdMode:'online',pkMode:'online',pkR:5,pkMem:20,wlMode:'online',wlLim:2,diff:'normal',pwOn:0};
+  mk={step:1,game:'math',kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',wdMode:'online',pkMode:'online',pkR:5,pkMem:20,wlMode:'online',wlLim:2,omMode:'online',omLim:2,diff:'normal',pwOn:0};
   if(preset){
     Object.assign(mk,preset);
-    mk.game=mk.kind==='link'?'link':mk.kind==='word'?'word':mk.kind==='poker'?'poker':mk.kind==='wall'?'wall':'math';
+    mk.game=mk.kind==='link'?'link':mk.kind==='word'?'word':mk.kind==='poker'?'poker':mk.kind==='wall'?'wall':mk.kind==='omok'?'omok':'math';
     mk.step=2;
   }
   renderMake();
@@ -712,11 +732,12 @@ function mkPickGame(g){
   else if(g==='word')mk.kind='word';
   else if(g==='poker'){mk.kind='poker';if(mk.max>4)mk.max=2}
   else if(g==='wall'){mk.kind='wall';if(mk.max>3)mk.max=2}
+  else if(g==='omok')mk.kind='omok';
   else mk.kind='online';
   renderMake();
 }
 function mkPick(b){
-  const id=b.dataset.mk,v=(id==='kind'||id==='sh'||id==='lkMode'||id==='wdMode'||id==='pkMode'||id==='wlMode'||id==='diff')?b.dataset.v:+b.dataset.v;mk[id]=v;
+  const id=b.dataset.mk,v=(id==='kind'||id==='sh'||id==='lkMode'||id==='wdMode'||id==='pkMode'||id==='wlMode'||id==='omMode'||id==='diff')?b.dataset.v:+b.dataset.v;mk[id]=v;
   document.querySelectorAll(`[data-mk="${id}"]`).forEach(c=>c.classList.toggle('on',c===b));
   if(id==='pwOn'){
     const el=$('pwIn');
@@ -751,11 +772,18 @@ function mkGo(){
     SSDWall.startSolo({max:mk.max,diff:mk.diff,lim:mk.wlLim}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
     return;
   }
+  if(mk.kind==='omok'&&mk.omMode==='ai'){
+    say('');
+    if(typeof SSDOmok.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
+    SSDOmok.startSolo({diff:mk.diff,lim:mk.omLim}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
+    return;
+  }
   const el=$('pwIn'),pw=mk.pwOn&&el?el.value.trim():'';
   if(mk.pwOn&&!/^\d{4}$/.test(pw)){say('비밀번호는 숫자 4자리로 적어 주세요','bad');return}
   say('');
   const code=newCode(),ph=pw?hashPw(code,pw):'',rn=randName();
-  if(mk.kind==='wall')SSDWall.start('A',code,{made:true,max:mk.max,lim:mk.wlLim,rn,ph});
+  if(mk.kind==='omok')SSDOmok.start('A',code,{made:true,lim:mk.omLim,rn,ph});
+  else if(mk.kind==='wall')SSDWall.start('A',code,{made:true,max:mk.max,lim:mk.wlLim,rn,ph});
   else if(mk.kind==='poker')SSDPoker.start('A',code,{made:true,max:mk.max,rounds:mk.pkR,memSec:mk.pkMem,rn,ph});
   else if(mk.kind==='word')SSDWord.start('A',code,{made:true,lim:mk.lim,max:mk.max,rn,ph});
   else if(mk.kind==='link')SSDLink.start('A',code,{made:true,lim:mk.lim,rn,ph,bn:mk.bn,nb:mk.nb,sh:mk.sh});
@@ -783,6 +811,7 @@ function isPlayingNow(){
   if(mode==='word'){const pk=SSDWord.peek&&SSDWord.peek();return !!pk&&pk.role!=='S'&&['pick','hint','guess'].includes(pk.phase)}
   if(mode==='poker'){const pk=SSDPoker.peek&&SSDPoker.peek();return !!pk&&pk.role!=='S'&&['memorize','pick','reveal'].includes(pk.phase)}
   if(mode==='wall'){const pk=SSDWall.peek&&SSDWall.peek();return !!pk&&pk.role!=='S'&&['setup','play'].includes(pk.phase)}
+  if(mode==='omok'){const pk=SSDOmok.peek&&SSDOmok.peek();return !!pk&&pk.role!=='S'&&['pick','bid'].includes(pk.phase)}
   return false;
 }
 function confirmNav(title,sub,goLabel,onGo){
@@ -848,6 +877,7 @@ function render(lastRow){
   if(mode==='word')return SSDWord.render();
   if(mode==='poker')return SSDPoker.render();
   if(mode==='wall')return SSDWall.render();
+  if(mode==='omok')return SSDOmok.render();
   if(mode==='race')return renderRace(lastRow);
   if(mode==='online')return renderOnline(lastRow);
   let who='',board='',ctrl='',info='',inputOn=false,ks={};
@@ -1189,6 +1219,7 @@ async function startOnline(role,code,opt){
   if(SSDWord.active())await SSDWord.leave();
   if(SSDPoker.active())await SSDPoker.leave();
   if(SSDWall.active())await SSDWall.leave();
+  if(SSDOmok.active())await SSDOmok.leave();
   if(RC.R||mode==='race')await leaveRace();
   if(ON.R)await leaveOnline();
   if(opt){ON.ctl=!!opt.ctl;ON.made=!!opt.made;ON.auto=!!opt.auto;if(opt.lim)ON.lim=opt.lim;if('rn' in opt)ON.rn=opt.rn||'';if('ph' in opt)ON.ph=opt.ph||''}
@@ -1610,6 +1641,7 @@ async function startRace(code,view,host){
   if(SSDWord.active())await SSDWord.leave();
   if(SSDPoker.active())await SSDPoker.leave();
   if(SSDWall.active())await SSDWall.leave();
+  if(SSDOmok.active())await SSDOmok.leave();
   if(mode==='online'&&ON.R)await leaveOnline();
   if(RC.R)await leaveRace(true);
   mode='race';document.body.classList.remove('home');RC.code=code;RC.view=!!view;RC.host=!!host;
@@ -1647,6 +1679,7 @@ async function leaveAll(){
   if(SSDWord.active())await SSDWord.leave();
   if(SSDPoker.active())await SSDPoker.leave();
   if(SSDWall.active())await SSDWall.leave();
+  if(SSDOmok.active())await SSDOmok.leave();
   if(mode==='race'||RC.R)await leaveRace();
   if(mode==='online'||ON.R)await leaveOnline();
 }
@@ -1819,6 +1852,7 @@ function fromHash(){
   if(SSDWord.fromHash())return true;
   if(SSDPoker.fromHash())return true;
   if(SSDWall.fromHash())return true;
+  if(SSDOmok.fromHash())return true;
   const g=/^#([gv])-([a-z0-9]{4,8})(?:-([a-z0-9]{1,12}))?$/.exec(location.hash||'');
   if(g){
     const view=g[1]==='v',code=g[2];
@@ -1846,13 +1880,15 @@ function fromHash(){
 }
 function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv}
 /* 컬러링크(link.js)에 이 파일의 도우미를 넘겨준다 */
-SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
+SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 /* 숨은낱말(word.js)에도 같은 도우미를 넘겨준다 */
-SSDWord.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),sync:()=>{syncChrome();bdSync()},getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
+SSDWord.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),sync:()=>{syncChrome();bdSync()},getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 /* 기억포커(poker.js)에도 같은 도우미를 넘겨준다 */
-SSDPoker.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDWord.active())await SSDWord.leave();if(SSDWall.active())await SSDWall.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
+SSDPoker.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDWord.active())await SSDWord.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 /* 벽바둑(wall.js)에도 같은 도우미를 넘겨준다 */
-SSDWall.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDWord.active())await SSDWord.leave();if(SSDPoker.active())await SSDPoker.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
+SSDWall.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDWord.active())await SSDWord.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
+/* 포인트 오목(omok.js)에도 같은 도우미를 넘겨준다 */
+SSDOmok.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDWord.active())await SSDWord.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 // 모바일 당겨서 새로고침(Pull-to-Refresh) 차단(최상단에서 아래로 당길 때만 막고, 일반 스크롤·팝업 스크롤은 유지)
 let ty0=0;
 document.addEventListener('touchstart',e=>{if(e.touches.length===1)ty0=e.touches[0].clientY},{passive:true});
@@ -1872,6 +1908,7 @@ if(!fromHash()){
   else if(SSDWord.boot()){}
   else if(SSDPoker.boot()){}
   else if(SSDWall.boot()){}
+  else if(SSDOmok.boot()){}
   else if(bootSolo()){}
   else{renderSettings();syncChrome()}
 }

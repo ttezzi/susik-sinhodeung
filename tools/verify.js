@@ -29,7 +29,7 @@ ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
   try { new Function(scriptMatch[1]); return true; } catch (e) { console.error(e); return false; }
 })());
 
-for (const f of ['net.js', 'link.js', 'word.js', 'poker.js', 'wall.js']) {
+for (const f of ['net.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js']) {
   const full = path.join(root, f);
   const exists = fs.existsSync(full);
   let synOk = false;
@@ -40,13 +40,13 @@ for (const f of ['net.js', 'link.js', 'word.js', 'poker.js', 'wall.js']) {
   ok(`${f} 파일 존재 · JS 문법 · 캐시 버전 쿼리 확인`, exists && synOk && !!tagMatch, tagMatch ? 'v=' + tagMatch[1] : '버전 쿼리 없음');
 }
 
-const versions = [...html.matchAll(/<script\s+src="(?:net|link|word|poker|wall)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
-ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 5 && new Set(versions).size === 1, versions[0] || '');
+const versions = [...html.matchAll(/<script\s+src="(?:net|link|word|poker|wall|omok)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
+ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 6 && new Set(versions).size === 1, versions[0] || '');
 ok('하단 최근 배포 시각(.ver)이 포함되어 있다', /<footer class="ver">최근 배포: \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(KST\)<\/footer>/.test(html));
 ok('상단 고정 시간 게이지(#topGauge) 요소가 존재한다', /<div class="topgauge" id="topGauge" hidden><\/div>/.test(html));
 
 console.log('\n=== 2단계: 게임 규칙 단위 검수 ===');
-for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js']) {
+for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js', 'tests/omok-rules.js']) {
   let ran = false, summary = '';
   try {
     const out = execFileSync(process.execPath, [path.join(root, testFile)], { encoding: 'utf8' });
@@ -456,15 +456,87 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     SSDWall.peek().phase === 'setup' && wlPaint && wlPaint.board.includes('data-wl="stype"') && wlPaint.board.includes('💥1'));
   await SSDWall.leave();
 
+  // 포인트 오목 AI 대전 모듈 로드 및 실전 진행(출제 → 3점 미리보기 → 확정 → 비밀 배팅 → 판정·이월 → 새로고침 복구) 검증
+  let omClick = null;
+  const origAdd4 = global.document.addEventListener;
+  global.document.addEventListener = (ev, fn) => { if (ev === 'click') omClick = fn; };
+  delete require.cache[require.resolve(path.join(root, 'omok.js'))];
+  const SSDOmok = require(path.join(root, 'omok.js'));
+  global.document.addEventListener = origAdd4;
+  ok('SSDOmok.startSolo 함수가 정상 노출되어 있다', typeof SSDOmok.startSolo === 'function');
+
+  let omPaint = null;
+  SSDOmok.init({
+    paint: (who, board, ctrl, info) => { omPaint = { who, board, ctrl, info }; },
+    say: () => {},
+    esc: s => String(s),
+    getRoom: async () => null,
+    newCode: () => 'omcd',
+    gauge: (id) => `<span class="gauge" id="${id}"><i></i></span>`,
+    setGauge: () => {},
+    dclock: () => '02:00',
+    limMs: m => m * 60000,
+    showList: () => {},
+    askName: () => {},
+    showResult: () => {},
+    reopenResult: () => {},
+    openMake: () => {},
+    confirmNav: () => {},
+    getMode: () => mode,
+    setMode: m => { mode = m; },
+    myName: () => '검수자',
+    leaveOthers: async () => {}
+  });
+
+  let omSeedP0 = 1;
+  for (let s = 1; s <= 20; s++) {
+    if (SSDOmok.rules.firstSelector(s) === 0) { omSeedP0 = s; break; }
+  }
+  window.__omSeed = omSeedP0;
+  await SSDOmok.startSolo({ diff: 'normal', lim: 2 });
+  delete window.__omSeed;
+  const omS1 = SSDOmok.peek();
+  ok('포인트 오목 AI 대전: 1라운드 출제 단계(15×15 오목판 · 상대 포인트 비공개 ?)가 정상 렌더링된다',
+    omS1.phase === 'pick' && omS1.selector === 0 && omPaint && omPaint.board.includes('id="omGrid"') && omPaint.board.includes('? pt'));
+
+  const fireOm = (a, ds = {}) => omClick && omClick({ target: { closest: () => ({ dataset: Object.assign({ om: a }, ds), disabled: false }) } });
+  // (7,6) -> (7,8) 2-탭 선택 → 한 칸 이동(shift) → 출제 확정 -> 배팅 단계 전환
+  fireOm('cell', { r: '7', c: '6' });
+  const omGuideOk = omPaint && omPaint.board.includes('class="omguide"');
+  fireOm('cell', { r: '7', c: '8' });
+  const omPreviewOk = omPaint && omPaint.board.includes('data-om="confirmpick"') && omPaint.board.includes('data-om="shift"');
+  fireOm('shift', { s: '1' });
+  const omShiftedOk = SSDOmok.peek().previewPick && SSDOmok.peek().previewPick.join(',') === '7,7,0,1';
+  fireOm('confirmpick');
+  const omS2 = SSDOmok.peek();
+  ok('포인트 오목 출제 흐름: 1번째 점 가이드 → 2번째 점 미리보기 → 한 칸 이동(shift) → 확정 후 배팅 단계 전환',
+    omGuideOk && omPreviewOk && omShiftedOk && omS2.phase === 'bid' && omPaint && omPaint.board.includes('id="omBidBox"'));
+
+  // 1-1-1 아끼기 프리셋 + 수동 증감(+1) → 비밀 배팅 확정 → 2라운드 진입(이월 확인)
+  fireOm('pre', { p: 'save' });
+  fireOm('adj', { i: '0', d: '1' }); // [2, 1, 1] = 4pt 사용 -> 잔여 6pt -> 이월 +3pt -> 13pt
+  const omAdjOk = SSDOmok.peek().draftBid.join(',') === '2,1,1';
+  fireOm('submitbid');
+  await new Promise(r => setTimeout(r, 700));
+  const omS3 = SSDOmok.peek();
+  ok('포인트 오목 배팅·이월: 프리셋·증감([2,1,1]) 후 2라운드 진입 시 이월(+3pt → 13pt)과 직전 결과 요약이 표시된다',
+    omAdjOk && omS3.round === 1 && omS3.avail[0] === 13 && omS3.lastCarry[0] === 3 && omPaint && omPaint.board.includes('직전 1R 결과'));
+
+  const savedOm = store['ssd-om-solo'];
+  const bootedOm = !!savedOm && SSDOmok.boot() && SSDOmok.peek().round >= 1;
+  ok('포인트 오목 혼자하기(AI 대전) 새로고침 시 이전 라운드 상태가 자동 복구된다', bootedOm);
+  await SSDOmok.leave();
+
   const wordSrc = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
   const pokerSrc = fs.readFileSync(path.join(root, 'poker.js'), 'utf8');
   const wallSrc = fs.readFileSync(path.join(root, 'wall.js'), 'utf8');
+  const omokSrc = fs.readFileSync(path.join(root, 'omok.js'), 'utf8');
   ok('벽바둑 판 확대(640px) 및 확대·축소(scale/wlpulse) 애니메이션 제거가 유지되어 있다',
     wallSrc.includes('.wlwrap{width:100%;max-width:640px') && !wallSrc.includes('scale(') && !wallSrc.includes('wlpulse'));
-  ok('수식신호등·컬러링크·숨은낱말·기억포커·벽바둑 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
-    html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo'));
-  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(5종 게임 선택 → 인원·옵션)가 구현되어 있다',
-    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-mkgame="poker"') && html.includes('data-mkgame="wall"') && html.includes('STEP 2 / 2'));
+  ok('수식신호등·컬러링크·숨은낱말·기억포커·벽바둑·포인트 오목 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
+    html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo') && omokSrc.includes('ssd-om-solo'));
+  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(6종 게임 선택 → 인원·옵션)가 구현되어 있다',
+    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"') && html.includes('data-mkgame="poker"') && html.includes('data-mkgame="wall"') && html.includes('data-mkgame="omok"') && html.includes('STEP 2 / 2'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);
