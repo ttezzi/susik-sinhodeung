@@ -750,7 +750,7 @@
     if (d.phase === 'pick' && d.selector === 1) {
       O.aiT = setTimeout(function () {
         O.aiT = null;
-        if (!on() || O.solo !== 'ai') return;
+        if (!on() || O.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
         var cur = view();
         if (cur.phase !== 'pick' || cur.selector !== 1 || cur.round !== d.round) return;
         var pk = aiPick(cur.board, 1, O.diff);
@@ -762,7 +762,7 @@
       // AI는 상대(플레이어) 배팅을 훔쳐보지 않고 보드·포인트만으로 비밀 배팅을 미리 잠근다
       O.aiT = setTimeout(function () {
         O.aiT = null;
-        if (!on() || O.solo !== 'ai') return;
+        if (!on() || O.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
         var cur = view();
         if (cur.phase !== 'bid' || cur.round !== d.round || O.ai.rec.c[rKey]) return;
         var b = aiBid(cur.board, 1, cur.cells, cur.avail[1], cur.selector, O.diff);
@@ -825,6 +825,7 @@
 
   setInterval(function () {
     if (!on()) return;
+    if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
     A.setGauge('omGauge', leftFrac());
     var el = $('omLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (O.role === 'S' || (!O.R && !O.solo) || (!O.solo && !inGame()) || !O.gAt) return;
@@ -1623,5 +1624,21 @@
       historyLen: d.history ? d.history.length : 0,
       role: O.role, anchor: O.anchor, previewPick: O.previewPick, draftBid: O.draftBid.slice()
     };
+  };
+  api.pauseInfo = function () {
+    if (!on()) return null;
+    var d = view();
+    if (d.phase !== 'pick' && d.phase !== 'bid') return null;
+    if (O.solo === 'ai') return { gk: 'omok:ai:' + O.seed + ':' + O.epoch, canPause: true, isSpec: false, pid: 'local', name: O.name || '나' };
+    if (!O.R) return null;
+    var isSpec = O.role === 'S' || d.me < 0;
+    return { gk: 'omok:on:' + O.code + ':' + O.epoch, canPause: !isSpec, isSpec: isSpec, pid: O.pid, name: O.name || O.role };
+  };
+  api.shiftTime = function (dt) {
+    if (!dt || dt <= 0) return;
+    if (O.gAt) O.gAt += dt;
+    for (var k in O.seen) if (O.seen[k]) O.seen[k] += dt;
+    if (O.solo) saveSolo(); else push();
+    if (O.solo === 'ai') aiSchedule();
   };
 })(typeof window !== 'undefined' ? window : globalThis);

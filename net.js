@@ -23,6 +23,7 @@
   var HELLO = '_hello';
   var PING = '_ping';
   var EVENT = '_ev';
+  var PAUSE = '_pause';
   var DEAD_MS = 10000;
   var BEAT_MS = 3000;
   var GONE_MS = 15000;
@@ -42,8 +43,12 @@
     var seen = [];      // 중계 서버별: Map(id -> {presence, raw, updatedAt, at})
     var listeners = [];
     var evListeners = [];
+    var pauseListeners = [];
     var seenEv = new Set();
     var mine = null;    // 내가 올릴 상태
+    var pauseMine = null;
+    var lastPauseRaw = '';
+    var lastPause = null;
     var clients = [];
     var closed = false;
     var beat = null;
@@ -71,7 +76,12 @@
       if (mine === null || closed || !c.connected) return;
       c.publish(myTopic, JSON.stringify({ t: Date.now(), p: mine }), { qos: 1, retain: true });
     }
+    function sendPauseTo(c) {
+      if (!pauseMine || closed || !c.connected) return;
+      c.publish(base + PAUSE, JSON.stringify(pauseMine), { qos: 1, retain: true });
+    }
     function sendAll() { clients.forEach(sendTo); }
+    function sendPauseAll() { clients.forEach(sendPauseTo); }
 
     function onMessage(peers, topic, payload) {
       peers.rx = Date.now();   // 이 서버에서 무언가 받은 마지막 시각
@@ -81,8 +91,32 @@
       if (id === HELLO) {
         // 새로 온 사람이 있다: 잠깐 뒤(서로 겹치지 않게) 내 상태를 다시 보낸다
         if (text !== me && !helloTimer) {
-          helloTimer = setTimeout(function () { helloTimer = null; sendAll(); }, 50 + Math.random() * 250);
+          helloTimer = setTimeout(function () {
+            helloTimer = null;
+            sendAll();
+            if (pauseMine && pauseMine.p && pauseMine.p.on) sendPauseAll();
+          }, 50 + Math.random() * 250);
         }
+        return;
+      }
+      if (id === PAUSE) {
+        if (!text) return;
+        var pm;
+        try { pm = JSON.parse(text); } catch (e) { return; }
+        if (!pm || typeof pm !== 'object' || !pm.p) return;
+        var pRaw = JSON.stringify(pm.p) + '@' + (+pm.t || 0);
+        if (pRaw === lastPauseRaw) return;
+        lastPauseRaw = pRaw;
+        var pSkew = 0;
+        if (pm.from && pm.from !== me) {
+          var pv = peers.get(pm.from);
+          if (pv) pSkew = pv.at - pv.updatedAt;
+          else if (+pm.t) pSkew = Date.now() - (+pm.t);
+        }
+        lastPause = { p: pm.p, sameTab: pm.from === me, skew: pSkew, t: +pm.t || 0 };
+        pauseListeners.slice().forEach(function (l) {
+          try { l.cb(lastPause.p, lastPause.sameTab, lastPause.skew, lastPause.t); } catch (e) {}
+        });
         return;
       }
       if (id === EVENT) {
@@ -267,9 +301,27 @@
           if (i >= 0) evListeners.splice(i, 1);
         };
       },
+      // 잠시 멈춤 상태 동기화 (보관 + 재접속 시 복구)
+      setPause: function (data) {
+        if (closed) return;
+        pauseMine = { t: Date.now(), from: me, p: data };
+        sendPauseAll();
+      },
+      onPause: function (cb) {
+        var l = { cb: cb };
+        pauseListeners.push(l);
+        if (lastPause) {
+          try { cb(lastPause.p, lastPause.sameTab, lastPause.skew, lastPause.t); } catch (e) {}
+        }
+        return function () {
+          var i = pauseListeners.indexOf(l);
+          if (i >= 0) pauseListeners.splice(i, 1);
+        };
+      },
       leave: function () {
         listeners = [];
         evListeners = [];
+        pauseListeners = [];
         closeAll();
         return Promise.resolve();
       }

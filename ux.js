@@ -20,6 +20,8 @@
   var STATS_KEY = 'ssd-stats-v1';
   var DAILY_KEY = 'ssd-daily-v1';
   var MUTE_KEY = 'ssd-mute';
+  var PAUSE_KEY = 'ssd-pause-v1';
+  var PAUSE_MAX_MS = 60000;
 
   /* ---------- 날짜(KST) · 결정론 데일리 시드 ---------- */
   function todayKst() {
@@ -272,18 +274,262 @@
     }
   }
 
-  /* ---------- 온라인 퀵 리액션 ---------- */
-  var activeRoom = null, unsubEv = null, nameFn = function () { return '플레이어'; }, lastReactAt = 0;
+  /* ---------- 온라인 퀵 리액션 · 공용 잠시 멈춤(1회 · 최대 1분) ---------- */
+  var activeRoom = null, unsubEv = null, unsubPause = null, nameFn = function () { return '플레이어'; }, lastReactAt = 0;
+  var pauseCtx = null, pauseState = null, pauseTickIv = null, onPauseShift = null, pendingRemotePause = null;
+  var pauseUsed = {};
+
+  function loadPauseStore() {
+    try {
+      if (typeof sessionStorage === 'undefined') return null;
+      var raw = sessionStorage.getItem(PAUSE_KEY);
+      var obj = raw ? JSON.parse(raw) : null;
+      if (obj && obj.used && typeof obj.used === 'object') pauseUsed = obj.used;
+      return obj;
+    } catch (e) { return null; }
+  }
+  function savePauseStore() {
+    try {
+      if (typeof sessionStorage === 'undefined') return;
+      var keys = Object.keys(pauseUsed);
+      if (keys.length > 40) {
+        var keep = {};
+        keys.slice(-40).forEach(function (k) { keep[k] = 1; });
+        pauseUsed = keep;
+      }
+      var act = pauseState && !activeRoom ? {
+        id: pauseState.id, gk: pauseState.gk, by: pauseState.by, nm: pauseState.nm,
+        isMine: pauseState.isMine, startedAt: pauseState.startedAt, endAt: pauseState.endAt
+      } : null;
+      sessionStorage.setItem(PAUSE_KEY, JSON.stringify({ used: pauseUsed, active: act }));
+    } catch (e) {}
+  }
+  loadPauseStore();
+
+  function fmtPause(ms) {
+    var sec = Math.ceil(Math.max(0, ms) / 1000);
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+  function isPaused() {
+    if (!pauseState) return false;
+    if (Date.now() >= pauseState.endAt) {
+      finishPause(true);
+      return false;
+    }
+    return true;
+  }
+  function syncPauseBtn() {
+    if (typeof document === 'undefined') return;
+    var btn = document.getElementById('pauseBtn');
+    if (!btn) return;
+    if (!pauseCtx || !pauseCtx.gk || !pauseCtx.canPause || pauseCtx.isSpec) {
+      btn.hidden = true;
+      return;
+    }
+    var used = !!pauseUsed[pauseCtx.gk];
+    btn.hidden = false;
+    btn.disabled = used || !!pauseState;
+    btn.classList.toggle('used', used);
+    btn.innerHTML = used ? '⏸ 멈춤 완료' : '⏸ 멈춤<em>1</em>';
+    btn.title = used ? '이 게임의 잠시 멈춤(1회)을 이미 사용했습니다' : '잠시 멈춤 (1회 · 최대 1분)';
+  }
+  function renderPauseMask() {
+    if (typeof document === 'undefined') return;
+    var mask = document.getElementById('uxPauseMask');
+    if (!pauseState) {
+      if (mask) mask.hidden = true;
+      if (document.body && document.body.classList) document.body.classList.remove('ux-paused');
+      return;
+    }
+    if (!mask) {
+      if (!document.createElement || !document.body || !document.body.appendChild) return;
+      mask = document.createElement('div');
+      mask.id = 'uxPauseMask';
+      mask.className = 'ux-pmask';
+      if (mask.setAttribute) {
+        mask.setAttribute('role', 'dialog');
+        mask.setAttribute('aria-modal', 'true');
+        mask.setAttribute('aria-label', '게임 잠시 멈춤');
+      }
+      document.body.appendChild(mask);
+      if (mask.addEventListener) {
+        mask.addEventListener('click', function (e) {
+          if (e.target && e.target.closest && e.target.closest('[data-uxresume]')) {
+            resumePause();
+          }
+        });
+      }
+    }
+    var rem = Math.max(0, pauseState.endAt - Date.now());
+    var pct = Math.max(0, Math.min(100, (rem / PAUSE_MAX_MS) * 100));
+    var whoTxt = pauseState.nm ? (esc(pauseState.nm) + ' 님이 게임을 잠시 멈췄습니다') : '게임을 잠시 멈췄습니다';
+    var actHtml = pauseState.isMine
+      ? '<button type="button" class="go ux-presume" id="uxResumeBtn" data-uxresume="1">지금 재개하기</button>'
+      : '<div class="ux-pwait">요청한 플레이어가 재개하거나 1분 후 자동 재개됩니다</div>';
+    var sig = pauseState.id + '|' + (pauseState.isMine ? 1 : 0);
+    if (mask._sig !== sig) {
+      mask._sig = sig;
+      mask.innerHTML = '<div class="ux-pcard">'
+        + '<div class="ux-pico" aria-hidden="true"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></div>'
+        + '<p class="ux-pttl">잠시 멈춤</p>'
+        + '<p class="ux-pwho">' + whoTxt + '</p>'
+        + '<div class="ux-ptm" id="uxPauseTime">' + fmtPause(rem) + '</div>'
+        + '<div class="ux-pbar"><i id="uxPauseBar" style="width:' + pct.toFixed(1) + '%"></i></div>'
+        + '<small class="ux-pnote">화면이 가려지며 양쪽 모두 조작할 수 없습니다 · 최대 1분</small>'
+        + actHtml + '</div>';
+    } else {
+      var tm = document.getElementById('uxPauseTime');
+      if (tm) { tm.textContent = fmtPause(rem); tm.classList.toggle('low', rem <= 10000); }
+      var bar = document.getElementById('uxPauseBar');
+      if (bar) { bar.style.width = pct.toFixed(1) + '%'; bar.classList.toggle('low', rem <= 10000); }
+    }
+    mask.hidden = false;
+    if (document.body && document.body.classList) document.body.classList.add('ux-paused');
+  }
+  function activatePause(st) {
+    pauseState = st;
+    savePauseStore();
+    if (typeof document !== 'undefined' && document.activeElement && document.activeElement.blur) {
+      try { document.activeElement.blur(); } catch (e) {}
+    }
+    sfx('tap');
+    renderPauseMask();
+    syncPauseBtn();
+    if (pauseTickIv) clearInterval(pauseTickIv);
+    pauseTickIv = setInterval(function () {
+      if (!pauseState) { clearInterval(pauseTickIv); pauseTickIv = null; return; }
+      var rem = pauseState.endAt - Date.now();
+      if (rem <= 0) {
+        if (pauseState.isMine && activeRoom && activeRoom.setPause) {
+          activeRoom.setPause({ id: pauseState.id, gk: pauseState.gk, by: pauseState.by, nm: pauseState.nm, on: false });
+        }
+        finishPause(true);
+        return;
+      }
+      renderPauseMask();
+    }, 100);
+  }
+  function finishPause(shift) {
+    if (!pauseState) return;
+    var prev = pauseState;
+    pauseState = null;
+    if (pauseTickIv) { clearInterval(pauseTickIv); pauseTickIv = null; }
+    savePauseStore();
+    renderPauseMask();
+    syncPauseBtn();
+    var dt = Math.max(0, Math.min(PAUSE_MAX_MS + 5000, Date.now() - prev.startedAt));
+    if (shift && dt > 0 && typeof onPauseShift === 'function') {
+      try { onPauseShift(dt); } catch (e) {}
+    }
+    if (shift) {
+      sfx('turn');
+      showToast('잠시 멈춤이 해제되었어요', 'ok');
+    }
+  }
+  function handleRemotePause(p, sameTab, skew) {
+    if (!p || typeof p !== 'object' || !p.gk) return;
+    if (!p.on) {
+      if (pendingRemotePause && pendingRemotePause.p && pendingRemotePause.p.gk === p.gk) pendingRemotePause = null;
+      if (pauseState && pauseState.gk === p.gk && (!p.id || pauseState.id === p.id)) finishPause(true);
+      return;
+    }
+    if (!pauseCtx || pauseCtx.gk !== p.gk) {
+      pendingRemotePause = { p: p, sameTab: sameTab, skew: skew || 0, at: Date.now() };
+      return;
+    }
+    var now = Date.now();
+    var rem = sameTab
+      ? ((+p.endT || now + PAUSE_MAX_MS) - now)
+      : Math.min(PAUSE_MAX_MS, ((+p.endT || now + PAUSE_MAX_MS) + (skew || 0)) - now);
+    if (rem <= 400) return;
+    var isMine = !!(pauseCtx.pid && p.by && p.by === pauseCtx.pid);
+    if (isMine) { pauseUsed[p.gk] = 1; savePauseStore(); }
+    if (pauseState && pauseState.id === p.id) { syncPauseBtn(); return; }
+    activatePause({
+      id: String(p.id || (p.by + '_' + now)),
+      gk: p.gk,
+      by: String(p.by || ''),
+      nm: String(p.nm || '').slice(0, 8),
+      isMine: isMine,
+      startedAt: now,
+      endAt: now + rem
+    });
+  }
+  function syncPauseContext(ctx) {
+    pauseCtx = ctx && ctx.gk ? ctx : null;
+    if (pauseState && (!pauseCtx || pauseCtx.gk !== pauseState.gk)) {
+      finishPause(false);
+    }
+    if (!pauseState && pauseCtx && !activeRoom) {
+      var stored = loadPauseStore();
+      var act = stored && stored.active;
+      if (act && act.gk === pauseCtx.gk && (+act.endAt || 0) > Date.now() + 400) {
+        activatePause({
+          id: act.id, gk: act.gk, by: act.by, nm: act.nm, isMine: true,
+          startedAt: Date.now(), endAt: Math.min(Date.now() + PAUSE_MAX_MS, +act.endAt)
+        });
+      }
+    }
+    if (!pauseState && pauseCtx && pendingRemotePause) {
+      if (Date.now() - pendingRemotePause.at < 12000 && pendingRemotePause.p && pendingRemotePause.p.gk === pauseCtx.gk) {
+        var pend = pendingRemotePause;
+        pendingRemotePause = null;
+        handleRemotePause(pend.p, pend.sameTab, pend.skew);
+      } else if (Date.now() - pendingRemotePause.at >= 12000) {
+        pendingRemotePause = null;
+      }
+    }
+    syncPauseBtn();
+  }
+  function requestPause() {
+    if (!pauseCtx || !pauseCtx.gk || !pauseCtx.canPause || pauseCtx.isSpec) return false;
+    if (isPaused()) return false;
+    if (pauseUsed[pauseCtx.gk]) {
+      showToast('잠시 멈춤은 게임당 1회만 사용할 수 있어요', 'bad');
+      syncPauseBtn();
+      return false;
+    }
+    var now = Date.now();
+    var nm = String(pauseCtx.name || (nameFn && nameFn()) || '플레이어').slice(0, 8);
+    var pid = String(pauseCtx.pid || 'local');
+    var id = pid + '_' + now;
+    pauseUsed[pauseCtx.gk] = 1;
+    var payload = { id: id, gk: pauseCtx.gk, by: pid, nm: nm, startT: now, endT: now + PAUSE_MAX_MS, on: true };
+    if (activeRoom && activeRoom.setPause) activeRoom.setPause(payload);
+    activatePause({ id: id, gk: pauseCtx.gk, by: pid, nm: nm, isMine: true, startedAt: now, endAt: now + PAUSE_MAX_MS });
+    return true;
+  }
+  function resumePause() {
+    if (!pauseState || !pauseState.isMine) return false;
+    if (activeRoom && activeRoom.setPause) {
+      activeRoom.setPause({ id: pauseState.id, gk: pauseState.gk, by: pauseState.by, nm: pauseState.nm, on: false });
+    }
+    finishPause(true);
+    return true;
+  }
+  function setPauseHandler(fn) {
+    onPauseShift = typeof fn === 'function' ? fn : null;
+  }
+  function resetPauseState() {
+    pendingRemotePause = null;
+    if (pauseState) finishPause(false);
+    pauseUsed = {};
+    savePauseStore();
+    syncPauseBtn();
+  }
 
   function showToast(text, cls) {
     if (typeof document === 'undefined') return;
     var wrap = document.getElementById('uxToasts');
     if (!wrap) {
+      if (!document.createElement || !document.body || !document.body.appendChild) return;
       wrap = document.createElement('div');
       wrap.id = 'uxToasts';
       wrap.className = 'ux-toasts';
       document.body.appendChild(wrap);
     }
+    if (!wrap.appendChild) return;
     var item = document.createElement('div');
     item.className = 'ux-toast' + (cls ? ' ' + cls : '');
     item.textContent = text;
@@ -338,11 +584,19 @@
       if (sameTab || !data || data.t !== 'rx') return;
       showReact(String(data.n || '').slice(0, 8), String(data.e || '').slice(0, 4));
     });
+    if (room.onPause) {
+      unsubPause = room.onPause(function (p, sameTab, skew) {
+        handleRemotePause(p, sameTab, skew);
+      });
+    }
     updateReactBar();
   }
   function unbindRoom() {
     if (unsubEv) { try { unsubEv(); } catch (e) {} unsubEv = null; }
+    if (unsubPause) { try { unsubPause(); } catch (e) {} unsubPause = null; }
     activeRoom = null;
+    pendingRemotePause = null;
+    if (pauseState) finishPause(false);
     updateReactBar();
   }
 
@@ -482,6 +736,24 @@
     + '.hbtn{position:relative;display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 10px;border:1px solid transparent;border-radius:3px;background:transparent;color:var(--sub);font-size:13px;font-weight:700}'
     + '.hbtn:hover{background:var(--panel2);border-color:var(--line);color:#fff}.hbtn em{font-style:normal;color:#9fd364;font-size:11.5px}'
     + '.hbtn.done{color:#9fd364}.hbtn.ic{min-width:34px;justify-content:center;padding:0 8px}'
+    + '.hbtn.pause-btn{border-color:#5a4d2c;background:rgba(213,172,78,.1);color:#f3d284}.hbtn.pause-btn:hover:not(:disabled){background:rgba(213,172,78,.2);border-color:var(--gold);color:#fff}'
+    + '.hbtn.pause-btn em{color:#f3d284;background:rgba(213,172,78,.18);padding:0 5px;border-radius:9px;font-size:11px;margin-left:2px}'
+    + '.hbtn.pause-btn.used,.hbtn.pause-btn:disabled{opacity:.42;cursor:not-allowed;border-color:var(--line);background:transparent;color:var(--sub)}'
+    + 'body.ux-paused .wrap,body.ux-paused .topgauge,body.ux-paused .ux-rbar,body.ux-paused .pop{visibility:hidden!important;pointer-events:none!important}'
+    + '.ux-pmask{position:fixed;inset:0;z-index:9999;background:#0e1017;display:flex;align-items:center;justify-content:center;padding:20px;touch-action:none;user-select:none}'
+    + '.ux-pmask[hidden]{display:none!important}'
+    + '.ux-pcard{width:min(380px,100%);display:grid;gap:12px;justify-items:center;text-align:center;padding:28px 22px;border-radius:6px;background:#191c26;border:1px solid #383e52;box-shadow:0 18px 48px rgba(0,0,0,.65)}'
+    + '.ux-pico{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(213,172,78,.14);border:1px solid rgba(213,172,78,.45);color:#f3d284}'
+    + '.ux-pttl{margin:0;font:800 22px/1.2 "Noto Sans KR",sans-serif;color:#fff;letter-spacing:-.01em}'
+    + '.ux-pwho{margin:0;font-size:14.5px;color:#d0d4e2;font-weight:600}'
+    + '.ux-ptm{font:800 44px/1.05 "JetBrains Mono",ui-monospace,monospace;color:#f3d284;font-variant-numeric:tabular-nums;letter-spacing:.03em}'
+    + '.ux-ptm.low{color:#ff7b72}'
+    + '.ux-pbar{width:100%;height:7px;border-radius:99px;background:#262a38;overflow:hidden}'
+    + '.ux-pbar i{display:block;height:100%;background:var(--gold);border-radius:99px;transition:width .12s linear}'
+    + '.ux-pbar i.low{background:#e2554c}'
+    + '.ux-pnote{font-size:12.5px;color:#9399ae;line-height:1.45}'
+    + '.ux-presume{width:100%;min-height:44px;font-size:15px;font-weight:800}'
+    + '.ux-pwait{width:100%;padding:10px 12px;border-radius:4px;background:#131620;border:1px solid #2b3042;color:#a5abbf;font-size:12.5px;font-weight:600}'
     + '.ux-dot{width:6px;height:6px;border-radius:50%;background:var(--gold);display:inline-block}'
     + '.ux-toasts{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;display:grid;gap:6px;pointer-events:none;width:min(340px,92vw)}'
     + '.ux-toast{padding:9px 14px;border-radius:3px;background:#262421;border:1px solid var(--gold);color:#fff;font-size:13.5px;font-weight:700;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.45);animation:uxpop .2s ease-out}'
@@ -517,25 +789,41 @@
     + '.ux-rpl-btn:hover:not(:disabled){border-color:var(--gold);color:#fff}.ux-rpl-btn:disabled{opacity:.35;cursor:not-allowed}'
     + '@media (max-width:480px){.hbtn{padding:0 7px;font-size:12px}.ux-rlbl{display:none}.ux-rbar{right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}}';
 
+  var keyBound = false;
+  function blockPausedKey(e) {
+    if (!isPaused()) return;
+    e.preventDefault();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    else if (e.stopPropagation) e.stopPropagation();
+  }
+
   function init() {
     if (typeof document === 'undefined') return;
     if (!document.getElementById('uxStyle')) {
       var s = document.createElement('style'); s.id = 'uxStyle'; s.textContent = CSS; document.head.appendChild(s);
     }
+    if (!keyBound && typeof window !== 'undefined' && window.addEventListener) {
+      keyBound = true;
+      window.addEventListener('keydown', blockPausedKey, true);
+      window.addEventListener('keypress', blockPausedKey, true);
+      window.addEventListener('keyup', blockPausedKey, true);
+    }
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && turnTimer) stopTitleBlink();
     });
     syncHeaderBadges();
+    syncPauseBtn();
   }
 
   var api = {
-    GAMES: GAMES, REACTS: REACTS,
+    GAMES: GAMES, REACTS: REACTS, PAUSE_MAX_MS: PAUSE_MAX_MS,
     todayKst: todayKst, dailySeed: dailySeed,
     getStats: getStats, recordResult: recordResult,
     getDaily: getDaily, markDaily: markDaily,
     sfx: sfx, muted: muted, toggleMute: toggleMute,
     setTurnAlert: setTurnAlert,
     bindRoom: bindRoom, unbindRoom: unbindRoom, sendReact: sendReact, showReact: showReact, showToast: showToast,
+    isPaused: isPaused, syncPauseContext: syncPauseContext, requestPause: requestPause, resumePause: resumePause, setPauseHandler: setPauseHandler, resetPauseState: resetPauseState,
     copyShare: copyShare,
     openStats: openStats, openDaily: openDaily, syncHeaderBadges: syncHeaderBadges,
     init: init

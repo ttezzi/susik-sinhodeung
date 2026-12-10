@@ -1027,7 +1027,7 @@
     var botSeat = d.mover, phase = d.phase, stepKey = phase === 'setup' ? String(d.setupStep) : String(d.turn);
     W.aiT = setTimeout(function () {
       W.aiT = null;
-      if (!on() || W.solo !== 'ai') return;
+      if (!on() || W.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
       var cur = view();
       if (cur.phase !== phase || cur.mover !== botSeat) return;
       var bot = W.ai[botSeat - 1];
@@ -1092,6 +1092,7 @@
 
   setInterval(function () {
     if (!on()) return;
+    if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
     A.setGauge('wlGauge', leftFrac());
     var el = $('wlLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (W.role === 'S' || (!W.R && !W.solo) || (!W.solo && !inGame()) || !W.gAt) return;
@@ -1925,5 +1926,21 @@
       winners: d.winners ? d.winners.slice() : [], breakOnly: !!d.breakOnly,
       n: d.seats ? d.seats.length : 0, role: W.role, selPiece: W.selPiece, dest: W.dest
     };
+  };
+  api.pauseInfo = function () {
+    if (!on()) return null;
+    var d = view();
+    if (d.phase !== 'setup' && d.phase !== 'play') return null;
+    if (W.solo === 'ai') return { gk: 'wall:ai:' + W.seed + ':' + W.epoch, canPause: true, isSpec: false, pid: 'local', name: W.name || '나' };
+    if (!W.R) return null;
+    var isSpec = W.role === 'S' || d.me < 0;
+    return { gk: 'wall:on:' + W.code + ':' + W.epoch, canPause: !isSpec, isSpec: isSpec, pid: W.pid, name: W.name || W.role };
+  };
+  api.shiftTime = function (dt) {
+    if (!dt || dt <= 0) return;
+    if (W.gAt) W.gAt += dt;
+    for (var k in W.seen) if (W.seen[k]) W.seen[k] += dt;
+    if (W.solo) saveSolo(); else push();
+    if (W.solo === 'ai') aiSchedule();
   };
 })(typeof window !== 'undefined' ? window : globalThis);

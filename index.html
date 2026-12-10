@@ -381,6 +381,7 @@ body.watch.ctl:not(.noset) .set{display:grid}
     <span class="ttl"><h1>악마들의 계획</h1><p>Devils' Plan</p></span>
   </button>
   <div class="hdr-acts">
+    <button type="button" class="hbtn pause-btn" id="pauseBtn" title="잠시 멈춤 (1회 · 최대 1분)" hidden>⏸ 멈춤<em>1</em></button>
     <button type="button" class="hbtn" id="dailyBtn" title="오늘의 챌린지">오늘의 문제</button>
     <button type="button" class="hbtn" id="statsBtn" title="내 전적 보기">전적</button>
     <button type="button" class="hbtn ic" id="muteBtn" title="효과음 켜기/끄기" aria-label="효과음 전환"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
@@ -471,18 +472,18 @@ body.watch.ctl:not(.noset) .set{display:grid}
     </ul>
   </div>
 </section>
-<footer class="ver">최근 배포: 2026-12-10 16:51 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-10 17:08 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261210-1651"></script>
-<script src="ux.js?v=20261210-1651"></script>
-<script src="link.js?v=20261210-1651"></script>
-<script src="word.js?v=20261210-1651"></script>
-<script src="poker.js?v=20261210-1651"></script>
-<script src="wall.js?v=20261210-1651"></script>
-<script src="omok.js?v=20261210-1651"></script>
+<script src="net.js?v=20261210-1708"></script>
+<script src="ux.js?v=20261210-1708"></script>
+<script src="link.js?v=20261210-1708"></script>
+<script src="word.js?v=20261210-1708"></script>
+<script src="poker.js?v=20261210-1708"></script>
+<script src="wall.js?v=20261210-1708"></script>
+<script src="omok.js?v=20261210-1708"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -676,6 +677,7 @@ function syncChrome(){
     ||(mode==='race'&&!RC.view&&!!rv&&!RC.wait&&rv.inMe&&!RC.pausedAt&&['run','end'].includes(rv.phase));
   b.toggle('mathplay',inMathPlay);
   b.toggle('home',mode==='home');b.toggle('naming',mode==='name'||mode==='list');b.toggle('noset',set==='no');b.toggle('roset',set==='ro');
+  if(window.SSDUX&&SSDUX.syncPauseContext)SSDUX.syncPauseContext(getPauseCtx());
 }
 /* ---------- 대기방 목록(공용 게시판) ----------
    방장 기기가 자기 방 정보를 공용 게시판에 올리고, 목록 화면은 그것을 읽어 보여 준다. */
@@ -1101,6 +1103,53 @@ function isPlayingNow(){
   if(mode==='omok'){const pk=SSDOmok.peek&&SSDOmok.peek();return !!pk&&pk.role!=='S'&&['pick','bid'].includes(pk.phase)}
   return false;
 }
+function getPauseCtx(){
+  if(mode==='solo'){
+    if(phase==='play')return {gk:'math:solo:'+soloGid+':'+hashPw('s',P[0]?P[0].secret:''),canPause:true,isSpec:false,pid:'local',name:myName||'나'};
+    return null;
+  }
+  if(mode==='local'){
+    if(['set','pass','play','review'].includes(phase))return {gk:'math:local:'+localGid,canPause:true,isSpec:false,pid:'local',name:NAMES[turn]||'플레이어'};
+    return null;
+  }
+  if(mode==='online'){
+    if(!ON.R)return null;
+    if(ON.role==='S'){
+      const a=peerOf('A')||ON.wA,ep=a?+a.epoch||0:-1,st=!!a&&a.go===ep;
+      if(st&&!ON.wEnd)return {gk:'math:on:'+ON.code+':'+ep,canPause:false,isSpec:true,pid:'S',name:'관전'};
+      return null;
+    }
+    const d=derive();
+    if(['set','waitset','play'].includes(d.phase))return {gk:'math:on:'+ON.code+':'+ON.epoch,canPause:true,isSpec:false,pid:ON.pid,name:ON.name||myName||ON.role};
+    return null;
+  }
+  if(mode==='race'){
+    if(!RC.R)return null;
+    const v=rcView();
+    if(v.phase!=='run'||!v.h||!v.h.round)return null;
+    const gk='math:rc:'+RC.code+':'+v.h.round;
+    if(RC.view)return {gk,canPause:false,isSpec:true,pid:'S',name:'관전'};
+    if(RC.wait)return {gk,canPause:false,isSpec:false,pid:RC.pid,name:RC.name||myName};
+    return {gk,canPause:RC.done===null&&!RC.out,isSpec:false,pid:RC.pid,name:RC.name||myName};
+  }
+  if(mode==='link')return SSDLink.pauseInfo?SSDLink.pauseInfo():null;
+  if(mode==='word')return SSDWord.pauseInfo?SSDWord.pauseInfo():null;
+  if(mode==='poker')return SSDPoker.pauseInfo?SSDPoker.pauseInfo():null;
+  if(mode==='wall')return SSDWall.pauseInfo?SSDWall.pauseInfo():null;
+  if(mode==='omok')return SSDOmok.pauseInfo?SSDOmok.pauseInfo():null;
+  return null;
+}
+function shiftActiveTime(dt){
+  if(!dt||dt<=0)return;
+  if(mode==='solo'){if(soloStepAt){soloStepAt+=dt;saveSolo()}}
+  else if(mode==='online'){if(ON.gAt)ON.gAt+=dt;if(ON.t0)ON.t0+=dt;if(ON.wT0)ON.wT0+=dt;if(ON.awayAt)ON.awayAt+=dt;saveOnlineSession()}
+  else if(mode==='race'){if(RC.startAt)RC.startAt+=dt;if(RC.stepAt)RC.stepAt+=dt;if(RC.vStart)RC.vStart+=dt;rcPush()}
+  else if(mode==='link'&&SSDLink.shiftTime)SSDLink.shiftTime(dt);
+  else if(mode==='word'&&SSDWord.shiftTime)SSDWord.shiftTime(dt);
+  else if(mode==='poker'&&SSDPoker.shiftTime)SSDPoker.shiftTime(dt);
+  else if(mode==='wall'&&SSDWall.shiftTime)SSDWall.shiftTime(dt);
+  else if(mode==='omok'&&SSDOmok.shiftTime)SSDOmok.shiftTime(dt);
+}
 function confirmNav(title,sub,goLabel,onGo){
   let el=$('navPop');
   if(!el){
@@ -1366,6 +1415,7 @@ function submitLocal(str){
 
 /* ---------- 입력 ---------- */
 function press(k){
+  if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
   const ph=inputPhase();if(!ph)return;
   if(k==='ok'){
     const str=cur.join('');
@@ -1586,6 +1636,7 @@ function setTopGauge(g){
   setGauge(g.id,g.f,g.ms);
 }
 setInterval(()=>{
+  if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
   if(mode==='solo'&&phase==='play'&&soloLim&&soloStepAt){
     setGauge('sGauge',soloLeft(),soloRem());
     if(Date.now()-soloStepAt>=limMs(soloLim)){
@@ -2051,6 +2102,7 @@ function rcTimer(){
   if(RC.iv)return;
   RC.iv=setInterval(()=>{
     if(mode!=='race')return;
+    if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
     rcElect();
     const v=rcView();
     if(v.phase!==RC.lastPhase){rcSay(v);rcPush();render();return}
@@ -2233,6 +2285,7 @@ const n=v.all.length;
 /* ---------- 이벤트 ---------- */
 $('enterBtn').addEventListener('click',async()=>{await leaveAll();clearInput();say('');askName(showList)});
 $('homeBtn').addEventListener('click',reqHome);
+if($('pauseBtn'))$('pauseBtn').addEventListener('click',()=>{if(window.SSDUX&&SSDUX.requestPause)SSDUX.requestPause()});
 if($('dailyBtn'))$('dailyBtn').addEventListener('click',openDailyPop);
 if($('statsBtn'))$('statsBtn').addEventListener('click',()=>{if(window.SSDUX)SSDUX.openStats()});
 if($('muteBtn'))$('muteBtn').addEventListener('click',()=>{if(window.SSDUX)SSDUX.toggleMute()});
@@ -2290,6 +2343,7 @@ $('ctrl').addEventListener('pointerdown',e=>{if(e.target.id!=='peek')return;e.pr
 $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDefault()});
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{const v=$('peekv');if(v)v.textContent=''}));
 document.addEventListener('keydown',e=>{
+  if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
   if(e.key==='Escape'){const qp=$('qrPop');if(qp&&!qp.hidden){qp.hidden=true;return}const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const sp=$('uxStatsPop');if(sp&&!sp.hidden){sp.hidden=true;return}const dp=$('uxDailyPop');if(dp&&!dp.hidden){dp.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
   if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
   if(e.ctrlKey||e.metaKey||e.altKey||!inputPhase())return;
@@ -2352,7 +2406,7 @@ document.addEventListener('touchmove',e=>{
 // 게임 진행 중 실수 새로고침·탭 닫기 경고
 window.addEventListener('beforeunload',e=>{if(isPlayingNow()){e.preventDefault();e.returnValue=''}});
 window.addEventListener('hashchange',fromHash);
-if(window.SSDUX)SSDUX.init();
+if(window.SSDUX){if(SSDUX.setPauseHandler)SSDUX.setPauseHandler(shiftActiveTime);SSDUX.init()}
 clearInput();
 if(!fromHash()){
   let host=null;try{host=JSON.parse(sessionStorage.getItem('ssd-on')||'null')}catch(e){}

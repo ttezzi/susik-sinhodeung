@@ -596,6 +596,34 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     html.includes('function holdMathReveal(') && html.includes('function playRowFlip(')
     && html.includes('animation-delay:${i*170}ms') && html.includes('정답입니다!'));
 
+  // 전 게임(6종) 잠시 멈춤(1회 · 최대 1분 · 양쪽 조작 차단 및 화면 가림) 검증
+  const uxSrc = fs.readFileSync(path.join(root, 'ux.js'), 'utf8');
+  let shiftedDt = 0;
+  SSDUX.resetPauseState();
+  SSDUX.setPauseHandler(dt => { shiftedDt = dt; });
+  SSDUX.syncPauseContext({ gk: 'verify:pause:1', canPause: true, isSpec: false, pid: 'p1', name: '검수자' });
+  const pReq1 = SSDUX.requestPause();
+  const pActive = SSDUX.isPaused();
+  const pDupWhile = SSDUX.requestPause();
+  const pResume = SSDUX.resumePause();
+  const pAfter = SSDUX.isPaused();
+  const pReq2 = SSDUX.requestPause(); // 같은 게임 2회 차단
+  SSDUX.syncPauseContext({ gk: 'verify:pause:2', canPause: true, isSpec: false, pid: 'p1', name: '검수자' });
+  const pNewGame = SSDUX.requestPause(); // 새 게임에서는 다시 1회 가능
+  SSDUX.resumePause();
+  SSDUX.resetPauseState();
+  ok('전 게임(6종) 잠시 멈춤(1회 · 최대 1분 · 화면 가림 · 양쪽 조작 차단 · 타이머 보정)이 적용되어 있다',
+    pReq1 === true && pActive === true && pDupWhile === false && pResume === true && pAfter === false && pReq2 === false && pNewGame === true
+    && SSDUX.PAUSE_MAX_MS === 60000
+    && uxSrc.includes('body.ux-paused .wrap') && uxSrc.includes('uxPauseMask') && uxSrc.includes('blockPausedKey')
+    && netSrc.includes('setPause: function') && netSrc.includes('onPause: function')
+    && html.includes('id="pauseBtn"') && html.includes('function getPauseCtx(') && html.includes('function shiftActiveTime(')
+    && linkSrc.includes('api.pauseInfo =') && linkSrc.includes('api.shiftTime =')
+    && wordSrc.includes('api.pauseInfo =') && wordSrc.includes('api.shiftTime =')
+    && pokerSrc.includes('api.pauseInfo =') && pokerSrc.includes('api.shiftTime =')
+    && wallSrc.includes('api.pauseInfo =') && wallSrc.includes('api.shiftTime =')
+    && omokSrc.includes('api.pauseInfo =') && omokSrc.includes('api.shiftTime ='));
+
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);
 })();

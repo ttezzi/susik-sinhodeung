@@ -470,7 +470,7 @@
       if (!needBots.length) return;
       P.aiT = setTimeout(function () {
         P.aiT = null;
-        if (!on() || P.solo !== 'ai') return;
+        if (!on() || P.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
         var cur = view();
         if (cur.phase !== 'pick' || cur.round !== d.round) return;
         var key = String(cur.round);
@@ -546,6 +546,7 @@
   }
   setInterval(function () {
     if (!on()) return;
+    if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
     A.setGauge('pkGauge', leftFrac());
     var el = $('pkLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (P.role === 'S' || (!P.R && !P.solo) || (!P.solo && !inGame()) || !P.gAt) return;
@@ -1103,5 +1104,21 @@
   api.peek = function () {
     var d = view();
     return { phase: d.phase, round: d.round, rounds: d.rounds, me: d.me, need: d.need, score: d.score, n: d.seats ? d.seats.length : 0, role: P.role, sel: P.sel.slice(), winners: d.winners ? d.winners.slice() : [] };
+  };
+  api.pauseInfo = function () {
+    if (!on()) return null;
+    var d = view();
+    if (d.phase !== 'memorize' && d.phase !== 'pick' && d.phase !== 'reveal') return null;
+    if (P.solo === 'ai') return { gk: 'poker:ai:' + P.seed + ':' + P.epoch, canPause: true, isSpec: false, pid: 'local', name: P.name || '나' };
+    if (!P.R) return null;
+    var isSpec = P.role === 'S' || d.me < 0;
+    return { gk: 'poker:on:' + P.code + ':' + P.epoch, canPause: !isSpec, isSpec: isSpec, pid: P.pid, name: P.name || P.role };
+  };
+  api.shiftTime = function (dt) {
+    if (!dt || dt <= 0) return;
+    if (P.gAt) P.gAt += dt;
+    for (var k in P.seen) if (P.seen[k]) P.seen[k] += dt;
+    if (P.solo) saveSolo(); else push();
+    if (P.solo === 'ai') aiSchedule();
   };
 })(typeof window !== 'undefined' ? window : globalThis);

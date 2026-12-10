@@ -354,7 +354,7 @@
       var targetN = Math.min(HMAX, 3 + d.stage + (W.diff === 'hard' ? 1 : 0));
       W.aiT = setTimeout(function () {
         W.aiT = null;
-        if (!on() || W.solo !== 'ai') return;
+        if (!on() || W.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
         var curD = view();
         if (curD.phase !== 'hint' || curD.setter !== d.setter || curD.stage !== d.stage) return;
         var used = [];
@@ -382,7 +382,7 @@
       if (needBots.length) {
         W.aiT = setTimeout(function () {
           W.aiT = null;
-          if (!on() || W.solo !== 'ai') return;
+          if (!on() || W.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
           var curD = view();
           if (curD.phase !== 'guess') return;
           var turn = curD.turns[curD.turns.length - 1];
@@ -407,7 +407,7 @@
       if (!d.need.length && d.setter > 0) {
         W.aiT = setTimeout(function () {
           W.aiT = null;
-          if (!on() || W.solo !== 'ai') return;
+          if (!on() || W.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
           var curD = view();
           if (curD.phase !== 'guess' || curD.setter !== d.setter || curD.need.length) return;
           var bot = W.ai[d.setter - 1], st = cur(curD), sec = bot.sec[curD.round], w = [];
@@ -506,6 +506,7 @@
 
   setInterval(function () {
     if (!on()) return;
+    if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
     A.setGauge('wdGauge', leftFrac());
     var el = $('wdLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (W.role === 'S' || (!W.R && !W.solo) || (!W.solo && !inGame()) || !W.gAt) return;
@@ -1117,4 +1118,21 @@
     return true;
   };
   api.peek = function () { var d = view(); return { phase: d.phase, round: d.round, setter: d.setter, stage: d.stage, me: d.me, need: d.need, score: d.score, n: d.seats ? d.seats.length : 0, role: W.role, data: data, sec: W.sec.slice(), deal: W.deal.slice(), hints: cur(d) ? cur(d).s.slice() : [], rv: cur(d) ? cur(d).rv : '' }; };
+  api.pauseInfo = function () {
+    if (!on()) return null;
+    var d = view();
+    if (d.phase !== 'pick' && d.phase !== 'hint' && d.phase !== 'guess') return null;
+    if (W.solo === 'ai') return { gk: 'word:ai:' + W.epoch + ':' + (W.deal[0] || '') + ':' + (W.deal[1] || ''), canPause: true, isSpec: false, pid: 'local', name: W.name || '나' };
+    if (!W.R) return null;
+    var isSpec = W.role === 'S' || d.me < 0;
+    return { gk: 'word:on:' + W.code + ':' + W.epoch, canPause: !isSpec, isSpec: isSpec, pid: W.pid, name: W.name || W.role };
+  };
+  api.shiftTime = function (dt) {
+    if (!dt || dt <= 0) return;
+    if (W.gAt) W.gAt += dt;
+    if (W.arm && W.arm.at) W.arm.at += dt;
+    for (var k in W.seen) if (W.seen[k]) W.seen[k] += dt;
+    if (W.solo) saveSolo(); else push();
+    if (W.solo === 'ai') aiSchedule();
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

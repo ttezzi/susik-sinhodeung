@@ -712,7 +712,7 @@
     if (d.phase === 'place' && d.mover === 'B') {
       LK.aiT = setTimeout(function () {
         LK.aiT = null;
-        if (!on() || LK.solo !== 'ai') return;
+        if (!on() || LK.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
         var cur = view();
         if (cur.phase !== 'place' || cur.mover !== 'B') return;
         var dec = aiDecide(cur, LK.diff, LK.seed ^ (cur.round * 1013) ^ (cur.n * 37));
@@ -735,7 +735,7 @@
         LK.aiDonePf = null; LK.aiAct = -1;
         LK.aiT = setTimeout(function () {
           LK.aiT = null;
-          if (!on() || LK.solo !== 'ai') return;
+          if (!on() || LK.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
           var cur = view();
           if (cur.phase !== 'prove' || cur.prover !== 'B') return;
           var r = aiRecOf(cur.round);
@@ -757,6 +757,7 @@
       function drawNext() {
         LK.aiT = null;
         if (!on() || LK.solo !== 'ai') return;
+        if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) { LK.aiPf = pf; return; }
         var cur = view();
         if (cur.phase !== 'prove' || cur.prover !== 'B' || cur.round !== roundNo) return;
         if (si < steps.length) {
@@ -775,6 +776,7 @@
           LK.aiT = setTimeout(function () {
             LK.aiT = null;
             if (!on() || LK.solo !== 'ai') return;
+            if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) { LK.aiPf = pf; return; }
             var cur2 = view();
             if (cur2.phase !== 'prove' || cur2.prover !== 'B' || cur2.round !== roundNo) return;
             var r = aiRecOf(roundNo);
@@ -816,6 +818,7 @@
   }
   setInterval(function () {
     if (!on()) return;
+    if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
     if (LK.solo === 'puzzle') {
       if (LK.pz && !LK.pz.solved) { var pel = $('lkLeft'); if (pel) pel.textContent = A.dclock(Date.now() - LK.pz.t0); }
       if (LK.arm && Date.now() - LK.armAt > 4000) { LK.arm = ''; render(); }
@@ -1416,4 +1419,21 @@
     return false;
   };
   api.peek = function () { var d = view(); return { phase: d.phase, round: d.round, n: d.n, mover: d.mover, need: d.need, caller: d.caller, prover: d.prover, picker: d.picker, winner: d.winner, score: d.score, role: LK.role, seed: LK.seed }; };
+  api.pauseInfo = function () {
+    if (!on()) return null;
+    if (LK.solo === 'puzzle') return LK.pz && !LK.pz.solved ? { gk: 'link:pz:' + LK.seed + ':' + LK.pzId, canPause: true, isSpec: false, pid: 'local', name: LK.name || '나' } : null;
+    var d = view();
+    if (d.phase !== 'place' && d.phase !== 'prove' && d.phase !== 'pick') return null;
+    if (LK.solo === 'ai') return { gk: 'link:ai:' + LK.seed + ':' + LK.epoch, canPause: true, isSpec: false, pid: 'local', name: LK.name || '나' };
+    if (!LK.R) return null;
+    return { gk: 'link:on:' + LK.code + ':' + LK.epoch, canPause: LK.role !== 'S', isSpec: LK.role === 'S', pid: LK.pid, name: LK.name || LK.role };
+  };
+  api.shiftTime = function (dt) {
+    if (!dt || dt <= 0) return;
+    if (LK.gAt) LK.gAt += dt;
+    if (LK.pz && LK.pz.t0 && !LK.pz.solved) LK.pz.t0 += dt;
+    if (LK.awayAt) LK.awayAt += dt;
+    if (LK.solo) saveSolo(); else push();
+    if (LK.solo === 'ai') aiSchedule();
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
