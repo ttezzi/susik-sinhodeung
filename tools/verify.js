@@ -178,6 +178,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('컬러링크 퍼즐: 7~9판 · 다양한 맵 모양 · 난이도별 시작 및 UI 렌더링 정상', pzInitOk);
   const linkSrc = fs.readFileSync(path.join(root, 'link.js'), 'utf8');
   ok('컬러링크 증명 선 레이어(.lks z-index:2, .lkst z-index:3)가 모든 맵 모양에서 칸 배경 위에 표시된다', linkSrc.includes('.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2') && linkSrc.includes('.lkst{position:relative;z-index:3'));
+  ok('컬러링크 판 고정: 2열 레이아웃 붕괴 방지(.lkright 상시 유지), 상단 높이 고정(body.link .who), 보드 터치 스크롤 차단(touch-action:none)이 적용되어 있다',
+    !linkSrc.includes(':not(:has(.lkright))') && linkSrc.includes('body.link .who{min-height:') && linkSrc.includes('.lkwait{') && linkSrc.includes('overscroll-behavior:contain'));
   ok('결과 팝업(showResult) 및 옵션 변경(askMake 프리셋) 함수가 index.html에 구현되어 있다', html.includes('function showResult(') && html.includes('function askMake(preset)') && html.includes('레벨 · 옵션 변경') && html.includes('대기실로 이동'));
   ok('악마 로고 SVG · 사이트명 홈 이동 · 게임 중 이동 확인 팝업(confirmNav)이 구현되어 있다', html.includes('class="brand" id="homeBtn"') && html.includes('function confirmNav(') && !html.includes('>처음으로</button>'));
   ok('당겨서 새로고침 차단(overscroll-behavior-y · touchmove) 및 새로고침 경고(beforeunload)가 적용되어 있다', html.includes('overscroll-behavior-y:none') && html.includes("addEventListener('touchmove'") && html.includes("addEventListener('beforeunload'"));
@@ -573,6 +575,10 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && wordSrc.includes('@keyframes wddeal')
     && omokSrc.includes('@keyframes omplace') && omokSrc.includes('id="omReplay"')
     && wallSrc.includes('id="wlReplay"'));
+  ok('오목·포커·벽바둑 보드 위치 고정(모바일 액션/결과/리플레이 판 하단 배치 · 상단 .who 최소 높이 · 터치 확대 차단)이 적용되어 있다',
+    omokSrc.includes('.omwrap{order:3}.omacts{order:4}') && omokSrc.includes('.omlayout .ux-rpl{order:7}') && omokSrc.includes('body.omok .who{min-height:')
+    && pokerSrc.includes('.pkgrid{order:5}.pkacts,.pknote{order:6}.pkres{order:7}') && pokerSrc.includes('body.poker .who{min-height:')
+    && wallSrc.includes('.wllayout .ux-rpl{order:5}') && wallSrc.includes('body.wall .who{min-height:'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

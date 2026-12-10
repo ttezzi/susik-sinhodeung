@@ -1051,6 +1051,8 @@
           below = '<div class="lkp" id="lkPal">' + below + '</div><small class="lktip">' + tipTxt + (d.n >= 1 ? ' 상대가 놓은 판을 풀 수 없다고 보면 말을 놓지 말고 불가능을 선언하세요.' : '') + '</small>';
           ctrl = (d.need ? '<button type="button" class="go" data-lk="put"' + (pend.length === d.need ? '' : ' disabled') + '>놓기 확정 (' + pend.length + '/' + d.need + ')</button>' : '')
             + (d.n >= 1 ? '<button type="button" class="ghost" data-lk="call"' + (pend.length ? ' disabled' : '') + '>' + (LK.arm === 'call' ? '한 번 더 누르면 선언해요' : '불가능 선언') + '</button>' : '');
+        } else {
+          below = '<div class="lkwait"><b>' + name(d.mover) + ' 님 차례</b><span>' + (S ? '말 ' + d.need + '개를 놓는 중이에요.' : '상대가 말을 고르는 중이에요. 잠시만 기다려 주세요.') + '</span></div>';
         }
       } else if (d.phase === 'prove') {
         var mp = mine(d.prover);
@@ -1076,7 +1078,7 @@
       }
       if (!S && !LK.solo && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button>';
       if (LK.solo === 'ai') ctrl += '<button type="button" class="ghost" data-lk="tolist">나가기</button>';
-      board = '<div class="lklayout"><div class="lkleft">' + boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend }) + '</div>' + (below ? '<div class="lkright">' + below + '</div>' : '') + '</div>';
+      board = '<div class="lklayout"><div class="lkleft">' + boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend }) + '</div><div class="lkright">' + (below || '<div class="lkwait"><b>' + (d.phase === 'end' ? '게임 종료' : '대기 중') + '</b><span>판 상태를 확인하세요.</span></div>') + '</div></div>';
       // 끄는 동안에는 판을 새로 만들지 않고 선과 칩만 바꾼다(손가락 밑의 칸이 사라지면 끌기가 끊긴다)
       if (LK.drag && draw && $('lkSvg') && $('lkChips')) {
         $('lkSvg').innerHTML = svgInner(pf, act); $('lkChips').innerHTML = chipsHtml(d, pf, act, true); $('ctrl').innerHTML = ctrl;
@@ -1304,6 +1306,9 @@
     if (c >= 0) move(d, c);
   });
   ['pointerup', 'pointercancel'].forEach(function (t) { document.addEventListener(t, function () { if (!LK.drag) return; LK.drag = false; if (on()) render(); }); });
+  document.addEventListener('touchmove', function (e) {
+    if (on() && e.target && e.target.closest && e.target.closest('.lkb')) e.preventDefault();
+  }, { passive: false });
   document.addEventListener('click', function (e) {
     if (!on() || !e.target.closest) return;
     var b = e.target.closest('[data-lk]');
@@ -1313,15 +1318,18 @@
   });
 
   var CSS = 'body.link .pad,body.link .set{display:none}'
-    + '.lkb{position:relative;width:min(100%,420px);aspect-ratio:1;margin:0 auto;background:#0c0c11;border:1px solid var(--gold);border-radius:6px;overflow:hidden}'
+    + 'body.link .who{min-height:82px;display:flex;flex-direction:column;justify-content:center}'
+    + '.lkb{position:relative;width:min(100%,420px);aspect-ratio:1;margin:0 auto;background:#0c0c11;border:1px solid var(--gold);border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}'
     + '.lkb.shaped{background:transparent;border-color:transparent;overflow:visible}'
     + '.lkb.shaped .lkc{background:#0c0c11;border:1px solid rgba(200,164,92,.28)}'
     + '.lkb.shaped .lkc.blk{background:repeating-linear-gradient(45deg,#1b1b24 0 6px,#34343f 6px 8px)}'
     + '.lkb.shaped .lkc.void,.lkc.void{background:transparent!important;border-color:transparent!important;pointer-events:none;cursor:default}'
     + '[data-n="9"] .lkst{font-size:clamp(10px,3vw,17px)}'
     + 'body.watch .lkb{width:min(100%,600px)}'
-    + '.lkg{position:absolute;inset:0;display:grid}'
+    + '.lkg{position:absolute;inset:0;display:grid;touch-action:none;user-select:none;-webkit-user-select:none}'
     + '.lkg.draw{touch-action:none;user-select:none;-webkit-user-select:none}'
+    + '.lkwait{padding:14px 16px;border:1px solid var(--line);border-radius:4px;background:#1e1c1a;color:var(--sub);display:grid;gap:4px;text-align:center;min-height:110px;align-content:center}'
+    + '.lkwait b{font-size:14.5px;color:var(--ink)}.lkwait span{font-size:12.5px;line-height:1.5}'
     + '.lkc{position:relative;display:grid;place-items:center;padding:0;background:transparent;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:inherit}'
     + '.lkc.er{border-right:0}.lkc.eb{border-bottom:0}'
     + '.lkc.blk{background:repeating-linear-gradient(45deg,#1b1b24 0 6px,#34343f 6px 8px);cursor:not-allowed}'
@@ -1342,8 +1350,8 @@
     + '.lktip{display:block;text-align:center;color:var(--sub);font-size:13px;margin-top:10px}'
     + '@media (max-width:480px){.lkst{font-size:clamp(11px,3.6vw,18px)}.lkchip{min-height:40px;padding:3px 9px 3px 5px;font-size:12px}.lkchip .lkst{width:26px;font-size:12px}}'
     + '@media (min-width:640px){.lkb{width:min(100%,480px)}body.watch .lkb{width:min(100%,620px)}}'
-    + '@media (min-width:768px){body.link .wrap{max-width:960px}.lklayout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}.lklayout:not(:has(.lkright)){grid-template-columns:1fr}.lkright{display:grid;gap:8px;align-content:start}.lkb{width:min(520px,calc(100dvh - 210px))}.lkp{margin-top:0;justify-content:flex-start}.lktip{text-align:left;margin-top:4px}}'
-    + '@media (min-width:1080px){body.link .wrap{max-width:1140px}.lklayout{grid-template-columns:minmax(0,1fr) 350px;gap:20px}.lkb{width:min(560px,calc(100dvh - 195px))}}';
+    + '@media (min-width:768px){body.link .wrap{max-width:960px}body.link .who{min-height:66px}.lklayout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}.lkright{display:grid;gap:8px;align-content:start}.lkwait{text-align:left}.lkb{width:min(100%,520px,calc(100dvh - 210px))}.lkp{margin-top:0;justify-content:flex-start}.lktip{text-align:left;margin-top:4px}}'
+    + '@media (min-width:1080px){body.link .wrap{max-width:1140px}.lklayout{grid-template-columns:minmax(0,1fr) 350px;gap:20px}.lkb{width:min(100%,560px,calc(100dvh - 195px))}}';
 
   api.init = function (h) {
     A = h;
