@@ -31,14 +31,18 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--gold2);outlin
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* 머리말 */
-header{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:11px;flex:1;padding:2px 4px;border:0;background:transparent;color:inherit;text-align:left;border-radius:6px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:11px;flex:1;min-width:0;padding:2px 4px;border:0;background:transparent;color:inherit;text-align:left;border-radius:6px}
 .brand:hover h1{color:#fff3d1}
 .mini{display:grid;place-items:center;width:42px;height:42px;flex-shrink:0;border:0;border-radius:0;background:transparent}
 .mini svg{width:40px;height:40px;display:block;filter:drop-shadow(0 2px 6px rgba(217,164,32,.26))}
 .ttl{flex:1;min-width:0}
-h1{font:900 clamp(19px,4.8vw,25px)/1.15 var(--serif);margin:0;letter-spacing:.03em;color:var(--gold2);transition:color .15s}
-.ttl p{margin:3px 0 0;color:var(--sub);font-size:10px;letter-spacing:.26em;text-transform:uppercase}
+h1{font:900 clamp(17px,4.5vw,25px)/1.15 var(--serif);margin:0;letter-spacing:.03em;color:var(--gold2);transition:color .15s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl p{margin:3px 0 0;color:var(--sub);font-size:10px;letter-spacing:.26em;text-transform:uppercase;white-space:nowrap}
+body.inplay header{gap:8px;margin-bottom:10px;padding-bottom:8px}
+body.inplay .brand{flex:0 0 auto;padding:0;gap:0}
+body.inplay .brand .ttl{display:none}
+.who .ux-av{margin-right:4px;vertical-align:-4px}
 
 /* 처음 화면 */
 .hm{display:none;gap:12px}
@@ -299,8 +303,8 @@ body.watch.ctl:not(.noset) .set{display:grid}
 @media (max-width:480px){
   .topgauge{padding:calc(6px + env(safe-area-inset-top)) 10px 8px}
   .wrap{padding:14px 10px calc(28px + env(safe-area-inset-bottom))}
-  header{gap:8px;margin-bottom:12px;padding-bottom:10px}
-  .mini{width:34px;height:34px}.mini svg{width:22px;height:22px}
+  header{gap:6px;margin-bottom:10px;padding-bottom:8px}
+  .mini{width:34px;height:34px}.mini svg{width:34px;height:34px}
   .box{padding:14px 8px 12px}
   .who{font-size:18px;margin-bottom:10px}
   .board{gap:5px}.row{gap:4px}
@@ -328,7 +332,7 @@ body.watch.ctl:not(.noset) .set{display:grid}
   .tg-in{max-width:924px}
   .wrap{max-width:960px;padding:12px 18px calc(22px + env(safe-area-inset-bottom))}
   header{margin-bottom:10px;padding-bottom:8px;gap:10px}
-  .mini{width:34px;height:34px}.mini svg{width:22px;height:22px}
+  .mini{width:36px;height:36px}.mini svg{width:36px;height:36px}
   h1{font-size:21px}.ttl p{font-size:9.5px;margin-top:1px}
   .set{gap:7px;margin-bottom:10px}.chip{min-height:38px;min-width:38px;padding:0 11px;font-size:14px}
   .box{padding:13px 16px 11px}
@@ -374,23 +378,19 @@ body.watch.ctl:not(.noset) .set{display:grid}
 <header>
   <button type="button" class="brand" id="homeBtn" aria-label="악마들의 계획 처음으로 이동">
     <span class="mini" aria-hidden="true">
-      <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <defs>
-          <linearGradient id="dlGold" x1="8" y1="4" x2="40" y2="44" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#f7df99"/>
-            <stop offset="55%" stop-color="#d49b2d"/>
-            <stop offset="100%" stop-color="#8c5812"/>
-          </linearGradient>
-          <linearGradient id="dlFace" x1="24" y1="12" x2="24" y2="44" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#2c1d18"/>
-            <stop offset="100%" stop-color="#140d0c"/>
+          <linearGradient id="dlGold" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#f9e3a2"/>
+            <stop offset="55%" stop-color="#c98c24"/>
+            <stop offset="100%" stop-color="#6e440c"/>
           </linearGradient>
         </defs>
-        <path d="M13 18C7.5 13.5 6.8 6.5 12.2 3.2C11.4 8.2 14.2 11.4 18.8 13.4C21.8 12.2 26.2 12.2 29.2 13.4C33.8 11.4 36.6 8.2 35.8 3.2C41.2 6.5 40.5 13.5 35 18C37.2 21.4 38 25.4 36.8 29.6C35.2 35.8 29.8 41.2 24 44C18.2 41.2 12.8 35.8 11.2 29.6C10 25.4 10.8 21.4 13 18Z" fill="url(#dlFace)" stroke="url(#dlGold)" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M15.2 22.8L22.2 26L16.8 27.6L15.2 22.8Z" fill="#f5b82e"/>
-        <path d="M32.8 22.8L25.8 26L31.2 27.6L32.8 22.8Z" fill="#f5b82e"/>
-        <path d="M18.4 32.8C20.8 35.4 27.2 35.4 29.6 32.8" stroke="url(#dlGold)" stroke-width="2" stroke-linecap="round"/>
-        <path d="M21 15.2L24 19L27 15.2" stroke="#d49b2d" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>
+        <path d="M12 20L8 5L24 15L32 10L40 15L56 5L52 20L55 34L32 59L9 34L12 20Z" fill="#161412" stroke="url(#dlGold)" stroke-width="2.3" stroke-linejoin="round"/>
+        <path d="M32 10V59" stroke="url(#dlGold)" stroke-width="1.4" opacity=".5"/>
+        <path d="M15 27L29 33L19 36L15 27Z" fill="url(#dlGold)"/>
+        <path d="M49 27L35 33L45 36L49 27Z" fill="url(#dlGold)"/>
+        <path d="M22 44L32 48L42 44L32 53L22 44Z" fill="#c92a2a" opacity=".85"/>
       </svg>
     </span>
     <span class="ttl"><h1>악마들의 계획</h1><p>Devils' Plan</p></span>
@@ -487,18 +487,18 @@ body.watch.ctl:not(.noset) .set{display:grid}
     </ul>
   </div>
 </section>
-<footer class="ver">최근 배포: 2026-12-11 08:22 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-11 08:40 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261211-0822"></script>
-<script src="ux.js?v=20261211-0822"></script>
-<script src="link.js?v=20261211-0822"></script>
-<script src="word.js?v=20261211-0822"></script>
-<script src="poker.js?v=20261211-0822"></script>
-<script src="wall.js?v=20261211-0822"></script>
-<script src="omok.js?v=20261211-0822"></script>
+<script src="net.js?v=20261211-0840"></script>
+<script src="ux.js?v=20261211-0840"></script>
+<script src="link.js?v=20261211-0840"></script>
+<script src="word.js?v=20261211-0840"></script>
+<script src="poker.js?v=20261211-0840"></script>
+<script src="wall.js?v=20261211-0840"></script>
+<script src="omok.js?v=20261211-0840"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -693,6 +693,8 @@ function syncChrome(){
     ||(mode==='online'&&ON.role!=='S'&&['set','waitset','play','end'].includes(derive().phase))
     ||(mode==='race'&&!RC.view&&!!rv&&!RC.wait&&rv.inMe&&!RC.pausedAt&&['run','end'].includes(rv.phase));
   b.toggle('mathplay',inMathPlay);
+  const inPlay=!['home','name','list'].includes(mode);
+  b.toggle('inplay',inPlay);
   b.toggle('home',mode==='home');if(document.documentElement.classList)document.documentElement.classList.toggle('home-ptr',mode==='home');b.toggle('naming',mode==='name'||mode==='list');b.toggle('noset',set==='no');b.toggle('roset',set==='ro');
   if(window.SSDUX&&SSDUX.syncPauseContext)SSDUX.syncPauseContext(getPauseCtx());
 }

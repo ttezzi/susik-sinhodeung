@@ -637,6 +637,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && avTags.has('귀여운') && avTags.has('무서운') && avTags.has('웃긴') && avTags.has('시크')
     && avAllSvgs && avSaved && pickerHtml.includes('data-avpick="d24"') && pickerHtml.includes('data-avflt="웃긴"')
     && html.includes('border:0;border-radius:0;background:transparent') && html.includes('id="dlGold"')
+    && html.includes('body.inplay .brand .ttl{display:none}') && uxSrc.includes('.hbtn[hidden]{display:none!important}')
     && html.includes('id="avPickBox"') && html.includes('data-avpick')
     && linkSrc.includes('avTag(') && wordSrc.includes('avTag(')
     && pokerSrc.includes('avTag(') && wallSrc.includes('avTag(') && omokSrc.includes('avTag('));

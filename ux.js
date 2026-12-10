@@ -1013,8 +1013,9 @@
   }
 
   /* ---------- 공용 CSS 주입 ---------- */
-  var CSS = '.hdr-acts{display:flex;align-items:center;gap:4px;flex-shrink:0}'
-    + '.hbtn{position:relative;display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 10px;border:1px solid transparent;border-radius:3px;background:transparent;color:var(--sub);font-size:13px;font-weight:700}'
+  var CSS = '.hdr-acts{display:flex;align-items:center;gap:4px;flex-shrink:0;min-width:0}'
+    + '.hbtn{position:relative;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 10px;border:1px solid transparent;border-radius:3px;background:transparent;color:var(--sub);font-size:13px;font-weight:700;white-space:nowrap}'
+    + '.hbtn[hidden]{display:none!important}'
     + '.hbtn:hover{background:var(--panel2);border-color:var(--line);color:#fff}.hbtn em{font-style:normal;color:#9fd364;font-size:11.5px}'
     + '.hbtn.done{color:#9fd364}.hbtn.ic{min-width:34px;justify-content:center;padding:0 8px}'
     + '.hbtn.pause-btn{border-color:#5a4d2c;background:rgba(213,172,78,.1);color:#f3d284}.hbtn.pause-btn:hover:not(:disabled){background:rgba(213,172,78,.2);border-color:var(--gold);color:#fff}'
@@ -1083,7 +1084,7 @@
     + '.ux-rpl-bar{display:flex;align-items:center;gap:6px}.ux-rpl-bar input[type="range"]{flex:1;accent-color:var(--gold)}'
     + '.ux-rpl-btn{min-width:32px;min-height:30px;padding:0 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel2);color:var(--ink);font-size:13px;font-weight:700}'
     + '.ux-rpl-btn:hover:not(:disabled){border-color:var(--gold);color:#fff}.ux-rpl-btn:disabled{opacity:.35;cursor:not-allowed}'
-    + '@media (max-width:480px){.hbtn{padding:0 7px;font-size:12px}.ux-rlbl{display:none}.ux-rbar{right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}}';
+    + '@media (max-width:480px){.hdr-acts{gap:2px}.hbtn{padding:0 6px;min-height:32px;font-size:11.5px;gap:3px}.hbtn.ic{min-width:32px;padding:0 6px}.ux-rlbl{display:none}.ux-rbar{right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}}';
 
   var keyBound = false;
   function blockPausedKey(e) {
