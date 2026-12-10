@@ -592,6 +592,9 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && pokerSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
     && wallSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
     && omokSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;"));
+  ok('수식신호등 순차 타일 오픈(170ms 간격 · holdMathReveal) 후 "정답입니다!" 안내 및 결과 팝업 지연 표시가 적용되어 있다',
+    html.includes('function holdMathReveal(') && html.includes('function playRowFlip(')
+    && html.includes('animation-delay:${i*170}ms') && html.includes('정답입니다!'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

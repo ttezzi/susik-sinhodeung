@@ -81,8 +81,13 @@ button.t{cursor:pointer}
 .t.y{background:linear-gradient(160deg,#f6cd52,var(--y));border-color:var(--y);color:#241a00;box-shadow:0 0 16px -4px var(--y)}
 .t.r{background:linear-gradient(160deg,#dd5a63,var(--r));border-color:var(--r);box-shadow:0 0 16px -4px var(--r)}
 .t.wait{opacity:.6}
-.t.lit{animation:lit .38s ease-out both}
-@keyframes lit{from{transform:rotateX(90deg);filter:brightness(.4)}to{transform:none;filter:none}}
+.t.lit{animation:lit .42s ease-in-out both}
+@keyframes lit{
+  0%{background:#2a2a36;border-color:#6a6455;color:#fff;box-shadow:none;transform:perspective(420px) rotateX(0deg)}
+  48%{background:#2a2a36;border-color:#6a6455;color:#fff;box-shadow:none;transform:perspective(420px) rotateX(90deg)}
+  52%{transform:perspective(420px) rotateX(90deg)}
+  100%{transform:perspective(420px) rotateX(0deg)}
+}
 .row.shake{animation:shake .35s}
 @keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
 .curtain{min-height:260px;display:grid;place-items:center;text-align:center;color:var(--ink);gap:12px;align-content:center;padding:6px}
@@ -466,18 +471,18 @@ body.watch.ctl:not(.noset) .set{display:grid}
     </ul>
   </div>
 </section>
-<footer class="ver">최근 배포: 2026-12-10 15:40 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-10 16:51 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261210-1540"></script>
-<script src="ux.js?v=20261210-1540"></script>
-<script src="link.js?v=20261210-1540"></script>
-<script src="word.js?v=20261210-1540"></script>
-<script src="poker.js?v=20261210-1540"></script>
-<script src="wall.js?v=20261210-1540"></script>
-<script src="omok.js?v=20261210-1540"></script>
+<script src="net.js?v=20261210-1651"></script>
+<script src="ux.js?v=20261210-1651"></script>
+<script src="link.js?v=20261210-1651"></script>
+<script src="word.js?v=20261210-1651"></script>
+<script src="poker.js?v=20261210-1651"></script>
+<script src="wall.js?v=20261210-1651"></script>
+<script src="omok.js?v=20261210-1651"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -493,7 +498,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let L=6,lv=1,soloLim=3,soloStepAt=0,soloGid=0,localGid=0,mode='home',streak=0,cur=[],sel=0;
 let P=[],turn=0,phase='play',setIdx=0,passTo='play';
-const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1,joinAt:0};
+const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1,joinAt:0,shownR:0};
 let myName='',afterName=null;try{myName=(localStorage.getItem('ssd-name')||'').slice(0,8)}catch(e){}
 try{const t=JSON.parse(localStorage.getItem('ssd-set')||'{}');if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;if(LV[lv].min&&L<LV[lv].min)lv=3;if(SOLO_LIMS.includes(t.soloLim))soloLim=t.soloLim;streak=t.streak||0}catch(e){}
 function save(){try{localStorage.setItem('ssd-set',JSON.stringify({L,lv,soloLim,streak}))}catch(e){}}
@@ -622,7 +627,7 @@ function renderSettings(){
   const c=LV[lv];
   $('lvDesc').textContent=`${L}칸 · ${lv}단계 ${c.name} · 기호 ${c.ops.join(' ')} · 예) ${c.ex}`+(lv>1?` · 1~${lv}단계 출제`:'')+(lv===4?' (7칸 이상)':'')+(mode==='race'||mode==='online'?` · 단계마다 ${curLim}분`:mode==='solo'?(curLim?` · 단계마다 ${curLim}분`:' · 시간 제한 없음'):'')+(guest?' · 방장이 정한 설정':'');
 }
-function tilesDone(g,res,lit){let h='';for(let i=0;i<L;i++){const r=res?res[i]:'';h+=`<div class="t ${r||'f wait'}${lit&&r?' lit':''}" style="animation-delay:${i*70}ms">${esc(g[i]||'')}</div>`}return h}
+function tilesDone(g,res,lit){let h='';for(let i=0;i<L;i++){const r=res?res[i]:'';h+=`<div class="t ${r||'f wait'}${lit&&r?' lit':''}" style="animation-delay:${i*170}ms">${esc(g[i]||'')}</div>`}return h}
 function tilesInput(){let h='';const k=greens();for(let i=0;i<L;i++){const ch=cur[i]||'';h+=`<button type="button" class="t${ch?' f':''}${ch&&k[i]===ch?' pre':''}${i===sel?' sel':''}" data-cell="${i}" aria-label="${i+1}번 칸">${esc(ch)}</button>`}return h}
 function tilesEmpty(){return '<div class="t"></div>'.repeat(L)}
 function boardRows(gs,rs,inputOn,lastRow){
@@ -761,7 +766,7 @@ function showQrPop(title,url,sub){
   el.hidden=false;
 }
 function showList(){
-  showResult(null);rcRankPop(null);
+  clearReveal();showResult(null);rcRankPop(null);
   if(window.SSDUX)SSDUX.setTurnAlert(false);
   mode='list';document.body.classList.remove('home','watch','race','ctl');say('');
   bdOpen();renderList();
@@ -1117,8 +1122,31 @@ function reqHome(){
   }
   goHome();
 }
-async function goHome(){const np=$('navPop');if(np)np.hidden=true;showResult(null);rcRankPop(null);await leaveAll();mode='home';clearInput();say('');setTopGauge(null);syncChrome();bdSync()}
+async function goHome(){const np=$('navPop');if(np)np.hidden=true;clearReveal();showResult(null);rcRankPop(null);await leaveAll();mode='home';clearInput();say('');setTopGauge(null);syncChrome();bdSync()}
 let resShut='',resActs=[],resShareText='',resAudKey='',dailyMathDate='';
+let revT=null,revSfx=[],revHoldKey='',revDoneKey='';
+function clearReveal(){
+  if(revT){clearTimeout(revT);revT=null}
+  revSfx.forEach(clearTimeout);revSfx=[];
+  revHoldKey='';
+}
+function playRowFlip(n){
+  revSfx.forEach(clearTimeout);revSfx=[];
+  if(!window.SSDUX)return;
+  for(let i=0;i<n;i++)revSfx.push(setTimeout(()=>{if(window.SSDUX)SSDUX.sfx('tap')},i*170+150));
+}
+function holdMathReveal(key,onDone){
+  if(revT){clearTimeout(revT);revT=null}
+  revHoldKey=key;revDoneKey='';
+  const ms=(L-1)*170+760;
+  revT=setTimeout(()=>{
+    revT=null;
+    if(revHoldKey!==key)return;
+    revHoldKey='';revDoneKey=key;
+    if(typeof onDone==='function')onDone();
+  },ms);
+}
+const isRevealHolding=key=>!!key&&revHoldKey===key&&revDoneKey!==key;
 /* 게임이 끝나면 승자와 결과를 팝업으로 보여 주고, 결과 공유·전적 기록·다음 게임·옵션 변경·대기실 이동을 제공한다 */
 function showResult(cfg){
   let el=$('resPop');
@@ -1187,22 +1215,29 @@ function render(lastRow){
   }else if(phase==='pass'){
     board=`<div class="curtain"><p>${NAMES[turn]}에게 기기를 넘겨주세요</p><button type="button" class="go" data-act="start">${NAMES[turn]} 시작</button></div>`;
   }else{
-    const p=P[turn];inputOn=phase==='play';ks=keyStates(p.g,p.r);
+    const p=P[turn];inputOn=phase==='play';
+    const holdSolo=mode==='solo'&&phase==='end'&&isRevealHolding('solo-'+soloGid);
+    const holdLocEnd=mode==='local'&&phase==='end'&&isRevealHolding('local-'+localGid);
+    const holdLocT0=mode==='local'&&phase==='review'&&isRevealHolding('local-t0-'+localGid+'-'+(P[0].g.length-1));
+    const holdAny=holdSolo||holdLocEnd||holdLocT0;
+    ks=holdAny?keyStates(p.g.slice(0,-1),p.r.slice(0,-1)):keyStates(p.g,p.r);
     if(mode==='local')who=`${NAMES[turn]} 차례 · ${NAMES[1-turn]}의 수식 맞히기<small>A ${P[0].g.length}/${TRIES}번 · B ${P[1].g.length}/${TRIES}번</small>`;
     board=boardRows(p.g,p.r,inputOn,lastRow);
-    if(mode==='local'&&phase!=='end')ctrl=(phase==='review'?`<button type="button" class="go" data-act="next">${NAMES[1-turn]} 차례로 →</button>`:'')+`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
-    if(phase==='end'&&mode==='solo')ctrl=`<button type="button" class="go" data-act="sagain">한 판 더</button><button type="button" class="ghost" data-act="respop">결과 보기</button>`;
-    if(phase==='end'&&mode==='local')ctrl=`<div class="peekv">A의 수식 ${esc(P[0].secret)} · B의 수식 ${esc(P[1].secret)}</div><button type="button" class="ghost" data-act="respop">결과 보기</button>`;
+    if(mode==='local'&&phase!=='end')ctrl=(phase==='review'&&!holdLocT0?`<button type="button" class="go" data-act="next">${NAMES[1-turn]} 차례로 →</button>`:'')+`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
+    if(phase==='end'&&mode==='solo'&&!holdSolo)ctrl=`<button type="button" class="go" data-act="sagain">한 판 더</button><button type="button" class="ghost" data-act="respop">결과 보기</button>`;
+    if(phase==='end'&&mode==='local'&&!holdLocEnd)ctrl=`<div class="peekv">A의 수식 ${esc(P[0].secret)} · B의 수식 ${esc(P[1].secret)}</div><button type="button" class="ghost" data-act="respop">결과 보기</button>`;
   }
   info=mode==='solo'?`남은 기회 ${TRIES-(P[0]?P[0].g.length:0)} · 연속 성공 ${streak}`:'한 기기로 둘이';
   const topG=mode==='solo'&&phase==='play'&&soloLim?{id:'sGauge',f:soloLeft(),ms:soloRem(),label:'단계 남은 시간'}:null;
   paint(who,board,ctrl,info,inputOn,ks,topG);
   if(phase==='end'&&mode==='solo'){
+    const sKey='solo-'+soloGid;
+    if(isRevealHolding(sKey)){showResult(null);return}
     const p=P[0],won=p.r.some(allG);
     const emoGrid=p.r.map(row=>row.split('').map(c=>c==='g'?'🟩':c==='y'?'🟨':'🟥').join('')).join('\n');
     const tag=dailyMathDate?`오늘의 수식신호등 (${dailyMathDate})`:`수식신호등 (${L}칸·${lv}단계)`;
     const share=`악마들의 계획 · ${tag}\n${won?p.g.length+'/'+TRIES:'X/'+TRIES}\n${emoGrid}`;
-    showResult({key:'solo-'+soloGid,title:won?(dailyMathDate?'📅 오늘의 수식신호등 성공!':'정답! 승리했어요'):'아쉬워요! 못 맞혔어요',sub:`정답 ${p.secret} · ${p.g.length}/${TRIES}번 · 연속 성공 ${streak}`,
+    showResult({key:sKey,title:won?(dailyMathDate?'오늘의 수식신호등 정답입니다!':'정답입니다!'):'아쉬워요! 못 맞혔어요',sub:`정답 ${p.secret} · ${p.g.length}/${TRIES}번 · 연속 성공 ${streak}`,
       stat:{game:'math',outcome:won?'win':'lose',daily:!!dailyMathDate,dailyNote:p.g.length+'/'+TRIES},
       shareText:share,
       actions:[
@@ -1211,9 +1246,11 @@ function render(lastRow){
         {label:'대기실로 이동',cls:'ghost',onClick:()=>{dailyMathDate='';showList()}}
       ]});
   }else if(phase==='end'&&mode==='local'){
+    const lKey='local-'+localGid;
+    if(isRevealHolding(lKey)){showResult(null);return}
     const aw=P[0].r.some(allG),bw=P[1].r.some(allG);
-    const ttl=aw&&bw?'둘 다 정답! 무승부':aw?'A 승리!':bw?'B 승리!':'둘 다 못 맞혔어요 · 무승부';
-    showResult({key:'local-'+localGid,title:ttl,sub:`A의 수식 ${P[0].secret} · B의 수식 ${P[1].secret}`,actions:[
+    const ttl=aw&&bw?'정답입니다! 둘 다 정답 · 무승부':aw?'정답입니다! A 승리!':bw?'정답입니다! B 승리!':'둘 다 못 맞혔어요 · 무승부';
+    showResult({key:lKey,title:ttl,sub:`A의 수식 ${P[0].secret} · B의 수식 ${P[1].secret}`,actions:[
       {label:'다음 게임 진행',cls:'go',onClick:()=>newGame()},
       {label:'대기실로 이동',cls:'ghost',onClick:()=>showList()}
     ]});
@@ -1229,6 +1266,7 @@ function inputPhase(){
 /* ---------- 혼자 / 한 기기 ---------- */
 const player=()=>({secret:'',g:[],r:[]});
 function newGame(){
+  clearReveal();
   if(LV[lv].min&&L<LV[lv].min)lv=3;
   clearInput();turn=0;
   if(mode==='race'){render();return}
@@ -1262,13 +1300,14 @@ function bootSolo(){
 }
 function soloStart(){
   if(mode!=='solo')return;
-  showResult(null);resShut='';soloGid++;dailyMathDate='';
+  clearReveal();showResult(null);resShut='';soloGid++;dailyMathDate='';
   P=[player()];P[0].secret=gen();clearInput();
   if(!P[0].secret){say('이 설정으로는 문제를 만들 수 없어요','bad');return}
   phase='play';soloStepAt=soloLim?Date.now():0;say(`${L}칸 · ${lv}단계 문제를 냈어요`);save();saveSolo();render();
 }
 async function startDailyMath(seed,dateStr){
   await leaveAll();
+  clearReveal();
   L=6;lv=4;soloLim=0;mode='solo';dailyMathDate=dateStr;
   showResult(null);resShut='';soloGid++;
   P=[player()];P[0].secret=gen(seeded(seed));clearInput();
@@ -1294,20 +1333,35 @@ function submitLocal(str){
   }
   const p=P[turn],tgt=mode==='solo'?p.secret:P[1-turn].secret,res=score(str,tgt);
   p.g.push(str);p.r.push(res);clearInput();if(mode==='solo')fillGreens();
+  const rowIdx=p.g.length-1;
+  playRowFlip(L);
   if(mode==='solo'){
-    if(allG(res)){phase='end';soloStepAt=0;streak++;say(`정답! ${p.g.length}번 만에 맞혔어요`,'win')}
-    else if(p.g.length>=TRIES){phase='end';soloStepAt=0;streak=0;say(`아쉬워요. 정답은 ${p.secret}`,'bad')}
-    else{soloStepAt=soloLim?Date.now():0;say('')}
+    if(allG(res)){
+      phase='end';soloStepAt=0;streak++;
+      const tries=p.g.length;
+      holdMathReveal('solo-'+soloGid,()=>{say(`정답입니다! ${tries}번 만에 맞혔어요`,'win');render()});
+      say('신호 확인 중…');
+    }else if(p.g.length>=TRIES){
+      phase='end';soloStepAt=0;streak=0;
+      const ans=p.secret;
+      holdMathReveal('solo-'+soloGid,()=>{say(`아쉬워요. 정답은 ${ans}`,'bad');render()});
+      say('신호 확인 중…');
+    }else{soloStepAt=soloLim?Date.now():0;say('')}
   }else{
     const aw=P[0].r.some(allG),bw=P[1].r.some(allG);
-    if(turn===0){phase='review';say(aw?'A 정답! B에게 마지막 기회가 있어요':'',aw?'win':'')}
-    else if(aw&&bw){phase='end';say('둘 다 정답! 무승부 — 재경기해요','win')}
-    else if(aw){phase='end';say('A 승리!','win')}
-    else if(bw){phase='end';say('B 승리!','win')}
-    else if(P[1].g.length>=TRIES){phase='end';say('둘 다 못 맞혔어요. 무승부','bad')}
-    else{phase='review';say('')}
+    if(turn===0){
+      phase='review';
+      if(aw){holdMathReveal('local-t0-'+localGid+'-'+rowIdx,()=>{say('정답입니다! A 정답! B에게 마지막 기회가 있어요','win');render()});say('신호 확인 중…')}
+      else say('');
+    }else if(aw||bw||P[1].g.length>=TRIES){
+      phase='end';
+      const msg=aw&&bw?'정답입니다! 둘 다 정답! 무승부 — 재경기해요':aw?'A 승리!':bw?'정답입니다! B 승리!':'둘 다 못 맞혔어요. 무승부';
+      const cls=aw||bw?'win':'bad';
+      holdMathReveal('local-'+localGid,()=>{say(msg,cls);render()});
+      say('신호 확인 중…');
+    }else{phase='review';say('')}
   }
-  save();saveSolo();render(p.g.length-1);
+  save();saveSolo();render(rowIdx);
 }
 
 /* ---------- 입력 ---------- */
@@ -1437,7 +1491,7 @@ function push(){
   if(js!==ON.last){ON.last=js;ON.R.presence(pr).catch(()=>{ON.last=''})}
   saveOnlineSession();
 }
-function resetOnline(ep){ON.epoch=ep;ON.secret='';ON.guesses=[];ON.res=[];ON.t0=0;ON.tEnd=0;ON.gKey='';ON.gAt=0;clearInput()}
+function resetOnline(ep){clearReveal();ON.epoch=ep;ON.secret='';ON.guesses=[];ON.res=[];ON.t0=0;ON.tEnd=0;ON.gKey='';ON.gAt=0;ON.shownR=0;clearInput()}
 function scoreOppGuesses(){
   const o=opp();
   if(!o||!ON.secret||(+o.epoch||0)!==ON.epoch)return false;
@@ -1477,17 +1531,30 @@ function tick(){
     if(scoreOppGuesses())push();
   }
   const d=derive();
+  let revRow;
+  if(d.phase==='play'||d.phase==='end'){
+    const rLen=d.myR?d.myR.length:0;
+    if(ON.shownR<0)ON.shownR=rLen;
+    else if(rLen>ON.shownR){ON.shownR=rLen;revRow=rLen-1;playRowFlip(L)}
+  }
+  const endKey=`on-${ON.code}-${ON.epoch}`;
   if(d.phase==='end'){
     if(!ON.tEnd)ON.tEnd=Date.now();
     const me=ON.role,res=d.result;
-    say(d.forfeit?(res===me?'상대가 나가서 내가 이겼어요':'게임 중에 나가 있어서 졌어요'):res==='draw'?'둘 다 정답! 무승부 — 재경기해요':res==='none'?'둘 다 못 맞혔어요. 무승부':res===me?'내가 이겼어요!':'상대가 먼저 맞혔어요','win');
+    const endMsg=d.forfeit?(res===me?'상대가 나가서 내가 이겼어요':'게임 중에 나가 있어서 졌어요'):res==='draw'?'정답입니다! 둘 다 정답! 무승부 — 재경기해요':res==='none'?'둘 다 못 맞혔어요. 무승부':res===me?'정답입니다! 내가 이겼어요!':'상대가 먼저 맞혔어요';
+    if(!d.forfeit&&revRow!==undefined){
+      holdMathReveal(endKey,()=>{say(endMsg,'win');render()});
+      say('신호 확인 중…');
+    }else if(!isRevealHolding(endKey)){
+      say(endMsg,'win');
+    }
   }else if(d.phase==='play'&&d.myR.length>=d.myG.length&&/채점 중|결과가 열려요/.test($('msg').textContent))say('');
   syncOnlineTimer(d);
   const mt=d.phase==='play'&&d.myTurn;
   if(mt&&!ON.wasTurn&&cur.every(x=>!x))fillGreens();
   ON.wasTurn=mt;
   if(window.SSDUX)SSDUX.setTurnAlert(ON.role!=='S'&&(mt||d.phase==='set'),d.phase==='set'?'수식을 정하세요!':'내 차례!');
-  push();render();
+  push();render(revRow);
 }
 /* 단계(수식 정하기, 한 번의 추측)마다 시간이 있다. 단계가 바뀐 순간부터 각자 기기에서 잰다 */
 const limMs=m=>typeof window.__ssdLimitMs==='number'?window.__ssdLimitMs:(SOLO_LIMS.includes(m)&&m>0?m:3)*60000;
@@ -1598,7 +1665,8 @@ async function leaveOnline(){
   try{if(ON.R&&ON.R!==ON.room&&ON.R.leave)await ON.R.leave();else if(ON.R)ON.R.presence({g:null,code:null,role:null,guesses:null,res:null,reveal:null,ready:null,epoch:null,L:null,lv:null}).catch(()=>{})}catch(e){}
   ON.R=null;ON.unsub=null;document.body.classList.remove('watch');
   ON.oppPid='';ON.lockCode='';ON.lastOpp=null;ON.oppAway=false;ON.wA=null;ON.wB=null;
-  Object.assign(ON,{code:'',epoch:0,secret:'',guesses:[],res:[],wasTurn:false,joinAt:0,saved:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1});
+  Object.assign(ON,{code:'',epoch:0,secret:'',guesses:[],res:[],wasTurn:false,joinAt:0,saved:'',shownR:0,name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1});
+  clearReveal();
   try{sessionStorage.removeItem('ssd-on')}catch(e){}
   if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}
 }
@@ -1696,6 +1764,9 @@ function renderOnline(lastRow){
   let who='',board='',ctrl='',inputOn=false,ks={},topG=null;
   const info=`둘이하기 · ${ON.rn||'방 '+ON.code} · ${ON.name||me}`+(ON.oppAway?' · 상대 연결이 끊겼어요(돌아오면 이어져요)':'');
   const time=`<span id="dTime">${dclock(dNow())}</span>`;
+  const endKey=`on-${ON.code}-${ON.epoch}`;
+  const holding=d.phase==='end'&&isRevealHolding(endKey);
+  if(holding&&lastRow===undefined)return;
   if(d.phase==='full'){
     board=`<div class="curtain"><p>이 방은 이미 두 사람이 게임 중이에요</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-act="towatch">관전 화면 보기</button></div>`;
   }else if(d.phase==='noroom'){
@@ -1725,27 +1796,28 @@ function renderOnline(lastRow){
     ctrl=`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
   }else{
     const o=d.o,og=strs(o.guesses,TRIES);
-    ks=keyStates(d.myG,d.myR);
+    ks=holding?keyStates(d.myG.slice(0,-1),d.myR.slice(0,-1)):keyStates(d.myG,d.myR);
     if(d.phase==='play'){
       inputOn=d.myTurn;
       who=(d.myTurn?`내 차례 · ${other}의 수식 맞히기`:`${other} 차례 · 기다려 주세요`)+`<small>${time} · 나 ${d.myG.length}/${TRIES}번 · 상대 ${og.length}/${TRIES}번</small>`;
       topG={id:'dGauge',f:dLeft(),ms:dRem(),label:d.myTurn?'내 차례 남은 시간':'상대 차례 남은 시간'};
     }else{
-      who=d.forfeit?`${d.result===me?'상대가 나가서 승리':'나가 있어서 패배'}<small>${time} · 게임 중에 방에서 나간 사람이 져요</small>`:`게임 끝<small>${time} · ${other}의 수식 ${esc(o.reveal||'?')} · 내 수식 ${esc(ON.secret)}</small>`;
+      who=holding?`신호 확인 중…<small>${time}</small>`:(d.forfeit?`${d.result===me?'상대가 나가서 승리':'나가 있어서 패배'}<small>${time} · 게임 중에 방에서 나간 사람이 져요</small>`:`게임 끝<small>${time} · ${other}의 수식 ${esc(o.reveal||'?')} · 내 수식 ${esc(ON.secret)}</small>`);
     }
     board=boardRows(d.myG,d.myR,inputOn,lastRow);
     if(d.phase==='play')ctrl=`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
-    else ctrl=`<button type="button" class="ghost" data-act="respop">결과 보기</button>`;
+    else ctrl=holding?'':`<button type="button" class="ghost" data-act="respop">결과 보기</button>`;
   }
   paint(who,board,ctrl,info,inputOn,ks,topG);
   if(d.phase==='end'){
+    if(holding){showResult(null);return}
     const meName=ON.name||me,oppName=nm(d.o,or);
-    const ttl=d.forfeit?(d.result===me?`${meName} 님 승리! (상대가 나감)`:`${oppName} 님 승리! (기권)`):d.result==='draw'?'둘 다 정답! 무승부':d.result==='none'?'둘 다 못 맞혔어요 · 무승부':d.result===me?`${meName} 님 승리!`:`${oppName} 님 승리!`;
+    const ttl=d.forfeit?(d.result===me?`${meName} 님 승리! (상대가 나감)`:`${oppName} 님 승리! (기권)`):d.result==='draw'?'정답입니다! 둘 다 정답 · 무승부':d.result==='none'?'둘 다 못 맞혔어요 · 무승부':d.result===me?`정답입니다! ${meName} 님 승리!`:`${oppName} 님 승리!`;
     const sub=`${dclock(dNow())} · 내 수식 ${ON.secret||'?'} · ${oppName} 수식 ${d.o&&d.o.reveal||'?'}`;
     const acts=[];
     if(me==='A'&&!ctlPeer())acts.push({label:'다음 게임 · 옵션 변경 (대기 화면)',cls:'go',onClick:()=>onlineNewGame()});
     acts.push({label:'대기실로 이동',cls:'ghost',onClick:()=>leaveOnline().then(showList)});
-    showResult({key:`on-${ON.code}-${ON.epoch}`,title:ttl,sub,actions:acts});
+    showResult({key:endKey,title:ttl,sub,actions:acts});
   }else showResult(null);
 }
 
@@ -1758,7 +1830,7 @@ const fmt=ms=>(Math.max(0,ms)/1000).toFixed(1)+'초';
 const clock=ms=>{ms=Math.max(0,ms);const t=Math.floor(ms/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'.'+Math.floor(ms%1000/100)};
 const AWAY_MS=180000;
 const rcNow=()=>RC.pausedAt||Date.now();
-function rcReset(){rcRankPop(null);Object.assign(RC,{rankShut:0,wasIn:false,max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,stepAt:0,lastRH:null,timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
+function rcReset(){clearReveal();rcRankPop(null);Object.assign(RC,{rankShut:0,wasIn:false,max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,stepAt:0,lastRH:null,timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
 function rcRestore(t){
   if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;
   RC.pid=typeof t.pid==='string'?t.pid:'';RC.name=typeof t.name==='string'?t.name.slice(0,8):'';
@@ -1865,6 +1937,7 @@ function rcPausedNow(){
   return RC.R.peers().some(p=>{const q=p.presence||{};return !p.sameTab&&q.g==='race'&&q.code===RC.code&&q.view&&q.pause===true});
 }
 function rcStartRound(round,seed){
+  clearReveal();
   RC.round=round;RC.seed=seed;RC.secret=gen(seeded(seed))||'';
   RC.guesses=[];RC.res=[];RC.done=null;RC.out=false;RC.timeUp=false;RC.wait=false;RC.pausedAt=0;RC.startAt=Date.now()+3000;RC.stepAt=RC.startAt;
   clearInput();say('');
@@ -1892,17 +1965,25 @@ function rcSubmit(str){
   const r=score(str,RC.secret);
   RC.guesses.push(str);RC.res.push(r);
   RC.stepAt=Date.now();
-  if(allG(r))RC.done=Date.now()-RC.startAt;
-  else if(RC.guesses.length>=TRIES)RC.out=true;
-  fillGreens();say('');rcSay(rcView());rcPush();render(RC.guesses.length-1);
+  const rowIdx=RC.guesses.length-1;
+  playRowFlip(L);
+  if(allG(r)){
+    RC.done=Date.now()-RC.startAt;
+    const rKey=`rc-${RC.code}-${RC.round}`;
+    holdMathReveal(rKey,()=>{rcSay(rcView());render()});
+    fillGreens();say('신호 확인 중…');rcPush();render(rowIdx);return;
+  }
+  if(RC.guesses.length>=TRIES)RC.out=true;
+  fillGreens();say('');rcSay(rcView());rcPush();render(rowIdx);
 }
 function rcSay(v){
   if(RC.view||RC.wait)return;
+  if(isRevealHolding(`rc-${RC.code}-${RC.round}`))return;
   if(v.phase==='end'){
     const w=v.winner;
     if(w)say(w.me?`우승! ${w.tries}번 만에 · ${fmt(w.done)}`:`${w.name} 우승 · ${w.tries}번 · ${fmt(w.done)}`,'win');
     else say(`아무도 못 맞혔어요. 정답은 ${RC.secret}`,'bad');
-  }else if(v.phase==='run'&&RC.done!==null)say(`풀었어요! ${RC.guesses.length}번 · ${fmt(RC.done)}. 다른 선수를 기다려요`,'win');
+  }else if(v.phase==='run'&&RC.done!==null)say(`정답입니다! ${RC.guesses.length}번 · ${fmt(RC.done)}. 다른 선수를 기다려요`,'win');
   else if(v.phase==='run'&&RC.out)say(RC.timeUp?'시간이 끝났어요. 다른 선수를 기다려요':'기회를 다 썼어요. 다른 선수를 기다려요','bad');
 }
 function rcPush(){
@@ -2025,6 +2106,7 @@ async function leaveRace(keep){
   if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}
 }
 async function leaveAll(){
+  clearReveal();
   try{sessionStorage.removeItem('ssd-solo')}catch(e){}
   if(SSDLink.active())await SSDLink.leave();
   if(SSDWord.active())await SSDWord.leave();
@@ -2072,6 +2154,8 @@ function rcAct(act){
 function renderRace(lastRow){
   renderSettings();
   const v=rcView();let who='',board='',ctrl='',inputOn=false,ks={},pop=null,topG=null;
+  const rcHold=!RC.view&&isRevealHolding(`rc-${RC.code}-${RC.round}`);
+  if(rcHold&&lastRow===undefined)return;
   RC.lastPhase=v.phase;
   const info=(RC.view?'관전 화면':'여러 명이 하기')+` · ${RC.rn||'방 '+RC.code}`+(RC.view?'':` · ${RC.name}`);
   const names=l=>`<div class="pl">${l.map(p=>`<span class="pn${p.me?' me':''}${p.away?' away':''}">${esc(p.name)}${p.host?' (방장)':''}${p.away?' · 연결 끊김':''}</span>`).join('')}</div>`;
@@ -2126,20 +2210,20 @@ const n=v.all.length;
     if(cd){
       board=`<div class="curtain"><p>준비…</p><div class="bigt" id="rcTime">${tnow}</div><small>${rule}</small></div>`;
     }else{
-      inputOn=rcCan(v);ks=keyStates(RC.guesses,RC.res);
+      inputOn=rcCan(v);ks=rcHold?keyStates(RC.guesses.slice(0,-1),RC.res.slice(0,-1)):keyStates(RC.guesses,RC.res);
       const left=`<span id="rcTime">${tnow}</span> · ${v.inR.length}명 도전 중`;
       if(RC.done===null&&!RC.out)topG={id:'rcGauge',f:rcStepLeft(v),ms:rcStepRem(v),label:'단계 남은 시간'};
-      who=RC.done!==null?`풀었어요! ${RC.guesses.length}번 · ${fmt(RC.done)}<small>다른 선수를 기다려요 · ${left}</small>`
+      who=rcHold?`신호 확인 중…<small>${left}</small>`:RC.done!==null?`풀었어요! ${RC.guesses.length}번 · ${fmt(RC.done)}<small>다른 선수를 기다려요 · ${left}</small>`
         :RC.out?`${RC.timeUp?'시간이 끝났어요':'기회를 다 썼어요'}<small>다른 선수를 기다려요 · ${left}</small>`
         :`적은 횟수로 풀수록 유리해요<small>${left} · ${RC.guesses.length}/${TRIES}번 · 단계마다 ${Math.round(lim/60000)||RC.limit}분</small>`;
       board=boardRows(RC.guesses,RC.res,inputOn,lastRow);
     }
   }else{
-    const w=v.winner,i=v.rank.findIndex(p=>p.me);ks=keyStates(RC.guesses,RC.res);
-    who=(w?(w.me?'내가 우승!':`${esc(w.name)} 우승!`):'아무도 못 맞혔어요')+`<small>${w?`${w.tries}번 만에 · ${fmt(w.done)} · `:''}정답 ${esc(RC.secret)}${i>0?` · 나는 ${i+1}위 (${RC.guesses.length}번 · ${fmt(RC.done)})`:''}</small>`;
+    const w=v.winner,i=v.rank.findIndex(p=>p.me);ks=rcHold?keyStates(RC.guesses.slice(0,-1),RC.res.slice(0,-1)):keyStates(RC.guesses,RC.res);
+    who=rcHold?'신호 확인 중…':((w?(w.me?'내가 우승!':`${esc(w.name)} 우승!`):'아무도 못 맞혔어요')+`<small>${w?`${w.tries}번 만에 · ${fmt(w.done)} · `:''}정답 ${esc(RC.secret)}${i>0?` · 나는 ${i+1}위 (${RC.guesses.length}번 · ${fmt(RC.done)})`:''}</small>`);
     board=boardRows(RC.guesses,RC.res,false,lastRow);
-    ctrl=RC.host?`<button type="button" class="go" data-act="rcnext">다음 문제</button>`:`<div class="peekv" style="font-size:16px;color:var(--sub)">${v.h&&v.h.relay?'관전 화면에서':'방장이'} 다음 문제를 내요</div>`;
-    ctrl+=`<button type="button" class="ghost" data-act="rcrank">순위 보기</button>`;pop=v;
+    ctrl=rcHold?'':(RC.host?`<button type="button" class="go" data-act="rcnext">다음 문제</button>`:`<div class="peekv" style="font-size:16px;color:var(--sub)">${v.h&&v.h.relay?'관전 화면에서':'방장이'} 다음 문제를 내요</div>`)+`<button type="button" class="ghost" data-act="rcrank">순위 보기</button>`;
+    if(!rcHold)pop=v;
   }
   if(RC.view)ctrl=RC.host?'':`<button type="button" class="ghost" data-act="home">게임하러 가기</button>`;
   rcRankPop(pop);
@@ -2246,7 +2330,7 @@ function fromHash(){
   if(ON.name)startOnline(role,m[1]);else askName(()=>startOnline('B',m[1],{auto:true,ph:m[2]||''}));
   return true;
 }
-function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv;clearInput()}
+function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);ON.shownR=-1;if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv;clearInput()}
 /* 컬러링크(link.js)에 이 파일의 도우미를 넘겨준다 */
 SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 /* 숨은낱말(word.js)에도 같은 도우미를 넘겨준다 */
