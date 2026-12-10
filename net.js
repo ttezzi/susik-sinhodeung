@@ -22,6 +22,7 @@
   var PREFIX = 'ssd-game-v1/';
   var HELLO = '_hello';
   var PING = '_ping';
+  var EVENT = '_ev';
   var DEAD_MS = 10000;
   var BEAT_MS = 3000;
   var GONE_MS = 15000;
@@ -40,6 +41,8 @@
     var myTopic = base + me;
     var seen = [];      // 중계 서버별: Map(id -> {presence, raw, updatedAt, at})
     var listeners = [];
+    var evListeners = [];
+    var seenEv = new Set();
     var mine = null;    // 내가 올릴 상태
     var clients = [];
     var closed = false;
@@ -80,6 +83,19 @@
         if (text !== me && !helloTimer) {
           helloTimer = setTimeout(function () { helloTimer = null; sendAll(); }, 50 + Math.random() * 250);
         }
+        return;
+      }
+      if (id === EVENT) {
+        if (!text) return;
+        var ev;
+        try { ev = JSON.parse(text); } catch (e) { return; }
+        if (!ev || typeof ev !== 'object' || !ev.id) return;
+        if (seenEv.has(ev.id)) return;
+        seenEv.add(ev.id);
+        if (seenEv.size > 80) { var first = seenEv.values().next().value; seenEv['delete'](first); }
+        evListeners.slice().forEach(function (l) {
+          try { l.cb(ev.d, ev.from === me); } catch (e) { /* 화면 쪽 오류는 연결을 끊지 않는다 */ }
+        });
         return;
       }
       if (id.charAt(0) === '_') return;
@@ -236,8 +252,24 @@
           if (i >= 0) listeners.splice(i, 1);
         };
       },
+      // 리액션 등 일회성 이벤트 전송 (보관하지 않음)
+      emit: function (data) {
+        if (closed) return;
+        var ev = { id: me + '_' + Date.now() + '_' + Math.floor(Math.random() * 1000), from: me, d: data };
+        var raw = JSON.stringify(ev);
+        clients.forEach(function (c) { if (c.connected) c.publish(base + EVENT, raw, { qos: 0, retain: false }); });
+      },
+      onEvent: function (cb) {
+        var l = { cb: cb };
+        evListeners.push(l);
+        return function () {
+          var i = evListeners.indexOf(l);
+          if (i >= 0) evListeners.splice(i, 1);
+        };
+      },
       leave: function () {
         listeners = [];
+        evListeners = [];
         closeAll();
         return Promise.resolve();
       }

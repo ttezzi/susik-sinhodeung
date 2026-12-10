@@ -43,7 +43,7 @@ npm test               # verify + Chrome 기반 전체 E2E (tests/e2e.js, Chrome
 5. **컬러링크 특수 맵 SVG 레이어 순서 (`link.js`)**
    - 증명 선 SVG(`.lks`)는 `z-index: 2`, 말(`.lkst`)은 `position: relative; z-index: 3`을 유지해 특수 맵 칸 배경에 가려지지 않게 한다.
 6. **스크립트 캐시 무효화 (`index.html`)**
-   - `net.js`, `link.js`, `word.js`, `poker.js`, `wall.js`, `omok.js` 태그는 모두 동일한 `?v=` 쿼리를 가져야 하며, `npm run release`로 자동 갱신한다.
+   - `net.js`, `ux.js`, `link.js`, `word.js`, `poker.js`, `wall.js`, `omok.js` 태그는 모두 동일한 `?v=` 쿼리를 가져야 하며, `npm run release`로 자동 갱신한다.
 7. **캡처 금지 & 배포 게이트**
    - 스크린샷/캡처 파일은 생성하지 않는다.
    - 커밋과 푸시(`publish → origin/main`)는 **사용자가 명시적으로 요청했을 때만** 수행한다.

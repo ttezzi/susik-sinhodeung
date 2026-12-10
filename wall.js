@@ -837,7 +837,7 @@
       ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {},
       selPiece: -1, dest: null, brkMode: false, brkChoices: null, setupType: 'sq',
       gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: [], aiT: null,
-      cntKey: '', cntStep: 0, cntT: null, popT: null, popReady: false
+      cntKey: '', cntStep: 0, cntT: null, popT: null, popReady: false, rplStep: -1
     };
   }
   var W = fresh(), saved = '';
@@ -961,7 +961,7 @@
     if (d.phase === 'setup') k = 's' + W.epoch + '-' + d.setupStep;
     else if (d.phase === 'play') k = 't' + W.epoch + '-' + d.turn;
     if (d.phase !== 'end') {
-      clearCountTimer(); W.cntKey = ''; W.cntStep = 0; W.popReady = false;
+      clearCountTimer(); W.cntKey = ''; W.cntStep = 0; W.popReady = false; W.rplStep = -1;
     } else {
       var ek = 'e' + W.epoch + '-' + d.turn + '-' + d.score.join(',');
       if (W.cntKey !== ek) {
@@ -993,6 +993,15 @@
       if (d.alone) A.say('다른 사람이 나가서 게임이 끝났어요', 'win');
       else if (d.me >= 0 && d.winners.indexOf(d.me) >= 0) A.say(d.winners.length > 1 ? '공동 우승! 바둑처럼 집을 세어 비교해요' : '승리! 바둑처럼 집을 세어 땅 크기를 비교해요', 'win');
       else A.say('게임 종료! 바둑처럼 집을 세어 땅 크기를 비교해요');
+    }
+    if (root.SSDUX) {
+      if (was && d.state && d.state.lastAction) {
+        var la = d.state.lastAction;
+        if (la.brk) root.SSDUX.sfx('break');
+        else if (la.w) root.SSDUX.sfx('wall');
+        else if (la.setup) root.SSDUX.sfx('stone');
+      }
+      root.SSDUX.setTurnAlert(W.role !== 'S' && (d.phase === 'setup' || d.phase === 'play') && d.mover === d.me, '벽바둑 내 차례!');
     }
     return d;
   }
@@ -1164,6 +1173,38 @@
   function watchUrl() { return location.href.split('#')[0] + '#k-' + W.code; }
 
   /* ---------- 화면 그리기 ---------- */
+  function replayStateAt(d, step) {
+    var st = initState(W.seed, d.n);
+    var lim = Math.max(0, Math.min(step, d.history.length));
+    for (var i = 0; i < lim; i++) {
+      var h = d.history[i];
+      if (h.setup) {
+        st.pieces.push({ id: st.pieces.length, owner: h.seat, type: h.t, r: h.r, c: h.c });
+        st.lastAction = h;
+        st.setupIdx++;
+      } else {
+        var nxt = applyMove(st, h.seat, h.pass ? { pass: 1 } : { p: h.p, tr: h.tr, tc: h.tc, w: h.w, brk: h.brk || '' });
+        if (nxt) st = nxt;
+      }
+    }
+    return { state: st, reg: analyzeRegions(st) };
+  }
+
+  function replayBarHtml(d) {
+    if (d.phase !== 'end' || !d.history || !d.history.length) return '';
+    var total = d.history.length;
+    var cur = (W.rplStep >= 0 && W.rplStep <= total) ? W.rplStep : total;
+    var label = cur === 0 ? '초기 판 (0수)' : (cur + ' / ' + total + '수' + (cur === total ? ' (최종)' : ''));
+    return '<div class="ux-rpl" id="wlReplay"><div class="ux-rpl-top"><span>🎬 수순 복기</span><b>' + label + '</b></div>'
+      + '<div class="ux-rpl-bar">'
+      + '<button type="button" class="ux-rpl-btn" data-wl="rpl" data-s="0"' + (cur <= 0 ? ' disabled' : '') + ' title="처음">⏮</button>'
+      + '<button type="button" class="ux-rpl-btn" data-wl="rpl" data-s="' + Math.max(0, cur - 1) + '"' + (cur <= 0 ? ' disabled' : '') + ' title="이전 수">◀</button>'
+      + '<input type="range" min="0" max="' + total + '" value="' + cur + '" data-wlrpl="1" aria-label="수순 복기 슬라이더">'
+      + '<button type="button" class="ux-rpl-btn" data-wl="rpl" data-s="' + Math.min(total, cur + 1) + '"' + (cur >= total ? ' disabled' : '') + ' title="다음 수">▶</button>'
+      + '<button type="button" class="ux-rpl-btn" data-wl="rpl" data-s="' + total + '"' + (cur >= total ? ' disabled' : '') + ' title="최종">⏭</button>'
+      + '</div></div>';
+  }
+
   function scoreBarHtml(d, liveCounts, counting) {
     var st = d.state, rks = ranksOf(d.score, d.maxRoom);
     return '<div class="wlsc">' + d.seats.map(function (s, i) {
@@ -1513,10 +1554,19 @@
     }
     var acts = d.phase === 'play' ? ('<div class="wlacts">' + btns.join('') + '</div>') : '';
     var cmpHtml = endCt ? territoryCompareHtml(d, endCt, shownStep) : '';
+    var rplHtml = replayBarHtml(d);
+    var inRpl = d.phase === 'end' && W.rplStep >= 0 && W.rplStep < d.history.length;
+    var boardViewD = d;
+    var boardCt = endCt;
+    if (inRpl) {
+      var snap = replayStateAt(d, W.rplStep);
+      boardViewD = Object.assign({}, d, { state: snap.state, reg: snap.reg });
+      boardCt = null;
+    }
     var legend = '<div class="wlleg"><span><b>□ ✚</b> 사각 말: 직진 1~2칸</span><span><b>○ ↱</b> 원형 말: 1칸·90° 꺾기</span><span><i class="wlbar"></i> 공용 칸막이</span></div>';
     board = '<div class="wllayout">'
-      + '<div class="wlleft">' + boardHtml(d, endCt, shownStep) + legend + '</div>'
-      + '<div class="wlright">' + scoreBarHtml(d, liveCounts, isCounting) + banner + acts + cmpHtml + '</div>'
+      + '<div class="wlleft">' + boardHtml(boardViewD, boardCt, shownStep) + legend + '</div>'
+      + '<div class="wlright">' + scoreBarHtml(d, liveCounts, isCounting) + banner + rplHtml + acts + cmpHtml + '</div>'
       + '</div>';
 
     var cbtns = [];
@@ -1547,11 +1597,17 @@
         if (W.solo === 'ai' || (W.role === 'A' && W.made)) resActs.push({ label: '다음 게임 진행', cls: 'go', onClick: function () { act('again'); } });
         resActs.push({ label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'wall', wlMode: W.solo === 'ai' ? 'ai' : 'online', max: W.max, wlLim: W.lim, diff: W.diff }); } });
         resActs.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } });
+        var meWon = d.me >= 0 && d.winners.indexOf(d.me) >= 0;
+        var outcome = d.me < 0 ? '' : (meWon ? (d.winners.length > 1 ? 'draw' : 'win') : 'lose');
+        var wlShare = '악마들의 계획 · 벽바둑 (' + W.max + '인' + (W.solo === 'ai' ? ' AI ' + DIFF[W.diff] : '') + ')\n'
+          + ord.map(function (x) { return x.rk + '위 ' + x.n + ' ' + x.sc + '집'; }).join(' / ');
         A.showResult({
-          key: 'wlend-' + (W.code || 'solo') + '-' + W.epoch,
+          key: 'wlend-' + (W.code || 'solo') + '-' + W.epoch + '-' + W.seed,
           title: d.alone ? '게임 끝 (상대가 나감)' : (winRaw.join(', ') + ' 님 우승!'),
           sub: '벽바둑 바둑 집 세기 최종 순위 (' + W.max + '인전 · 총 집 수 → 최대 단일 영역)',
           list: listHtml,
+          stat: outcome ? { game: 'wall', outcome: outcome, diff: W.solo === 'ai' ? W.diff : '' } : null,
+          shareText: wlShare,
           actions: resActs
         });
       } else A.showResult(null);
@@ -1585,6 +1641,11 @@
       clearCountTimer(); W.cntStep = ctA.seq.length; W.popReady = false;
       render();
       return;
+    }
+    if (a === 'rpl' && d.phase === 'end' && d.history && d.history.length) {
+      W.rplStep = Math.max(0, Math.min(d.history.length, +el.dataset.s));
+      if (root.SSDUX) root.SSDUX.sfx('tap');
+      render(); return;
     }
     if (a === 'cntreplay' && d.phase === 'end') {
       clearCountTimer(); W.cntStep = 0; W.popReady = false;
@@ -1644,9 +1705,11 @@
       var pid = +el.dataset.p;
       W.selPiece = (W.selPiece === pid) ? -1 : pid;
       W.dest = null; W.brkChoices = null;
+      if (root.SSDUX) root.SSDUX.sfx('tap');
       render(); return;
     }
     if (a === 'move' && W.selPiece >= 0) {
+      if (root.SSDUX) root.SSDUX.sfx('tap');
       var mr = +el.dataset.r, mc = +el.dataset.c;
       var sp = null;
       for (var i = 0; i < d.state.pieces.length; i++) if (d.state.pieces[i].id === W.selPiece) { sp = d.state.pieces[i]; break; }
@@ -1685,6 +1748,27 @@
     if (!on() || !e.target.closest) return;
     var b = e.target.closest('[data-wl]');
     if (b && !b.disabled) act(b.dataset.wl, b);
+  });
+  document.addEventListener('input', function (e) {
+    if (!on() || !e.target || !e.target.dataset || !e.target.dataset.wlrpl) return;
+    var d = view();
+    if (d.phase === 'end' && d.history && d.history.length) {
+      W.rplStep = Math.max(0, Math.min(d.history.length, +e.target.value));
+      render();
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!on() || (e.target && e.target.tagName === 'INPUT') || e.ctrlKey || e.metaKey || e.altKey) return;
+    var d = view();
+    if (d.phase === 'end' && d.history && d.history.length) {
+      var cur = (W.rplStep >= 0 && W.rplStep <= d.history.length) ? W.rplStep : d.history.length;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); W.rplStep = Math.max(0, cur - 1); if (root.SSDUX) root.SSDUX.sfx('tap'); render(); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); W.rplStep = Math.min(d.history.length, cur + 1); if (root.SSDUX) root.SSDUX.sfx('tap'); render(); }
+      return;
+    }
+    if (e.key === 'Escape' && d.phase === 'play' && d.mover === d.me && (W.selPiece >= 0 || W.dest || W.brkChoices)) {
+      clearSel(); render();
+    }
   });
 
   var CSS = 'body.wall .pad,body.wall .set{display:none}'

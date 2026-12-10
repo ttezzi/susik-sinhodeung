@@ -29,7 +29,7 @@ ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
   try { new Function(scriptMatch[1]); return true; } catch (e) { console.error(e); return false; }
 })());
 
-for (const f of ['net.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js']) {
+for (const f of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js']) {
   const full = path.join(root, f);
   const exists = fs.existsSync(full);
   let synOk = false;
@@ -40,8 +40,8 @@ for (const f of ['net.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js
   ok(`${f} 파일 존재 · JS 문법 · 캐시 버전 쿼리 확인`, exists && synOk && !!tagMatch, tagMatch ? 'v=' + tagMatch[1] : '버전 쿼리 없음');
 }
 
-const versions = [...html.matchAll(/<script\s+src="(?:net|link|word|poker|wall|omok)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
-ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 6 && new Set(versions).size === 1, versions[0] || '');
+const versions = [...html.matchAll(/<script\s+src="(?:net|ux|link|word|poker|wall|omok)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
+ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 7 && new Set(versions).size === 1, versions[0] || '');
 ok('하단 최근 배포 시각(.ver)이 포함되어 있다', /<footer class="ver">최근 배포: \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(KST\)<\/footer>/.test(html));
 ok('상단 고정 시간 게이지(#topGauge) 요소가 존재한다', /<div class="topgauge" id="topGauge" hidden><\/div>/.test(html));
 
@@ -536,7 +536,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('수식신호등·컬러링크·숨은낱말·기억포커·벽바둑·포인트 오목 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
     html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo') && omokSrc.includes('ssd-om-solo'));
   ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(6종 게임 선택 → 인원·옵션)가 구현되어 있다',
-    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"') && html.includes('data-mkgame="poker"') && html.includes('data-mkgame="wall"') && html.includes('data-mkgame="omok"') && html.includes('STEP 2 / 2'));
+    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"')
+    && html.includes('const GAME_META=') && html.includes("['math','link','word','poker','wall','omok']") && html.includes('data-mkgame="${id}"') && html.includes('STEP 2 / 2'));
   ok('모바일 · 태블릿(768px) · PC(1080px) 3단계 반응형 2열 무스크롤 레이아웃이 전 게임에 적용되어 있다',
     html.includes('@media (min-width:768px)') && html.includes('@media (min-width:1080px)')
     && omokSrc.includes('.omlayout') && omokSrc.includes('100dvh')
@@ -544,6 +545,34 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && pokerSrc.includes('.pklayout') && pokerSrc.includes('100dvh')
     && linkSrc.includes('.lklayout') && linkSrc.includes('100dvh')
     && wordSrc.includes('.wdlayout') && wordSrc.includes('100dvh'));
+
+  // 공용 UX 모듈(ux.js: 효과음·탭 알림·리액션·데일리 시드·전적 기록·결과 공유) 및 딜링/리플레이 검수
+  const lstore = {};
+  global.localStorage = { getItem: k => lstore[k] || null, setItem: (k, v) => { lstore[k] = String(v); }, removeItem: k => { delete lstore[k]; } };
+  delete require.cache[require.resolve(path.join(root, 'ux.js'))];
+  const SSDUX = require(path.join(root, 'ux.js'));
+  const dSeed1 = SSDUX.dailySeed('math', '2026-12-10'), dSeed2 = SSDUX.dailySeed('math', '2026-12-10'), dSeed3 = SSDUX.dailySeed('link', '2026-12-10');
+  SSDUX.recordResult({ key: 'k1', game: 'omok', outcome: 'win', diff: 'hard' });
+  SSDUX.recordResult({ key: 'k1', game: 'omok', outcome: 'win', diff: 'hard' }); // 중복 키 무시 확인
+  const uxSt = SSDUX.getStats();
+  SSDUX.markDaily('math', '3/6');
+  const uxDl = SSDUX.getDaily();
+  ok('공용 UX 모듈(ux.js): 데일리 시드 결정론 · 전적 중복 방지 기록 · AI 격파 배지 · 데일리 스트릭 정상 동작',
+    dSeed1 === dSeed2 && dSeed1 !== dSeed3
+    && uxSt.g.omok.w === 1 && uxSt.g.omok.ai.hard === 1
+    && uxDl.done.math === '3/6' && uxDl.streak >= 1);
+
+  const netSrc = fs.readFileSync(path.join(root, 'net.js'), 'utf8');
+  ok('효과음·데일리·전적 헤더 버튼 · Lichess 스타일 대기방/탭/필터/빠른시작 · 옵션 패널/실시간 요약 · 온라인 리액션 · 결과 공유가 구현되어 있다',
+    html.includes('id="dailyBtn"') && html.includes('id="statsBtn"') && html.includes('id="muteBtn"')
+    && html.includes('data-lflt=') && html.includes('lc-lobby') && html.includes('class="lc-tabs"') && html.includes('data-qai="${id}"')
+    && html.includes('id="mkSumTxt"') && html.includes('class="mk-panel"') && html.includes('data-rshare="1"')
+    && netSrc.includes('emit: function') && netSrc.includes('onEvent: function'));
+  ok('카드/돌 순차 딜링·등장 애니메이션(pkdeal · commdeal · wddeal · omplace)과 종료 리플레이(#omReplay · #wlReplay)가 적용되어 있다',
+    pokerSrc.includes('@keyframes pkdeal') && pokerSrc.includes('commdeal')
+    && wordSrc.includes('@keyframes wddeal')
+    && omokSrc.includes('@keyframes omplace') && omokSrc.includes('id="omReplay"')
+    && wallSrc.includes('id="wlReplay"'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

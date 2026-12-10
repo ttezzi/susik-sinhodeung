@@ -568,7 +568,7 @@
   /* ---------- 화면과 연결 ---------- */
   var A = null;               // index.html 이 넘겨준 도우미
   var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' }, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' };
-  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, aiAct: -1, aiDonePf: null, pz: null, pzId: 0, pzStreak: 0, epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
+  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, aiAct: -1, aiDonePf: null, pz: null, pzId: 0, pzStreak: 0, dailyDate: '', epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
   var LK = fresh();
   var $ = function (id) { return document.getElementById(id); };
   var pidOf = function (q) { return typeof q.pid === 'string' ? q.pid.slice(0, 16) : ''; };
@@ -834,15 +834,17 @@
   }, 250);
 
   /* 혼자하기: AI 대전 또는 퍼즐 모드 시작 */
-  function newPuzzle() {
+  function newPuzzle(fixedSeed) {
     if (A.showResult) A.showResult(null);
     setBoard(LK.bn, LK.nb, LK.sh);
-    LK.seed = typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647);
+    LK.seed = typeof fixedSeed === 'number' ? fixedSeed : (typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647));
+    if (typeof fixedSeed !== 'number') LK.dailyDate = '';
     var pz = genPuzzle(LK.seed, LK.diff);
     LK.pzId++;
     LK.pz = { st: pz.st, sol: pz.sol, shape: pz.shape, walls: pz.walls, pairs: pz.pairs, solved: false, revealed: false, t0: Date.now(), tEnd: 0 };
     LK.pf = { p: {}, x: {} }; LK.act = -1; LK.arm = ''; LK.drag = false;
-    A.say('모든 색을 6칸 이상 길로 겹치지 않게 이으세요');
+    if (root.SSDUX) root.SSDUX.sfx('deal');
+    A.say(LK.dailyDate ? ('📅 ' + LK.dailyDate + ' 오늘의 컬러링크 퍼즐! 모든 색을 6칸 이상 길로 이으세요') : '모든 색을 6칸 이상 길로 겹치지 않게 이으세요');
     saveSolo();
     render();
   }
@@ -854,12 +856,13 @@
     LK.role = 'A'; LK.name = A.myName() || '나';
     LK.bn = okBn(opt.bn); LK.nb = okNb(opt.nb); LK.sh = okShape(opt.sh);
     LK.diff = okDiff(opt.diff);
+    LK.dailyDate = opt.dailyDate || '';
     if (opt.lim) LK.lim = opt.lim;
     A.setMode('link');
     var b = document.body.classList; b.remove('home', 'race', 'ctl', 'watch'); b.add('link');
     if (LK.solo === 'puzzle') {
       LK.pzStreak = 0;
-      newPuzzle();
+      newPuzzle(typeof opt.dailySeed === 'number' ? opt.dailySeed : undefined);
     } else {
       LK.rec = []; LK.aiRec = []; LK.aiPf = null;
       LK.seed = typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647);
@@ -984,10 +987,13 @@
       if (LK.shake >= 0) { var pcell = document.querySelector('.lkc[data-c="' + LK.shake + '"]'); if (pcell) pcell.classList.add('no'); LK.shake = -1; }
       if (A.showResult) {
         if (pz.solved) {
+          var pzShare = '악마들의 계획 · ' + (LK.dailyDate ? ('오늘의 컬러링크 퍼즐 (' + LK.dailyDate + ')') : ('컬러링크 퍼즐 ' + LK.bn + '×' + LK.bn)) + '\n' + (pz.revealed ? '정답 확인' : ('클리어! · ' + elap + ' · 연속 ' + LK.pzStreak));
           A.showResult({
-            key: 'lkpz-' + LK.pzId + '-' + (pz.revealed ? 'r' : 's'),
-            title: pz.revealed ? '정답을 확인했어요' : '퍼즐 완성! 승리했어요',
+            key: 'lkpz-' + LK.pzId + '-' + (pz.revealed ? 'r' : 's') + '-' + LK.seed,
+            title: pz.revealed ? '정답을 확인했어요' : (LK.dailyDate ? '📅 오늘의 컬러링크 퍼즐 완성!' : '퍼즐 완성! 승리했어요'),
             sub: LK.bn + '×' + LK.bn + mapTagP + ' · ' + DIFF[LK.diff] + ' · 걸린 시간 ' + elap + ' · 연속 성공 ' + LK.pzStreak,
+            stat: !pz.revealed ? { game: 'link', outcome: 'win', diff: LK.diff, daily: !!LK.dailyDate, dailyNote: elap } : null,
+            shareText: pzShare,
             actions: [
               { label: '다음 게임 진행 (새 퍼즐)', cls: 'go', onClick: function () { newPuzzle(); } },
               { label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'link', lkMode: 'puzzle', diff: LK.diff, bn: LK.bn, nb: LK.nb, sh: LK.sh }); } },
@@ -1078,6 +1084,10 @@
       }
     }
     A.paint(who, board, ctrl + back, info, false, {});
+    if (root.SSDUX && !S) {
+      var myTurnLk = (d.phase === 'place' && mine(d.mover)) || (d.phase === 'prove' && mine(d.prover)) || (d.phase === 'pick' && mine(d.picker));
+      root.SSDUX.setTurnAlert(myTurnLk, '컬러링크 내 차례!');
+    }
     if (LK.shake >= 0) { var cell = document.querySelector('.lkc[data-c="' + LK.shake + '"]'); if (cell) cell.classList.add('no'); LK.shake = -1; }
     if (A.showResult) {
       if (!S && d.phase === 'end') {
@@ -1096,11 +1106,15 @@
           rActs.push({ label: '레벨 · 옵션 변경 (새 방)', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'link', lkMode: 'online', bn: LK.bn, nb: LK.nb, sh: LK.sh, lim: LK.lim }); } });
         }
         rActs.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } });
+        var lkWon = LK.solo === 'ai' ? (d.winner === 'A') : (d.winner === me);
+        var lkShare = '악마들의 계획 · 컬러링크 (' + boardTxt() + ')\n' + (lkWon ? '승리!' : '패배') + ' ' + d.score[me] + ':' + d.score[other(me)];
         A.showResult({
           key: 'lkend-' + (LK.solo || LK.code) + '-' + LK.epoch + '-' + LK.seed,
           title: d.forfeit ? (winRaw + ' 님 승리! (상대가 나감)') : (winRaw + ' 승리!'),
           sub: '최종 점수 ' + myRaw + ' ' + d.score[me] + ' : ' + d.score[other(me)] + ' ' + oppRaw + ' · ' + boardTxt(),
           list: histHtml,
+          stat: { game: 'link', outcome: lkWon ? 'win' : 'lose', diff: LK.solo === 'ai' ? LK.diff : '' },
+          shareText: lkShare,
           actions: rActs
         });
       } else A.showResult(null);
@@ -1172,6 +1186,7 @@
       if (a === 'put') {
         var flat = []; LK.pend.forEach(function (x) { flat.push(x[0], x[1]); });
         if (!turnOk(d.st, flat, d.need)) { A.say('말 ' + d.need + '개를 놓아야 해요', 'bad'); return; }
+        if (root.SSDUX) root.SSDUX.sfx('stone');
         r = myRec(d.round); if (!Array.isArray(r.t)) r.t = [];
         r.t[d.n >> 1] = flat; A.say(''); commit(); return;
       }
@@ -1311,6 +1326,8 @@
     + '.lkc.er{border-right:0}.lkc.eb{border-bottom:0}'
     + '.lkc.blk{background:repeating-linear-gradient(45deg,#1b1b24 0 6px,#34343f 6px 8px);cursor:not-allowed}'
     + '.lkc.new::after{content:"";position:absolute;inset:3px;border:2px solid var(--gold2);border-radius:6px;pointer-events:none}'
+    + '.lkc.new .lkst{animation:lkdrop .28s cubic-bezier(.2,.85,.3,1) both}'
+    + '@keyframes lkdrop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}'
     + '.lkc.no{animation:shake .3s}'
     + '.lkst{position:relative;z-index:3;width:74%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:900 clamp(13px,4.2vw,20px)/1 var(--serif);font-style:normal;box-shadow:0 2px 6px rgba(0,0,0,.6),inset 0 -3px 0 rgba(0,0,0,.18);pointer-events:none}'
     + '.lkst.pd{outline:2px dashed var(--gold2);outline-offset:2px;opacity:.85}'

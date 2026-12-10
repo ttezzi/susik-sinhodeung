@@ -809,7 +809,7 @@
         if (!W.deal.length) form = '<p class="wdnote">낱말 사전을 불러오는 중…</p>';
         else {
           var selW = W.pickSel >= 0 ? W.deal[W.pickSel] : '';
-          form = '<div class="wdpick" id="wdPick">' + W.deal.map(function (w, i) { var used = d.round && w === W.sec[0]; return '<button type="button" class="chip' + (i === W.pickSel ? ' on' : '') + '" data-wd="pick" data-i="' + i + '"' + (used ? ' disabled' : '') + '>' + e(w) + '</button>'; }).join('') + '</div><button type="button" class="go" data-wd="pickok"' + (W.pickSel >= 0 ? '' : ' disabled') + '>' + (selW ? '\'' + e(selW) + '\' 숨은 낱말로 정하기' : '이 낱말로 정하기') + '</button><small class="wdtip">남이 맞히기 어려운 낱말일수록 유리해요. 2라운드에는 남은 네 개 중에서 다시 골라요.</small>';
+          form = '<div class="wdpick" id="wdPick">' + W.deal.map(function (w, i) { var used = d.round && w === W.sec[0]; return '<button type="button" class="chip wdcard' + (i === W.pickSel ? ' on' : '') + '" style="--wi:' + i + '" data-wd="pick" data-i="' + i + '"' + (used ? ' disabled' : '') + '>' + e(w) + '</button>'; }).join('') + '</div><button type="button" class="go" data-wd="pickok"' + (W.pickSel >= 0 ? '' : ' disabled') + '>' + (selW ? '\'' + e(selW) + '\' 숨은 낱말로 정하기' : '이 낱말로 정하기') + '</button><small class="wdtip">남이 맞히기 어려운 낱말일수록 유리해요. 2라운드에는 남은 네 개 중에서 다시 골라요.</small>';
         }
       } else if (!S && me >= 0 && W.sec[d.round]) form = '<p class="wdsec">내 숨은 낱말 <b>' + e(W.sec[d.round]) + '</b></p>';
       live = '<p class="wdnote">고르는 중: ' + d.need.map(nm).join(', ') + '</p>';
@@ -855,6 +855,10 @@
     if (had !== form) { var inp = $('wdIn'); if (inp) try { inp.focus({ preventScroll: true }); } catch (x) { /* 못 잡아도 된다 */ } }
     A.setGauge('wdGauge', leftFrac());
     var el = $('wdLeft'); if (el) el.textContent = A.dclock(msLeft());
+    if (root.SSDUX && !S) {
+      var myTurnWd = (d.phase === 'pick' && d.need.indexOf(me) >= 0) || (d.phase === 'hint' && d.setter === me) || (d.phase === 'guess' && d.need.indexOf(me) >= 0);
+      root.SSDUX.setTurnAlert(myTurnWd, '숨은낱말 내 차례!');
+    }
     if (A.showResult) {
       if (!S && d.phase === 'end') {
         var topRaw = []; rk.forEach(function (r, i) { if (r === 1) topRaw.push(seats[i].n); });
@@ -864,11 +868,17 @@
         if (W.role === 'A') wActs.push({ label: '다음 게임 진행', cls: 'go', onClick: function () { act('new'); } });
         wActs.push({ label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'word', wdMode: W.solo === 'ai' ? 'ai' : 'online', diff: W.diff, max: W.max, lim: W.lim }); } });
         wActs.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } });
+        var meRk = me >= 0 ? rk[me] : 0;
+        var topN = rk.filter(function (x) { return x === 1; }).length;
+        var wdOut = me < 0 ? '' : (meRk === 1 ? (topN > 1 ? 'draw' : 'win') : 'lose');
+        var wdShare = '악마들의 계획 · 숨은낱말 (' + seats.length + '인)\n' + (me >= 0 ? (meRk + '위 · ' + d.score[me] + '점') : (topRaw.join(', ') + ' 우승'));
         A.showResult({
-          key: 'wdend-' + W.code + '-' + W.epoch,
+          key: 'wdend-' + (W.code || 'solo') + '-' + W.epoch + '-' + d.score.join(','),
           title: d.alone ? '게임 끝 (다른 사람이 모두 나감)' : (topRaw.join(', ') + ' 님 우승!'),
           sub: '숨은낱말 최종 순위',
           list: listHtml,
+          stat: wdOut ? { game: 'word', outcome: wdOut, diff: W.solo === 'ai' ? W.diff : '' } : null,
+          shareText: wdShare,
           actions: wActs
         });
       } else A.showResult(null);
@@ -887,6 +897,7 @@
       if (!has(word)) { A.say('"' + word + '" 은(는) 사전에 없는 낱말이에요. 다른 명사로 내 보세요', 'bad'); return; }
       if (usedHints(d.round).indexOf(word) >= 0) { A.say('이미 낸 힌트예요', 'bad'); return; }
       var sc = addHint(d, word);
+      if (root.SSDUX) root.SSDUX.sfx(sc >= CUT ? 'bid' : 'tap');
       inp.value = '';
       var sg = $('wdSug'); if (sg) sg.innerHTML = '';
       commit();
@@ -1031,6 +1042,8 @@
     + '.wdform{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;width:100%}.wdform .namein{width:min(240px,100%)}'
     + '.wdend{border-color:var(--gold);color:var(--gold2)}'
     + '.wdpick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.wdpick .chip{position:relative;font:900 18px/1 var(--serif);min-height:52px;padding:0 18px}'
+    + '.wdcard{animation:wddeal .34s cubic-bezier(.2,.85,.3,1) both;animation-delay:calc(var(--wi,0) * 55ms)}'
+    + '@keyframes wddeal{from{opacity:0;transform:translateY(-14px) rotateY(70deg)}to{opacity:1;transform:none}}'
     + '.wdpick .chip:disabled{opacity:.42}.wdpick .chip:disabled::after{content:"1R 사용";display:block;font:700 10px/1 sans-serif;color:var(--sub);margin-top:4px}'
     + '.wdtip,.wdhow{display:block;text-align:center;color:var(--sub);font-size:12.5px;max-width:480px;line-height:1.5}'
     + '.wdnote{text-align:center;color:var(--sub);font-size:14px;margin:6px 0}.wdnote.bad{color:#ff8b93}'

@@ -566,7 +566,8 @@
       lim: 2, epoch: 0, go: -1, seed: 1,
       ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {}, joinedAt: 0,
       anchor: null, previewPick: null, draftBid: [1, 1, 1], bidKey: '', pubBCnt: 0,
-      gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: null, aiT: null
+      gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: null, aiT: null,
+      rplStep: -1, stoneAnimKey: ''
     };
   }
   var O = fresh(), saved = '';
@@ -675,7 +676,7 @@
   function reset(ep) {
     O.epoch = ep; O.seats = null; O.seatsEp = -1; O.rec = newRec();
     O.anchor = null; O.previewPick = null; O.draftBid = [1, 1, 1]; O.bidKey = ''; O.pubBCnt = 0;
-    O.gKey = ''; O.gAt = 0; O.seed = ((Math.random() * 1e9) | 0) + 1;
+    O.gKey = ''; O.gAt = 0; O.seed = ((Math.random() * 1e9) | 0) + 1; O.rplStep = -1; O.stoneAnimKey = '';
   }
   function elapsed() { return O.gAt ? Date.now() - O.gAt : 0; }
   function msLeft() { var d = view(); return (d.phase === 'pick' || d.phase === 'bid') ? Math.max(0, stepMs() - elapsed()) : 0; }
@@ -699,16 +700,24 @@
     var was = O.gKey;
     O.gKey = k; O.gAt = k ? Date.now() : 0;
     O.anchor = null; O.previewPick = null;
+    if (d.phase !== 'end') O.rplStep = -1;
     if (d.phase === 'pick' && d.me >= 0) {
+      if (d.history.length && root.SSDUX) root.SSDUX.sfx('stone');
       if (d.selector === d.me) A.say((d.round + 1) + '라운드 출제 차례! 한 줄로 이어진 빈 점 3개를 고르세요');
       else A.say((d.round + 1) + '라운드! 상대가 세 점을 고르고 있어요 (이번 라운드 동점 우선권은 나!)');
     } else if (d.phase === 'bid' && d.me >= 0) {
+      if (root.SSDUX) root.SSDUX.sfx('tap');
       A.say((d.round + 1) + '라운드 비밀 배팅! ①②③에 포인트를 나누어 걸어 주세요');
     } else if (d.phase === 'end' && was) {
+      if (d.history.length && root.SSDUX) root.SSDUX.sfx('stone');
       if (d.alone) A.say('상대가 나가서 게임이 끝났어요', 'win');
       else if (d.draw) A.say('무승부로 끝났어요!');
       else if (d.me >= 0 && d.winners.indexOf(d.me) >= 0) A.say('정확히 5목 완성! 승리했어요!', 'win');
       else A.say('상대가 5목을 완성했어요');
+    }
+    if (root.SSDUX) {
+      var myTurnNow = O.role !== 'S' && d.me >= 0 && ((d.phase === 'pick' && d.selector === d.me) || (d.phase === 'bid' && !O.rec.c[String(d.round)]));
+      root.SSDUX.setTurnAlert(myTurnNow, d.phase === 'bid' ? '비밀 배팅 차례!' : '세 점 출제 차례!');
     }
     return d;
   }
@@ -723,6 +732,7 @@
   }
 
   function submitMyBid(rKey, bid) {
+    if (root.SSDUX) root.SSDUX.sfx('bid');
     var salt = randSalt();
     O.rec.s[rKey] = salt;
     O.rec.b[rKey] = [bid[0], bid[1], bid[2]];
@@ -950,9 +960,41 @@
     return '<div class="omprev"><span class="omprevh">직전 ' + (last.round + 1) + 'R 결과' + myCarryTxt + '</span><div class="omprevi">' + items + '</div></div>';
   }
 
+  function replayBoardAt(d, step) {
+    var b = new Uint8Array(N * N);
+    var lastMap = {};
+    var lim = Math.max(0, Math.min(step, d.history.length));
+    for (var i = 0; i < lim; i++) {
+      var h = d.history[i];
+      for (var j = 0; j < 3; j++) {
+        b[h.cells[j].k] = h.owners[j] + 1;
+        if (i === lim - 1) lastMap[h.cells[j].k] = j + 1;
+      }
+    }
+    return { board: b, lastMap: lastMap, fives: lim === d.history.length ? d.fives : [[], []] };
+  }
+
+  function replayBarHtml(d) {
+    if (d.phase !== 'end' || !d.history.length) return '';
+    var total = d.history.length;
+    var cur = (O.rplStep >= 0 && O.rplStep <= total) ? O.rplStep : total;
+    var label = cur === 0 ? '시작 (0R)' : (cur + 'R / ' + total + 'R' + (cur === total ? ' (최종)' : ''));
+    return '<div class="ux-rpl" id="omReplay"><div class="ux-rpl-top"><span>🎬 라운드 복기</span><b>' + label + '</b></div>'
+      + '<div class="ux-rpl-bar">'
+      + '<button type="button" class="ux-rpl-btn" data-om="rpl" data-s="0"' + (cur <= 0 ? ' disabled' : '') + ' title="처음">⏮</button>'
+      + '<button type="button" class="ux-rpl-btn" data-om="rpl" data-s="' + Math.max(0, cur - 1) + '"' + (cur <= 0 ? ' disabled' : '') + ' title="이전 라운드">◀</button>'
+      + '<input type="range" min="0" max="' + total + '" value="' + cur + '" data-omrpl="1" aria-label="라운드 복기 슬라이더">'
+      + '<button type="button" class="ux-rpl-btn" data-om="rpl" data-s="' + Math.min(total, cur + 1) + '"' + (cur >= total ? ' disabled' : '') + ' title="다음 라운드">▶</button>'
+      + '<button type="button" class="ux-rpl-btn" data-om="rpl" data-s="' + total + '"' + (cur >= total ? ' disabled' : '') + ' title="최종">⏭</button>'
+      + '</div></div>';
+  }
+
   function boardHtml(d) {
+    var inRpl = d.phase === 'end' && O.rplStep >= 0 && O.rplStep < d.history.length;
+    var rplSnap = inRpl ? replayBoardAt(d, O.rplStep) : null;
+    var curBoard = rplSnap ? rplSnap.board : d.board;
     var canPick = d.phase === 'pick' && d.me >= 0 && d.selector === d.me;
-    var previewCells = (canPick && O.previewPick && isValidPick(d.board, O.previewPick)) ? lineCells(O.previewPick) : null;
+    var previewCells = (canPick && O.previewPick && isValidPick(curBoard, O.previewPick)) ? lineCells(O.previewPick) : null;
     var previewMap = {};
     if (previewCells) {
       for (var pi = 0; pi < 3; pi++) previewMap[previewCells[pi].k] = pi + 1;
@@ -962,12 +1004,17 @@
       for (var bi = 0; bi < 3; bi++) bidMap[d.cells[bi].k] = bi + 1;
     }
     var lastMap = {};
-    if (d.history.length) {
+    if (rplSnap) {
+      lastMap = rplSnap.lastMap;
+    } else if (d.history.length) {
       var lastR = d.history[d.history.length - 1];
       for (var li = 0; li < 3; li++) lastMap[lastR.cells[li].k] = li + 1;
     }
+    var animKey = O.epoch + '-' + d.history.length;
+    var doStoneAnim = !inRpl && d.history.length > 0 && O.stoneAnimKey !== animKey;
+    if (doStoneAnim) O.stoneAnimKey = animKey;
     var win5Set = {};
-    if (d.phase === 'end' && d.fives) {
+    if (d.phase === 'end' && !inRpl && d.fives) {
       [0, 1].forEach(function (s) {
         d.fives[s].forEach(function (line) {
           line.forEach(function (k) { win5Set[k] = 1; });
@@ -978,7 +1025,7 @@
     var guideSet = {};
     var anchorKey = (canPick && O.anchor) ? cellKey(O.anchor.r, O.anchor.c) : -1;
     if (anchorKey >= 0 && !previewCells) {
-      var thr = picksThrough(d.board, O.anchor.r, O.anchor.c);
+      var thr = picksThrough(curBoard, O.anchor.r, O.anchor.c);
       for (var ti = 0; ti < thr.length; ti++) {
         var cs = lineCells(thr[ti]);
         for (var ci = 0; ci < 3; ci++) {
@@ -993,7 +1040,7 @@
     for (var r = 0; r < N; r++) {
       for (var c = 0; c < N; c++) {
         var k = cellKey(r, c);
-        var st = d.board[k];
+        var st = curBoard[k];
         var cls = 'omcell';
         if (r === 0) cls += ' t';
         if (r === N - 1) cls += ' b';
@@ -1009,8 +1056,10 @@
         var inner = '';
         if (st === 1 || st === 2) {
           var owner = st - 1;
-          var sCls = 'omst ' + stoneCls(d, owner) + (lastMap[k] ? ' last' : '') + (win5Set[k] ? ' win5' : '');
-          inner = '<span class="' + sCls + '">' + (lastMap[k] && d.phase !== 'end' ? NUM_BADGE[lastMap[k] - 1] : '') + '</span>';
+          var isNewDrop = doStoneAnim && lastMap[k];
+          var sCls = 'omst ' + stoneCls(d, owner) + (lastMap[k] ? ' last' : '') + (isNewDrop ? ' drop' : '') + (win5Set[k] ? ' win5' : '');
+          var stStyle = isNewDrop ? (' style="--si:' + (lastMap[k] - 1) + '"') : '';
+          inner = '<span class="' + sCls + '"' + stStyle + '>' + (lastMap[k] && (d.phase !== 'end' || inRpl) ? NUM_BADGE[lastMap[k] - 1] : '') + '</span>';
         } else if (bidMap[k]) {
           inner = '<span class="ombadge">' + NUM_BADGE[bidMap[k] - 1] + '</span>';
         } else if (previewMap[k]) {
@@ -1125,17 +1174,20 @@
   }
 
   function showEndModal(d) {
-    if (!A.showResult) return;
-    var rankRows = d.seats.map(function (s, i) {
+    if (!A.showResult || O.role === 'S') return;
+    var ord = d.seats.map(function (s, i) {
       var won = !d.draw && d.winners.indexOf(i) >= 0;
       var cnt5 = d.fives ? d.fives[i].length : 0;
       return {
-        rank: d.draw ? 1 : (won ? 1 : 2),
+        i: i, rank: d.draw ? 1 : (won ? 1 : 2),
         name: stoneSym(d, i) + ' ' + s.n,
         me: i === d.me,
         detail: d.alone ? (d.left[i] ? '중도 이탈' : '상대 이탈 승') : ('5목 ' + cnt5 + '줄 · 최종 ' + d.avail[i] + 'pt')
       };
-    });
+    }).sort(function (a, b) { return a.rank - b.rank || a.i - b.i; });
+    var listHtml = '<ol>' + ord.map(function (x) {
+      return '<li class="' + (x.me ? 'me' : '') + '"><b>' + x.rank + '위</b><span>' + A.esc(x.name) + '</span><em>' + A.esc(x.detail) + '</em></li>';
+    }).join('') + '</ol>';
     var title = d.alone ? '상대 이탈로 종료'
       : d.draw ? '무승부!'
       : d.me >= 0 ? (d.winners.indexOf(d.me) >= 0 ? '포인트 오목 승리!' : '아쉽게 패배했어요')
@@ -1144,17 +1196,22 @@
       : d.draw ? '총 ' + d.history.length + '라운드 접전 끝에 무승부로 끝났어요.'
       : '총 ' + d.history.length + '라운드 · 정확히 5목 완성으로 승부가 결정됐어요.';
     var canNew = O.solo === 'ai' || (O.role === 'A' && O.made);
+    var acts = [];
+    if (canNew) acts.push({ label: '다음 게임 진행', cls: 'go', onClick: function () { act('new'); } });
+    acts.push({ label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'omok', omMode: O.solo === 'ai' ? 'ai' : 'online', omLim: O.lim, diff: O.diff }); } });
+    acts.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } });
+    var outcome = d.me < 0 ? '' : (d.draw ? 'draw' : (d.winners.indexOf(d.me) >= 0 ? 'win' : 'lose'));
+    var share = '악마들의 계획 · 포인트 오목' + (O.solo === 'ai' ? ' (AI ' + DIFF[O.diff] + ')' : '') + '\n'
+      + (d.draw ? '무승부' : (outcome === 'win' ? '승리!' : '패배')) + ' · 총 ' + d.history.length + 'R'
+      + (d.me >= 0 ? ' · 최종 보유 ' + d.avail[d.me] + 'pt' : '');
     A.showResult({
-      badge: '포인트 오목 결과',
+      key: 'omend-' + (O.code || 'solo') + '-' + O.epoch + '-' + O.seed,
       title: title,
       sub: sub,
-      rows: rankRows,
-      canNew: canNew,
-      onNew: function () { act('new'); },
-      onOpt: function () {
-        if (A.openMake) A.openMake({ kind: 'omok', omMode: O.solo === 'ai' ? 'ai' : 'online', omLim: O.lim, diff: O.diff });
-      },
-      onLobby: function () { leave().then(function () { A.showList(); }); }
+      list: listHtml,
+      stat: outcome ? { game: 'omok', outcome: outcome, diff: O.solo === 'ai' ? O.diff : '' } : null,
+      shareText: share,
+      actions: acts
     });
   }
 
@@ -1234,7 +1291,7 @@
     var legendHtml = '<div class="omleg"><span><i class="omdot sm blk"></i> <b>흑돌</b>(1R 출제)</span><span><i class="omdot sm wht"></i> <b>백돌</b>(1R 동점우선)</span><span><b>정확히 5목</b> 승 (6목 불인정)</span></div>';
     board = '<div class="omlayout">'
       + '<div class="omleft">' + boardHtml(d) + legendHtml + '</div>'
-      + '<div class="omright">' + scoreBarHtml(d) + roleBannerHtml(d) + pickActs + bidPanelHtml(d) + prevSummaryHtml(d) + '</div>'
+      + '<div class="omright">' + scoreBarHtml(d) + roleBannerHtml(d) + replayBarHtml(d) + pickActs + bidPanelHtml(d) + prevSummaryHtml(d) + '</div>'
       + '</div>'
       + endReviewHtml(d);
 
@@ -1267,6 +1324,16 @@
     }
     if (a === 'watch') { start('S', O.code); return; }
     if (a === 'result') { if (A.reopenResult) A.reopenResult(); return; }
+    if (a === 'rpl') {
+      var dRpl = view();
+      if (dRpl.phase === 'end' && dRpl.history.length) {
+        var s = Math.max(0, Math.min(dRpl.history.length, +el.dataset.s));
+        O.rplStep = s;
+        if (root.SSDUX) root.SSDUX.sfx('tap');
+        render();
+      }
+      return;
+    }
     if (a === 'go' && O.role === 'A' && O.ok.length >= 2 && O.go !== O.epoch) {
       O.seats = O.ok.slice(0, MAXP); O.seatsEp = O.epoch; O.go = O.epoch;
       O.seed = +window.__omSeed || (((Math.random() * 1e9) | 0) + 1);
@@ -1304,6 +1371,7 @@
       if (a === 'cell') {
         var r = +el.dataset.r, c = +el.dataset.c;
         if (!inBounds(r, c) || d.board[cellKey(r, c)] !== 0) return;
+        if (root.SSDUX) root.SSDUX.sfx('tap');
         // 이미 미리보기가 있거나 anchor가 없으면 새로 anchor 지정
         if (!O.anchor || O.previewPick) {
           var thr = picksThrough(d.board, r, c);
@@ -1342,11 +1410,12 @@
         var nv = next[idx] + delta;
         var sumOther = next[0] + next[1] + next[2] - next[idx];
         if (nv >= 1 && sumOther + nv <= avail) {
-          next[idx] = nv; O.draftBid = next; patchBidBox();
+          next[idx] = nv; O.draftBid = next; if (root.SSDUX) root.SSDUX.sfx('tap'); patchBidBox();
         }
         return;
       }
       if (a === 'pre') {
+        if (root.SSDUX) root.SSDUX.sfx('tap');
         var pt = el.dataset.p;
         if (pt === 'save') O.draftBid = [1, 1, 1];
         else if (pt === 'even') O.draftBid = defaultDraft(avail);
@@ -1367,6 +1436,34 @@
     if (!on() || !e.target.closest) return;
     var b = e.target.closest('[data-om]');
     if (b && !b.disabled) act(b.dataset.om, b);
+  });
+  document.addEventListener('input', function (e) {
+    if (!on() || !e.target || !e.target.dataset || !e.target.dataset.omrpl) return;
+    var d = view();
+    if (d.phase === 'end' && d.history.length) {
+      O.rplStep = Math.max(0, Math.min(d.history.length, +e.target.value));
+      render();
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!on() || (e.target && e.target.tagName === 'INPUT') || e.ctrlKey || e.metaKey || e.altKey) return;
+    var d = view();
+    if (d.phase === 'end' && d.history.length) {
+      var cur = (O.rplStep >= 0 && O.rplStep <= d.history.length) ? O.rplStep : d.history.length;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); O.rplStep = Math.max(0, cur - 1); if (root.SSDUX) root.SSDUX.sfx('tap'); render(); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); O.rplStep = Math.min(d.history.length, cur + 1); if (root.SSDUX) root.SSDUX.sfx('tap'); render(); }
+      return;
+    }
+    if (d.me < 0) return;
+    if (d.phase === 'pick' && d.selector === d.me) {
+      if (e.key === 'Escape' && (O.anchor || O.previewPick)) { act('clearpick'); return; }
+      if (e.key === 'ArrowLeft' && O.previewPick) { e.preventDefault(); act('shift', { dataset: { s: '-1' } }); return; }
+      if (e.key === 'ArrowRight' && O.previewPick) { e.preventDefault(); act('shift', { dataset: { s: '1' } }); return; }
+      if (e.key === 'Enter' && O.previewPick) { e.preventDefault(); act('confirmpick'); return; }
+    } else if (d.phase === 'bid' && !O.rec.c[String(d.round)] && e.key === 'Enter') {
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
+      e.preventDefault(); act('submitbid');
+    }
   });
 
   var CSS = 'body.omok .pad,body.omok .set{display:none}'
@@ -1410,6 +1507,8 @@
     + '.omst.blk{background:radial-gradient(circle at 32% 28%,#5a5a68,#17171f 62%,#050507);border:1px solid #6b6b7a;color:#f5df9e}'
     + '.omst.wht{background:radial-gradient(circle at 32% 28%,#ffffff,#ebe6da 65%,#bdb6a4);border:1px solid #8a8375;color:#2b2314}'
     + '.omst.last{box-shadow:0 0 0 2px var(--gold2),0 2px 8px rgba(236,215,164,.65)}'
+    + '.omst.drop{animation:omplace .32s cubic-bezier(.2,.85,.3,1) both;animation-delay:calc(var(--si,0) * 120ms)}'
+    + '@keyframes omplace{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}'
     + '.omst.win5{box-shadow:0 0 0 2.5px #ffe58a,0 0 12px rgba(255,224,120,.95)!important}'
     + '.ombadge{position:relative;z-index:3;width:82%;height:82%;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(200,164,92,.92);color:#141008;font:900 clamp(10px,2.5vw,15px)/1 sans-serif;border:1.5px solid #fff3cf;box-shadow:0 0 8px rgba(236,215,164,.7)}'
     + '.ombadge.prev{background:rgba(53,201,139,.92);color:#091a12;border-color:#c9ffe8;box-shadow:0 0 10px rgba(53,201,139,.75)}'
