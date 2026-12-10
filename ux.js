@@ -20,8 +20,271 @@
   var STATS_KEY = 'ssd-stats-v1';
   var DAILY_KEY = 'ssd-daily-v1';
   var MUTE_KEY = 'ssd-mute';
+  var AVATAR_KEY = 'ssd-av';
   var PAUSE_KEY = 'ssd-pause-v1';
   var PAUSE_MAX_MS = 60000;
+
+  /* ---------- 24종 데빌 캐릭터 아바타 (남/여 · 귀여운/무서운/웃긴/시크) ---------- */
+  var AVATARS = [
+    // 귀여운 (6)
+    { id: 'd01', name: '꼬마 악마', g: '남', tag: '귀여운', bg: '#3b1c24', skin: '#e65555', horn: 'cute', hc: '#261419', hair: 'tuft', hrc: '#4d141d', eyes: 'cute', ec: '#fff3a0', mouth: 'fang', acc: 'blush' },
+    { id: 'd02', name: '핑크 리본', g: '여', tag: '귀여운', bg: '#421d36', skin: '#f6a7be', horn: 'mini', hc: '#3d1730', hair: 'bob', hrc: '#ff6ba9', eyes: 'lash', ec: '#3a1428', mouth: 'cat', acc: 'bow' },
+    { id: 'd03', name: '하트 서큐버스', g: '여', tag: '귀여운', bg: '#331c47', skin: '#d8a6f2', horn: 'cute', hc: '#2e1640', hair: 'long', hrc: '#7c3aed', eyes: 'heart', ec: '#ff4d94', mouth: 'fang', acc: 'blush' },
+    { id: 'd04', name: '졸린 베이비', g: '남', tag: '귀여운', bg: '#25214a', skin: '#a89cf2', horn: 'mini', hc: '#3c316e', hair: 'tuft', hrc: '#5c4ea8', eyes: 'sleepy', ec: '#1f193d', mouth: 'yawn', acc: 'blush' },
+    { id: 'd05', name: '별빛 트윈테일', g: '여', tag: '귀여운', bg: '#3f2618', skin: '#f7c19e', horn: 'mini', hc: '#e5a93c', hair: 'twin', hrc: '#e85d75', eyes: 'star', ec: '#ffd24d', mouth: 'cat', acc: 'blush' },
+    { id: 'd06', name: '말괄량이 윙크', g: '여', tag: '귀여운', bg: '#471e1e', skin: '#f2827c', horn: 'cute', hc: '#3b1515', hair: 'bob', hrc: '#a82234', eyes: 'wink', ec: '#240c10', mouth: 'tongue', acc: 'blush' },
+    // 무서운 (6)
+    { id: 'd07', name: '지옥의 군주', g: '남', tag: '무서운', bg: '#2a0d12', skin: '#b8252f', horn: 'lord', hc: '#14090c', hair: 'none', hrc: '#14090c', eyes: 'fierce', ec: '#ffcf40', mouth: 'roar', acc: 'none' },
+    { id: 'd08', name: '블러드 퀸', g: '여', tag: '무서운', bg: '#220e28', skin: '#cbb8d9', horn: 'crown', hc: '#1b0d21', hair: 'long', hrc: '#140b18', eyes: 'fierce', ec: '#ff2e4c', mouth: 'smirk', acc: 'none' },
+    { id: 'd09', name: '그림자 사신', g: '남', tag: '무서운', bg: '#13151d', skin: '#3a3e4d', horn: 'broken', hc: '#181a24', hair: 'none', hrc: '#181a24', eyes: 'fierce', ec: '#ff3b3b', mouth: 'stitch', acc: 'none' },
+    { id: 'd10', name: '화염 마왕', g: '남', tag: '무서운', bg: '#361309', skin: '#d94814', horn: 'lord', hc: '#1f0c05', hair: 'flame', hrc: '#ff922b', eyes: 'fierce', ec: '#ffe066', mouth: 'roar', acc: 'flame' },
+    { id: 'd11', name: '빙결 마녀', g: '여', tag: '무서운', bg: '#0f2538', skin: '#a5d8f2', horn: 'ice', hc: '#dff6ff', hair: 'long', hrc: '#d6eef8', eyes: 'fierce', ec: '#00f5d4', mouth: 'smirk', acc: 'none' },
+    { id: 'd12', name: '외눈 심연귀', g: '남', tag: '무서운', bg: '#1e1133', skin: '#674199', horn: 'ram', hc: '#24133d', hair: 'none', hrc: '#24133d', eyes: 'cyclops', ec: '#ff3864', mouth: 'roar', acc: 'none' },
+    // 웃긴 (6)
+    { id: 'd13', name: '메롱 장난꾼', g: '남', tag: '웃긴', bg: '#3d220f', skin: '#f58231', horn: 'broken', hc: '#3d1c08', hair: 'tuft', hrc: '#c94a16', eyes: 'goofy', ec: '#fff', mouth: 'tongue', acc: 'none' },
+    { id: 'd14', name: '멘붕 데빌', g: '남', tag: '웃긴', bg: '#133329', skin: '#6fd4a8', horn: 'mini', hc: '#194d3b', hair: 'tuft', hrc: '#298063', eyes: 'dizzy', ec: '#133329', mouth: 'wave', acc: 'none' },
+    { id: 'd15', name: '콧수염 신사', g: '남', tag: '웃긴', bg: '#301420', skin: '#c44569', horn: 'cute', hc: '#240c16', hair: 'part', hrc: '#2e101c', eyes: 'wink', ec: '#fff3a0', mouth: 'smirk', acc: 'monocle' },
+    { id: 'd16', name: '빵터진 마녀', g: '여', tag: '웃긴', bg: '#451434', skin: '#f778b4', horn: 'cute', hc: '#4a1238', hair: 'twin', hrc: '#d63384', eyes: 'laugh', ec: '#2b091f', mouth: 'biglaugh', acc: 'blush' },
+    { id: 'd17', name: '반창고 쌈닭', g: '남', tag: '웃긴', bg: '#3b1212', skin: '#e04848', horn: 'broken', hc: '#2b0c0c', hair: 'mohawk', hrc: '#ff8a3d', eyes: 'fierce', ec: '#fff', mouth: 'pout', acc: 'bandage' },
+    { id: 'd18', name: '힙합 썬글녀', g: '여', tag: '웃긴', bg: '#382c0e', skin: '#f2c14e', horn: 'mini', hc: '#2e2208', hair: 'bob', hrc: '#26201a', eyes: 'cool', ec: '#111', mouth: 'smirk', acc: 'shades' },
+    // 시크·전략가 (6)
+    { id: 'd19', name: '안경 책사', g: '남', tag: '시크', bg: '#182236', skin: '#8fa4c4', horn: 'mini', hc: '#1b263b', hair: 'part', hrc: '#1d293f', eyes: 'cool', ec: '#e0f2fe', mouth: 'smirk', acc: 'glasses' },
+    { id: 'd20', name: '포니테일 승부사', g: '여', tag: '시크', bg: '#33121e', skin: '#d97a96', horn: 'cute', hc: '#240b14', hair: 'pony', hrc: '#471024', eyes: 'cool', ec: '#ffd166', mouth: 'smirk', acc: 'none' },
+    { id: 'd21', name: '황금 황제', g: '남', tag: '시크', bg: '#2b2210', skin: '#6b5e4c', horn: 'crown', hc: '#1f180b', hair: 'part', hrc: '#1a150e', eyes: 'cool', ec: '#f5c542', mouth: 'smirk', acc: 'goatee' },
+    { id: 'd22', name: '깨진 천사링', g: '여', tag: '시크', bg: '#2a2233', skin: '#e3c8db', horn: 'mini', hc: '#4a3552', hair: 'long', hrc: '#c2b5d6', eyes: 'lash', ec: '#6b4c9a', mouth: 'fang', acc: 'halo' },
+    { id: 'd23', name: '모히칸 반항아', g: '남', tag: '시크', bg: '#162436', skin: '#5c7fa3', horn: 'ram', hc: '#182433', hair: 'mohawk', hrc: '#e63946', eyes: 'cool', ec: '#ffd166', mouth: 'fang', acc: 'none' },
+    { id: 'd24', name: '미스터리 가면', g: '여', tag: '시크', bg: '#161630', skin: '#b4b2d9', horn: 'lord', hc: '#1b1a3b', hair: 'long', hrc: '#1c1836', eyes: 'cool', ec: '#f5c542', mouth: 'smirk', acc: 'mask' }
+  ];
+  var AV_MAP = {};
+  AVATARS.forEach(function (a) { AV_MAP[a.id] = a; });
+  var avSvgCache = {};
+
+  function validAv(id) { return typeof id === 'string' && AV_MAP[id] ? id : ''; }
+  function hashAv(seed) {
+    var s = String(seed || 'devil'), h = 0;
+    for (var i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) >>> 0;
+    return AVATARS[h % AVATARS.length].id;
+  }
+  function getAvatar() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        var v = localStorage.getItem(AVATAR_KEY);
+        if (validAv(v)) return v;
+      }
+    } catch (e) {}
+    return 'd01';
+  }
+  function setAvatar(id) {
+    var ok = validAv(id) || 'd01';
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(AVATAR_KEY, ok); } catch (e) {}
+    return ok;
+  }
+  function aiAvatar(seed) {
+    var known = { 'AI 루나': 'd20', 'AI 카이': 'd19', 'AI 노아': 'd10', 'AI 민지': 'd02', 'AI 서준': 'd07', 'AI 하윤': 'd24', 'AI': 'd21' };
+    if (known[seed]) return known[seed];
+    return hashAv('ai:' + String(seed || 'bot'));
+  }
+
+  function avatarSvg(id) {
+    var key = validAv(id) || 'd01';
+    if (avSvgCache[key]) return avSvgCache[key];
+    var a = AV_MAP[key];
+    var p = [];
+    // 배경 원 + 은은한 상단 광택
+    p.push('<circle cx="32" cy="32" r="30" fill="' + a.bg + '"/>');
+    p.push('<path d="M8 24 A26 26 0 0 1 56 24 A28 18 0 0 0 8 24 Z" fill="#fff" opacity=".07"/>');
+
+    // 뒷머리
+    if (a.hair === 'long') {
+      p.push('<path d="M12 30 Q10 54 18 58 L46 58 Q54 54 52 30 Q52 14 32 14 Q12 14 12 30Z" fill="' + a.hrc + '"/>');
+    } else if (a.hair === 'twin') {
+      p.push('<circle cx="12" cy="40" r="9" fill="' + a.hrc + '"/><circle cx="52" cy="40" r="9" fill="' + a.hrc + '"/>');
+      p.push('<path d="M14 26 Q14 14 32 14 Q50 14 50 26 L48 38 L16 38Z" fill="' + a.hrc + '"/>');
+    } else if (a.hair === 'bob') {
+      p.push('<path d="M12 32 Q12 50 20 50 L44 50 Q52 50 52 32 Q52 14 32 14 Q12 14 12 32Z" fill="' + a.hrc + '"/>');
+    } else if (a.hair === 'pony') {
+      p.push('<path d="M40 16 Q58 14 56 36 Q52 44 46 38 Q48 26 38 22Z" fill="' + a.hrc + '"/>');
+    } else if (a.hair === 'flame') {
+      p.push('<path d="M14 32 Q8 16 20 18 Q24 4 32 12 Q40 4 44 18 Q56 16 50 32Z" fill="' + a.hrc + '"/>');
+    }
+
+    // 뿔 (7종)
+    if (a.horn === 'cute') {
+      p.push('<path d="M19 22 Q13 10 21 8 Q23 15 26 19Z" fill="' + a.hc + '"/><path d="M45 22 Q51 10 43 8 Q41 15 38 19Z" fill="' + a.hc + '"/>');
+    } else if (a.horn === 'mini') {
+      p.push('<path d="M20 22 L17 11 L26 18Z" fill="' + a.hc + '"/><path d="M44 22 L47 11 L38 18Z" fill="' + a.hc + '"/>');
+    } else if (a.horn === 'lord') {
+      p.push('<path d="M18 24 Q6 14 11 4 Q16 12 24 18Z" fill="' + a.hc + '"/><path d="M46 24 Q58 14 53 4 Q48 12 40 18Z" fill="' + a.hc + '"/>');
+    } else if (a.horn === 'broken') {
+      p.push('<path d="M18 23 Q9 12 15 5 Q20 13 25 18Z" fill="' + a.hc + '"/><path d="M46 23 L50 13 L45 14 L43 11 L39 18Z" fill="' + a.hc + '"/>');
+    } else if (a.horn === 'ram') {
+      p.push('<path d="M18 24 C8 20 6 8 16 9 C21 10 20 17 15 17" fill="none" stroke="' + a.hc + '" stroke-width="5.2" stroke-linecap="round"/>');
+      p.push('<path d="M46 24 C56 20 58 8 48 9 C43 10 44 17 49 17" fill="none" stroke="' + a.hc + '" stroke-width="5.2" stroke-linecap="round"/>');
+    } else if (a.horn === 'ice') {
+      p.push('<polygon points="18,23 11,6 24,17" fill="' + a.hc + '" stroke="#74c0fc" stroke-width="1"/><polygon points="46,23 53,6 40,17" fill="' + a.hc + '" stroke="#74c0fc" stroke-width="1"/>');
+    } else if (a.horn === 'crown') {
+      p.push('<path d="M18 23 Q10 12 16 6 Q20 14 25 18Z" fill="' + a.hc + '"/><path d="M46 23 Q54 12 48 6 Q44 14 39 18Z" fill="' + a.hc + '"/>');
+      p.push('<polygon points="22,19 24,9 29,14 32,7 35,14 40,9 42,19" fill="#f5c542" stroke="#8a6209" stroke-width="1"/>');
+    }
+
+    // 뾰족한 악마 귀 + 얼굴
+    p.push('<polygon points="15,34 8,30 16,40" fill="' + a.skin + '"/><polygon points="49,34 56,30 48,40" fill="' + a.skin + '"/>');
+    p.push('<ellipse cx="32" cy="36" rx="17" ry="17.5" fill="' + a.skin + '"/>');
+
+    // 앞머리
+    if (a.hair === 'bob' || a.hair === 'twin' || a.hair === 'long') {
+      p.push('<path d="M15 31 Q20 17 32 17 Q44 17 49 31 Q42 23 36 27 Q32 21 28 27 Q22 23 15 31Z" fill="' + a.hrc + '"/>');
+    } else if (a.hair === 'part' || a.hair === 'pony') {
+      p.push('<path d="M15 30 Q18 16 33 16 Q47 16 49 30 Q40 22 26 24 Q20 26 15 30Z" fill="' + a.hrc + '"/>');
+    } else if (a.hair === 'tuft') {
+      p.push('<path d="M26 19 Q30 10 34 17 Q38 11 39 19Z" fill="' + a.hrc + '"/>');
+    } else if (a.hair === 'mohawk') {
+      p.push('<path d="M27 21 L29 5 L33 11 L36 6 L37 21Z" fill="' + a.hrc + '"/>');
+    }
+
+    // 볼터치
+    if (a.acc === 'blush') {
+      p.push('<ellipse cx="21" cy="40" rx="3.4" ry="2" fill="#ff5c8a" opacity=".45"/><ellipse cx="43" cy="40" rx="3.4" ry="2" fill="#ff5c8a" opacity=".45"/>');
+    }
+
+    // 가면 (눈 아래 레이어)
+    if (a.acc === 'mask') {
+      p.push('<path d="M15 33 Q24 27 32 32 Q40 27 49 33 Q47 41 38 39 Q32 37 26 39 Q17 41 15 33Z" fill="#d9a420" stroke="#7a5607" stroke-width="1"/>');
+    }
+
+    // 눈 (12종)
+    if (a.eyes === 'cute') {
+      p.push('<circle cx="25" cy="35" r="4.2" fill="#1a0d12"/><circle cx="39" cy="35" r="4.2" fill="#1a0d12"/>');
+      p.push('<circle cx="24" cy="33.7" r="1.5" fill="' + a.ec + '"/><circle cx="38" cy="33.7" r="1.5" fill="' + a.ec + '"/>');
+    } else if (a.eyes === 'lash') {
+      p.push('<circle cx="25" cy="35.5" r="3.8" fill="' + a.ec + '"/><circle cx="39" cy="35.5" r="3.8" fill="' + a.ec + '"/>');
+      p.push('<circle cx="24" cy="34.2" r="1.4" fill="#fff"/><circle cx="38" cy="34.2" r="1.4" fill="#fff"/>');
+      p.push('<path d="M20 33 L22 34 M44 33 L42 34" stroke="#1a0d12" stroke-width="1.6" stroke-linecap="round"/>');
+    } else if (a.eyes === 'heart') {
+      p.push('<path d="M25 38 L21.5 34.8 A2 2 0 0 1 25 32.8 A2 2 0 0 1 28.5 34.8Z" fill="' + a.ec + '"/>');
+      p.push('<path d="M39 38 L35.5 34.8 A2 2 0 0 1 39 32.8 A2 2 0 0 1 42.5 34.8Z" fill="' + a.ec + '"/>');
+    } else if (a.eyes === 'sleepy') {
+      p.push('<path d="M21 35 Q25 38 29 35" fill="none" stroke="' + a.ec + '" stroke-width="2.4" stroke-linecap="round"/>');
+      p.push('<path d="M35 35 Q39 38 43 35" fill="none" stroke="' + a.ec + '" stroke-width="2.4" stroke-linecap="round"/>');
+    } else if (a.eyes === 'star') {
+      p.push('<circle cx="25" cy="35" r="4" fill="#2b1710"/><circle cx="39" cy="35" r="4" fill="#2b1710"/>');
+      p.push('<polygon points="25,31.5 26,34 28.5,35 26,36 25,38.5 24,36 21.5,35 24,34" fill="' + a.ec + '"/>');
+      p.push('<polygon points="39,31.5 40,34 42.5,35 40,36 39,38.5 38,36 35.5,35 38,34" fill="' + a.ec + '"/>');
+    } else if (a.eyes === 'wink') {
+      p.push('<circle cx="25" cy="35" r="3.6" fill="#1a0d12"/><circle cx="24" cy="33.8" r="1.3" fill="' + a.ec + '"/>');
+      p.push('<path d="M35 35 Q39 31.5 43 35" fill="none" stroke="#1a0d12" stroke-width="2.4" stroke-linecap="round"/>');
+    } else if (a.eyes === 'fierce') {
+      p.push('<polygon points="20,32 29,35 21,37" fill="' + a.ec + '"/><polygon points="44,32 35,35 43,37" fill="' + a.ec + '"/>');
+      p.push('<path d="M19 30 L29 33.5 M45 30 L35 33.5" stroke="#14090c" stroke-width="2" stroke-linecap="round"/>');
+    } else if (a.eyes === 'cyclops') {
+      p.push('<ellipse cx="32" cy="34" rx="8.5" ry="6.2" fill="#fff"/><circle cx="32" cy="34" r="4.2" fill="' + a.ec + '"/><circle cx="32" cy="34" r="1.8" fill="#14090c"/>');
+      p.push('<path d="M22 27 Q32 23 42 27" fill="none" stroke="#1b0e2e" stroke-width="2.2" stroke-linecap="round"/>');
+    } else if (a.eyes === 'goofy') {
+      p.push('<circle cx="25" cy="35" r="4.5" fill="#fff"/><circle cx="26.5" cy="34" r="2" fill="#1a0d12"/>');
+      p.push('<circle cx="39" cy="34" r="3.6" fill="#fff"/><circle cx="37.8" cy="35.2" r="1.8" fill="#1a0d12"/>');
+    } else if (a.eyes === 'dizzy') {
+      p.push('<circle cx="25" cy="35" r="4.4" fill="#fff" stroke="' + a.ec + '" stroke-width="1.3"/><path d="M25 35 m-2,0 a2,2 0 1,0 4,0 a1.2,1.2 0 1,0 -2.4,0" fill="none" stroke="' + a.ec + '" stroke-width="1.3"/>');
+      p.push('<circle cx="39" cy="35" r="4.4" fill="#fff" stroke="' + a.ec + '" stroke-width="1.3"/><path d="M39 35 m-2,0 a2,2 0 1,0 4,0 a1.2,1.2 0 1,0 -2.4,0" fill="none" stroke="' + a.ec + '" stroke-width="1.3"/>');
+    } else if (a.eyes === 'laugh') {
+      p.push('<path d="M21 32 L27 35 L21 38" fill="none" stroke="' + a.ec + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>');
+      p.push('<path d="M43 32 L37 35 L43 38" fill="none" stroke="' + a.ec + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>');
+    } else {
+      // cool
+      p.push('<path d="M20 34 L29 34.5 L28 37 Q24 38 21 36.5Z" fill="#151822"/><circle cx="25" cy="35.6" r="1.4" fill="' + a.ec + '"/>');
+      p.push('<path d="M44 34 L35 34.5 L36 37 Q40 38 43 36.5Z" fill="#151822"/><circle cx="39" cy="35.6" r="1.4" fill="' + a.ec + '"/>');
+      p.push('<path d="M20 32 L29 33 M44 32 L35 33" stroke="#151822" stroke-width="1.6" stroke-linecap="round"/>');
+    }
+
+    // 입 (10종)
+    if (a.mouth === 'fang') {
+      p.push('<path d="M25 43 Q32 48 39 43" fill="none" stroke="#1f0d12" stroke-width="2.1" stroke-linecap="round"/>');
+      p.push('<polygon points="27,44.3 29.5,44.7 28,47.5" fill="#fff"/><polygon points="37,44.3 34.5,44.7 36,47.5" fill="#fff"/>');
+    } else if (a.mouth === 'cat') {
+      p.push('<path d="M26 44 Q29 47 32 44 Q35 47 38 44" fill="none" stroke="#361326" stroke-width="2.1" stroke-linecap="round"/>');
+    } else if (a.mouth === 'yawn') {
+      p.push('<ellipse cx="32" cy="44.5" rx="3" ry="3.6" fill="#2c1d4a"/>');
+    } else if (a.mouth === 'tongue') {
+      p.push('<path d="M25 43 Q32 47 39 43" fill="none" stroke="#260f0d" stroke-width="2.1" stroke-linecap="round"/>');
+      p.push('<path d="M30 45 Q32 52 36 48 L36 44.5Z" fill="#ff5c8a" stroke="#260f0d" stroke-width="1"/>');
+    } else if (a.mouth === 'roar') {
+      p.push('<path d="M23 44 Q32 40 41 44 Q38 50 32 49 Q26 50 23 44Z" fill="#1c080c"/>');
+      p.push('<polygon points="25,43.5 27.5,46.8 29,43.2" fill="#fff"/><polygon points="39,43.5 36.5,46.8 35,43.2" fill="#fff"/>');
+    } else if (a.mouth === 'smirk') {
+      p.push('<path d="M26 45 Q34 46 39 42.5" fill="none" stroke="#180f18" stroke-width="2.2" stroke-linecap="round"/>');
+    } else if (a.mouth === 'stitch') {
+      p.push('<path d="M23 44 Q32 47 41 44" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>');
+      p.push('<path d="M26 42.5 L26 47 M30 43.2 L30 47.8 M34 43.2 L34 47.8 M38 42.5 L38 47" stroke="#d9dde8" stroke-width="1.3" stroke-linecap="round"/>');
+    } else if (a.mouth === 'wave') {
+      p.push('<path d="M24 45 Q27 42 30 45 T36 45 T40 44" fill="none" stroke="#133329" stroke-width="2.2" stroke-linecap="round"/>');
+    } else if (a.mouth === 'biglaugh') {
+      p.push('<path d="M24 42 Q32 52 40 42Z" fill="#6b1038" stroke="#2b091f" stroke-width="1.4"/><path d="M27 46 Q32 49 37 46" fill="#ff7aa8"/>');
+    } else {
+      // pout
+      p.push('<path d="M27 46 Q32 43 37 46" fill="none" stroke="#240a0a" stroke-width="2.2" stroke-linecap="round"/>');
+    }
+
+    // 액세서리
+    if (a.acc === 'bow') {
+      p.push('<path d="M32 19 L25 14 L26 22Z M32 19 L39 14 L38 22Z" fill="#ff4d94" stroke="#801342" stroke-width="1"/><circle cx="32" cy="18.5" r="2.2" fill="#ffd6e7"/>');
+    } else if (a.acc === 'glasses') {
+      p.push('<rect x="19" y="31.5" width="11" height="7.5" rx="2.5" fill="rgba(224,242,254,.16)" stroke="#d9e2ec" stroke-width="1.6"/>');
+      p.push('<rect x="34" y="31.5" width="11" height="7.5" rx="2.5" fill="rgba(224,242,254,.16)" stroke="#d9e2ec" stroke-width="1.6"/>');
+      p.push('<line x1="30" y1="35" x2="34" y2="35" stroke="#d9e2ec" stroke-width="1.6"/>');
+    } else if (a.acc === 'monocle') {
+      p.push('<circle cx="25" cy="35" r="5.2" fill="rgba(255,243,160,.16)" stroke="#f5c542" stroke-width="1.6"/><line x1="20" y1="37" x2="18" y2="48" stroke="#f5c542" stroke-width="1.2"/>');
+      p.push('<path d="M22 43 Q27 40 32 43 Q37 40 42 43 Q37 46 32 44.5 Q27 46 22 43Z" fill="#240c16"/>');
+    } else if (a.acc === 'shades') {
+      p.push('<path d="M18 32 H30 L29 39 Q24 40 19 38Z M34 32 H46 L45 38 Q40 40 35 39Z" fill="#141418" stroke="#f5c542" stroke-width="1.3"/><line x1="30" y1="34" x2="34" y2="34" stroke="#f5c542" stroke-width="1.6"/>');
+      p.push('<line x1="21" y1="34" x2="24" y2="37" stroke="#fff" stroke-width="1.2" opacity=".45"/><line x1="37" y1="34" x2="40" y2="37" stroke="#fff" stroke-width="1.2" opacity=".45"/>');
+    } else if (a.acc === 'bandage') {
+      p.push('<rect x="37" y="39" width="8" height="3.2" rx="1" transform="rotate(-18 41 40.5)" fill="#f5e6cc" stroke="#b89b72" stroke-width=".8"/>');
+    } else if (a.acc === 'halo') {
+      p.push('<ellipse cx="32" cy="11" rx="11" ry="3.2" fill="none" stroke="#f5c542" stroke-width="2.2" stroke-dasharray="14 4 12 4"/>');
+    } else if (a.acc === 'goatee') {
+      p.push('<polygon points="29,49 35,49 32,54.5" fill="#1a150e"/>');
+    } else if (a.acc === 'flame') {
+      p.push('<circle cx="13" cy="15" r="2.2" fill="#ffd43b" opacity=".85"/><circle cx="51" cy="14" r="2" fill="#ff922b" opacity=".85"/>');
+    }
+
+    var svg = '<svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' + p.join('') + '</svg>';
+    avSvgCache[key] = svg;
+    return svg;
+  }
+
+  function avatarHtml(id, fallbackSeed, cls) {
+    var avId = validAv(id) || (fallbackSeed ? hashAv(fallbackSeed) : getAvatar());
+    var info = AV_MAP[avId] || AVATARS[0];
+    return '<span class="ux-av' + (cls ? ' ' + cls : '') + '" title="' + esc(info.name) + '">' + avatarSvg(avId) + '</span>';
+  }
+
+  function avatarPickerHtml(selectedId, filterTag) {
+    var sel = validAv(selectedId) || getAvatar();
+    var info = AV_MAP[sel] || AVATARS[0];
+    var f = filterTag || 'all';
+    var tabs = [
+      ['all', '전체 (' + AVATARS.length + ')'],
+      ['귀여운', '귀여운'],
+      ['무서운', '무서운'],
+      ['웃긴', '웃긴'],
+      ['시크', '시크']
+    ];
+    var list = f === 'all' ? AVATARS : AVATARS.filter(function (a) { return a.tag === f; });
+    return '<div class="ux-avwrap">'
+      + '<div class="ux-avprev">'
+      + '<span class="ux-av lg">' + avatarSvg(sel) + '</span>'
+      + '<div class="ux-avmeta"><b>' + esc(info.name) + '</b><small>' + esc(info.g) + ' · ' + esc(info.tag) + ' 데빌</small></div>'
+      + '</div>'
+      + '<div class="ux-avtabs">' + tabs.map(function (t) {
+        return '<button type="button" class="ux-avtab' + (f === t[0] ? ' on' : '') + '" data-avflt="' + t[0] + '">' + t[1] + '</button>';
+      }).join('') + '</div>'
+      + '<div class="ux-avgrid">' + list.map(function (a) {
+        return '<button type="button" class="ux-avopt' + (a.id === sel ? ' on' : '') + '" data-avpick="' + a.id + '" title="' + esc(a.name + ' (' + a.g + '·' + a.tag + ')') + '">'
+          + '<span class="ux-av md">' + avatarSvg(a.id) + '</span>'
+          + '<span>' + esc(a.name) + '</span>'
+          + '</button>';
+      }).join('') + '</div>'
+      + '</div>';
+  }
 
   /* ---------- 날짜(KST) · 결정론 데일리 시드 ---------- */
   function todayKst() {
@@ -540,9 +803,26 @@
     }, 2400);
   }
 
-  function showReact(sender, emoji) {
+  function showReact(sender, emoji, avId) {
     sfx('react');
-    showToast((sender ? sender + ' 님 ' : '') + emoji, 'rx');
+    if (typeof document === 'undefined') return;
+    var wrap = document.getElementById('uxToasts');
+    if (!wrap) {
+      if (!document.createElement || !document.body || !document.body.appendChild) return;
+      wrap = document.createElement('div');
+      wrap.id = 'uxToasts';
+      wrap.className = 'ux-toasts';
+      document.body.appendChild(wrap);
+    }
+    if (!wrap.appendChild) return;
+    var item = document.createElement('div');
+    item.className = 'ux-toast rx';
+    item.innerHTML = avatarHtml(avId, sender, 'sm') + '<span>' + (sender ? esc(sender) + ' 님 ' : '') + esc(emoji) + '</span>';
+    wrap.appendChild(item);
+    setTimeout(function () {
+      item.classList.add('out');
+      setTimeout(function () { if (item.parentNode) item.parentNode.removeChild(item); }, 280);
+    }, 2400);
   }
 
   function updateReactBar() {
@@ -571,8 +851,9 @@
     if (now - lastReactAt < 1100) return;
     lastReactAt = now;
     var nm = String((nameFn && nameFn()) || '플레이어').slice(0, 8);
-    activeRoom.emit({ t: 'rx', n: nm, e: String(emoji).slice(0, 4) });
-    showReact(nm, emoji);
+    var av = getAvatar();
+    activeRoom.emit({ t: 'rx', n: nm, e: String(emoji).slice(0, 4), a: av });
+    showReact(nm, emoji, av);
   }
 
   function bindRoom(room, getName) {
@@ -582,7 +863,7 @@
     if (typeof getName === 'function') nameFn = getName;
     unsubEv = room.onEvent(function (data, sameTab) {
       if (sameTab || !data || data.t !== 'rx') return;
-      showReact(String(data.n || '').slice(0, 8), String(data.e || '').slice(0, 4));
+      showReact(String(data.n || '').slice(0, 8), String(data.e || '').slice(0, 4), validAv(data.a));
     });
     if (room.onPause) {
       unsubPause = room.onPause(function (p, sameTab, skew) {
@@ -757,7 +1038,22 @@
     + '.ux-dot{width:6px;height:6px;border-radius:50%;background:var(--gold);display:inline-block}'
     + '.ux-toasts{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;display:grid;gap:6px;pointer-events:none;width:min(340px,92vw)}'
     + '.ux-toast{padding:9px 14px;border-radius:3px;background:#262421;border:1px solid var(--gold);color:#fff;font-size:13.5px;font-weight:700;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.45);animation:uxpop .2s ease-out}'
-    + '.ux-toast.rx{font-size:16px;border-color:var(--gold2);background:#2e2b26}'
+    + '.ux-toast.rx{font-size:15px;border-color:var(--gold2);background:#2e2b26;display:inline-flex;align-items:center;justify-content:center;gap:7px}'
+    + '.ux-av{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;overflow:hidden;flex-shrink:0;vertical-align:middle;box-shadow:0 1px 4px rgba(0,0,0,.45)}'
+    + '.ux-av svg{width:100%;height:100%;display:block}'
+    + '.ux-av.xs{width:18px;height:18px}.ux-av.sm{width:22px;height:22px}.ux-av.md{width:38px;height:38px}.ux-av.lg{width:54px;height:54px}'
+    + '.ux-avwrap{width:min(460px,100%);display:grid;gap:8px;margin-top:2px}'
+    + '.ux-avprev{display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 14px;border:1px solid var(--line);border-radius:4px;background:#1e1c1a}'
+    + '.ux-avmeta{display:grid;text-align:left;gap:1px}.ux-avmeta b{font-size:15px;color:#fff}.ux-avmeta small{font-size:12px;color:var(--gold2)}'
+    + '.ux-avtabs{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}'
+    + '.ux-avtab{min-height:30px;padding:0 10px;border:1px solid var(--line);border-radius:3px;background:#1e1c1a;color:var(--sub);font-size:12px;font-weight:700}'
+    + '.ux-avtab.on{background:var(--gold);border-color:var(--gold);color:#17130a}'
+    + '.ux-avgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-height:230px;overflow-y:auto;padding:4px 2px;scrollbar-width:thin}'
+    + '.ux-avopt{display:grid;justify-items:center;gap:3px;padding:7px 4px 6px;border:1px solid var(--line);border-radius:4px;background:#1e1c1a;color:var(--sub);font-size:11px;font-weight:700;line-height:1.15}'
+    + '.ux-avopt:hover{border-color:var(--gold);color:#fff;background:#2a2723}'
+    + '.ux-avopt.on{border-color:var(--gold2);background:rgba(191,129,29,.22);color:#fff;box-shadow:inset 0 0 0 1px var(--gold2)}'
+    + '.ux-avopt span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+    + '@media (min-width:560px){.ux-avgrid{grid-template-columns:repeat(6,minmax(0,1fr));max-height:248px}}'
     + '.ux-toast.ok{border-color:var(--g);color:#a7de6b}.ux-toast.bad{border-color:var(--r);color:#ff9b93}'
     + '.ux-toast.out{opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .25s}'
     + '@keyframes uxpop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}'
@@ -816,10 +1112,11 @@
   }
 
   var api = {
-    GAMES: GAMES, REACTS: REACTS, PAUSE_MAX_MS: PAUSE_MAX_MS,
+    GAMES: GAMES, REACTS: REACTS, PAUSE_MAX_MS: PAUSE_MAX_MS, AVATARS: AVATARS,
     todayKst: todayKst, dailySeed: dailySeed,
     getStats: getStats, recordResult: recordResult,
     getDaily: getDaily, markDaily: markDaily,
+    getAvatar: getAvatar, setAvatar: setAvatar, validAv: validAv, aiAvatar: aiAvatar, avatarSvg: avatarSvg, avatarHtml: avatarHtml, avatarPickerHtml: avatarPickerHtml,
     sfx: sfx, muted: muted, toggleMute: toggleMute,
     setTurnAlert: setTurnAlert,
     bindRoom: bindRoom, unbindRoom: unbindRoom, sendReact: sendReact, showReact: showReact, showToast: showToast,

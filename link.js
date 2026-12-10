@@ -649,10 +649,13 @@
     return d;
   }
 
+  function myAv() { return A && A.myAv ? A.myAv() : (root.SSDUX && root.SSDUX.getAvatar ? root.SSDUX.getAvatar() : 'd01'); }
+  function avTag(id, seed, cls) { return A && A.avHtml ? A.avHtml(id, seed, cls) : (root.SSDUX && root.SSDUX.avatarHtml ? root.SSDUX.avatarHtml(id, seed, cls) : ''); }
+  function aiAv(seed) { return root.SSDUX && root.SSDUX.aiAvatar ? root.SSDUX.aiAvatar(seed) : 'd21'; }
   function push() {
     if (!LK.R) return;
     var pr = LK.role === 'S' ? { g: 'lk', code: LK.code, role: 'S' }
-      : { g: 'lk', code: LK.code, role: LK.role, name: LK.name, made: LK.made, rn: LK.rn, ph: LK.ph || '', left: LK.left, fw: LK.fw, lim: LK.lim, bn: LK.bn, nb: LK.nb, sh: LK.sh, epoch: LK.epoch, go: LK.role === 'A' ? LK.go : null, seed: LK.role === 'A' ? LK.seed : null, pid: LK.pid, opp: LK.oppPid || null, rec: LK.rec };
+      : { g: 'lk', code: LK.code, role: LK.role, name: LK.name, av: myAv(), made: LK.made, rn: LK.rn, ph: LK.ph || '', left: LK.left, fw: LK.fw, lim: LK.lim, bn: LK.bn, nb: LK.nb, sh: LK.sh, epoch: LK.epoch, go: LK.role === 'A' ? LK.go : null, seed: LK.role === 'A' ? LK.seed : null, pid: LK.pid, opp: LK.oppPid || null, rec: LK.rec };
     var js = JSON.stringify(pr);
     if (js !== LK.last) { LK.last = js; LK.R.presence(JSON.parse(js)).catch(function () { LK.last = ''; }); }
     if (LK.role !== 'S') try {
@@ -1009,6 +1012,11 @@
       }
       return;
     }
+    var avOf = function (r, cls) {
+      if (LK.solo === 'ai') return avTag(r === 'A' ? myAv() : aiAv('AI'), r === 'A' ? (LK.name || '나') : 'AI', cls || 'xs');
+      if (S) { var p = r === 'A' ? d.a : d.b; return avTag(p && p.av, name(r), cls || 'xs'); }
+      return avTag(r === me ? myAv() : (d.o && d.o.av), name(r), cls || 'xs');
+    };
     if (d.phase === 'noroom') {
       board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
     } else if (d.phase === 'full') {
@@ -1020,14 +1028,14 @@
     } else if (d.phase === 'lobby') {
       if (S) {
         var ready = !!d.a && !!d.b;
-        board = '<div class="curtain"><p>' + (ready ? '두 사람이 모두 입장했어요' : '선수가 들어오기를 기다리는 중') + '</p><div class="pl">' + (d.a ? '<span class="pn">' + name('A') + ' (방장)</span>' : '') + (d.b ? '<span class="pn">' + name('B') + '</span>' : '') + '</div><small>방장이 시작을 누르면 여기에 판이 보여요</small></div>';
+        board = '<div class="curtain"><p>' + (ready ? '두 사람이 모두 입장했어요' : '선수가 들어오기를 기다리는 중') + '</p><div class="pl">' + (d.a ? '<span class="pn">' + avOf('A', 'sm') + name('A') + ' (방장)</span>' : '') + (d.b ? '<span class="pn">' + avOf('B', 'sm') + name('B') + '</span>' : '') + '</div><small>방장이 시작을 누르면 여기에 판이 보여요</small></div>';
       } else {
         var tag = function (r) { return r === 'A' ? ' (방장)' : ''; };
-        board = '<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">' + name(me) + tag(me) + '</span><span class="pn">' + name(other(me)) + tag(other(me)) + '</span></div><small>' + (me === 'A' ? '시작을 누르면 1라운드가 열려요. 선공은 무작위로 정해져요.' : '방장이 시작을 누르면 1라운드가 열려요.') + ' ' + boardTxt() + ' · 놓기는 차례마다 ' + LK.lim + '분, 3점을 먼저 따면 이겨요.</small>' + (me === 'A' ? '<button type="button" class="go" data-lk="go">시작</button>' : '') + '</div>';
+        board = '<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">' + avOf(me, 'sm') + name(me) + tag(me) + '</span><span class="pn">' + avOf(other(me), 'sm') + name(other(me)) + tag(other(me)) + '</span></div><small>' + (me === 'A' ? '시작을 누르면 1라운드가 열려요. 선공은 무작위로 정해져요.' : '방장이 시작을 누르면 1라운드가 열려요.') + ' ' + boardTxt() + ' · 놓기는 차례마다 ' + LK.lim + '분, 3점을 먼저 따면 이겨요.</small>' + (me === 'A' ? '<button type="button" class="go" data-lk="go">시작</button>' : '') + '</div>';
       }
     } else {
       var mapTag = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + (LK.nb === -1 && typeof d.walls === 'number' ? ' · 벽 ' + (d.walls ? d.walls + '개' : '없음') : '');
-      var sc = d.score, first = S ? 'A' : me, sub = (d.round + 1) + '라운드' + mapTag + ' · ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + name(other(first)) + ' · 3점 먼저';
+      var sc = d.score, first = S ? 'A' : me, sub = (d.round + 1) + '라운드' + mapTag + ' · ' + avOf(first, 'xs') + ' ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + avOf(other(first), 'xs') + ' ' + name(other(first)) + ' · 3점 먼저';
       var away = S ? (d.awayA ? ' · ' + name('A') + ' 님 연결 끊김' : '') + (d.awayB ? ' · ' + name('B') + ' 님 연결 끊김' : '') : '';
       var clock = ' · 남은 시간 <span id="lkLeft">' + A.dclock(msLeft()) + '</span>', bar = A.gauge('lkGauge', leftFrac());
       var pf = d.pf, act = -1, draw = false, pend = [], below = '';
@@ -1057,7 +1065,7 @@
           ctrl = (d.need ? '<button type="button" class="go" data-lk="put"' + (pend.length === d.need ? '' : ' disabled') + '>놓기 확정 (' + pend.length + '/' + d.need + ')</button>' : '')
             + (d.n >= 1 ? '<button type="button" class="ghost" data-lk="call"' + (pend.length ? ' disabled' : '') + '>' + (LK.arm === 'call' ? '한 번 더 누르면 선언해요' : '불가능 선언') + '</button>' : '');
         } else {
-          below = '<div class="lkwait"><b>' + name(d.mover) + ' 님 차례</b><span>' + (S ? '말 ' + d.need + '개를 놓는 중이에요.' : '상대가 말을 고르는 중이에요. 잠시만 기다려 주세요.') + '</span></div>';
+          below = '<div class="lkwait"><b>' + avOf(d.mover, 'sm') + ' ' + name(d.mover) + ' 님 차례</b><span>' + (S ? '말 ' + d.need + '개를 놓는 중이에요.' : '상대가 말을 고르는 중이에요. 잠시만 기다려 주세요.') + '</span></div>';
         }
       } else if (d.phase === 'prove') {
         var mp = mine(d.prover);
@@ -1075,7 +1083,7 @@
           if (mine(d.picker)) ctrl = '<button type="button" class="go" data-lk="pkf">선공으로 시작</button><button type="button" class="go" data-lk="pks">후공으로 시작</button>';
           else if (aiWaitNext) ctrl = '<button type="button" class="go" data-lk="ainext">다음 라운드 진행</button>';
         } else {
-          who = (d.forfeit ? name(d.winner) + ' 님 승리 (상대가 나감)' : '게임 끝 · ' + name(d.winner) + ' 님 우승') + '<small>' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + name(other(first)) + (res && !d.forfeit ? ' · ' + res : '') + away + '</small>';
+          who = (d.forfeit ? name(d.winner) + ' 님 승리 (상대가 나감)' : '게임 끝 · ' + name(d.winner) + ' 님 우승') + '<small>' + avOf(first, 'xs') + ' ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + avOf(other(first), 'xs') + ' ' + name(other(first)) + (res && !d.forfeit ? ' · ' + res : '') + away + '</small>';
           if (me === 'A') ctrl = '<button type="button" class="go" data-lk="new">새 게임</button>';
           if (!S) ctrl += '<button type="button" class="ghost" data-lk="respop">결과 보기</button>';
         }
@@ -1102,7 +1110,7 @@
         var oppRaw = LK.solo === 'ai' ? ('AI (' + DIFF[LK.diff] + ')') : nm(d.o, other(me));
         var histHtml = d.hist && d.hist.length ? '<ol>' + d.hist.map(function (h) {
           var wnm = LK.solo === 'ai' ? (h.win === 'A' ? myRaw : oppRaw) : (h.win === me ? myRaw : oppRaw);
-          return '<li class="' + (h.win === me ? 'me' : '') + '"><b>' + (h.round + 1) + 'R</b><span>' + e(wnm) + ' 승</span><em>' + e(WHY[h.why] || '') + '</em></li>';
+          return '<li class="' + (h.win === me ? 'me' : '') + '"><b>' + (h.round + 1) + 'R</b><span>' + avOf(h.win, 'xs') + ' ' + e(wnm) + ' 승</span><em>' + e(WHY[h.why] || '') + '</em></li>';
         }).join('') + '</ol>' : '';
         var rActs = [];
         if (me === 'A') rActs.push({ label: '다음 게임 진행 (같은 설정)', cls: 'go', onClick: function () { act('new'); } });

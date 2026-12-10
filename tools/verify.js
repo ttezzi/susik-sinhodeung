@@ -182,7 +182,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     !linkSrc.includes(':not(:has(.lkright))') && linkSrc.includes('body.link .who{min-height:') && linkSrc.includes('.lkwait{') && linkSrc.includes('overscroll-behavior:contain'));
   ok('결과 팝업(showResult) 및 옵션 변경(askMake 프리셋) 함수가 index.html에 구현되어 있다', html.includes('function showResult(') && html.includes('function askMake(preset)') && html.includes('레벨 · 옵션 변경') && html.includes('대기실로 이동'));
   ok('악마 로고 SVG · 사이트명 홈 이동 · 게임 중 이동 확인 팝업(confirmNav)이 구현되어 있다', html.includes('class="brand" id="homeBtn"') && html.includes('function confirmNav(') && !html.includes('>처음으로</button>'));
-  ok('당겨서 새로고침 차단(overscroll-behavior-y · touchmove) 및 새로고침 경고(beforeunload)가 적용되어 있다', html.includes('overscroll-behavior-y:none') && html.includes("addEventListener('touchmove'") && html.includes("addEventListener('beforeunload'"));
+  ok('당겨서 새로고침 차단(첫 페이지 home만 허용 · 게임 중 overscroll-behavior-y/touchmove 차단) 및 새로고침 경고(beforeunload)가 적용되어 있다', html.includes('overscroll-behavior-y:none') && html.includes('body.home{overscroll-behavior-y:auto}') && html.includes("if(mode==='home')return;") && html.includes("addEventListener('touchmove'") && html.includes("addEventListener('beforeunload'"));
 
   // 컬러링크 혼자하기 새로고침 복구(sessionStorage -> boot) 검증
   const store = {};
@@ -623,6 +623,23 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && pokerSrc.includes('api.pauseInfo =') && pokerSrc.includes('api.shiftTime =')
     && wallSrc.includes('api.pauseInfo =') && wallSrc.includes('api.shiftTime =')
     && omokSrc.includes('api.pauseInfo =') && omokSrc.includes('api.shiftTime ='));
+
+  // 테두리 없는 새 로고 · 24종 데빌 캐릭터 아바타 선택 및 전 게임(6종) 표시 검증
+  const avList = SSDUX.AVATARS || [];
+  const avTags = new Set(avList.map(a => a.tag));
+  const avGenders = new Set(avList.map(a => a.g));
+  const avAllSvgs = avList.every(a => { const s = SSDUX.avatarSvg(a.id); return s.startsWith('<svg ') && s.endsWith('</svg>'); });
+  SSDUX.setAvatar('d13');
+  const avSaved = SSDUX.getAvatar() === 'd13';
+  const pickerHtml = SSDUX.avatarPickerHtml('d13', 'all');
+  ok('테두리 없는 새 데빌 로고 · 24종 데빌 캐릭터(남/여 · 귀여운/무서운/웃긴/시크) 선택 및 전 게임(6종) 표시가 적용되어 있다',
+    avList.length >= 24 && avGenders.has('남') && avGenders.has('여')
+    && avTags.has('귀여운') && avTags.has('무서운') && avTags.has('웃긴') && avTags.has('시크')
+    && avAllSvgs && avSaved && pickerHtml.includes('data-avpick="d24"') && pickerHtml.includes('data-avflt="웃긴"')
+    && html.includes('border:0;border-radius:0;background:transparent') && html.includes('id="dlGold"')
+    && html.includes('id="avPickBox"') && html.includes('data-avpick')
+    && linkSrc.includes('avTag(') && wordSrc.includes('avTag(')
+    && pokerSrc.includes('avTag(') && wallSrc.includes('avTag(') && omokSrc.includes('avTag('));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

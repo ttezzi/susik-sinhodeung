@@ -315,7 +315,10 @@
   var okRounds = function (v) { return [3, 5, 7].indexOf(+v) >= 0 ? +v : 5; };
   var okMem = function (v) { return [15, 20, 30].indexOf(+v) >= 0 ? +v : 20; };
   var okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
-  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { return { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; }) : []; }
+  function myAv() { return A && A.myAv ? A.myAv() : (root.SSDUX && root.SSDUX.getAvatar ? root.SSDUX.getAvatar() : 'd01'); }
+  function avTag(id, seed, cls) { return A && A.avHtml ? A.avHtml(id, seed, cls) : (root.SSDUX && root.SSDUX.avatarHtml ? root.SSDUX.avatarHtml(id, seed, cls) : ''); }
+  function aiAv(seed) { return root.SSDUX && root.SSDUX.aiAvatar ? root.SSDUX.aiAvatar(seed) : 'd20'; }
+  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { var o = { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; if (typeof s.a === 'string' && s.a) o.a = s.a.slice(0, 6); return o; }) : []; }
   function inGame() { return !!P.seats && P.seatsEp === P.epoch; }
   function bump() { P.rec.v = (P.rec.v || 0) + 1; }
   function peersNow() { return P.R ? P.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'pk' && q.code === P.code; }).map(function (p) { return p.presence; }) : []; }
@@ -358,7 +361,7 @@
     if (!P.R) return;
     var pr = { g: 'pk', code: P.code, role: 'S' };
     if (P.role !== 'S') {
-      pr = { g: 'pk', code: P.code, role: P.role, name: P.name, pid: P.pid, ph: P.ph || '', left: P.left, ep: P.epoch, rec: P.rec, seats: inGame() ? P.seats : null };
+      pr = { g: 'pk', code: P.code, role: P.role, name: P.name, av: myAv(), pid: P.pid, ph: P.ph || '', left: P.left, ep: P.epoch, rec: P.rec, seats: inGame() ? P.seats : null };
       if (P.role === 'A') { pr.rn = P.rn; pr.max = P.max; pr.rounds = P.rounds; pr.memSec = P.memSec; pr.seed = P.seed; pr.ok = P.ok; pr.go = P.go; }
     }
     var js = JSON.stringify(pr);
@@ -506,9 +509,11 @@
         ps.forEach(function (q) {
           if (q.role !== 'B' || typeof q.pid !== 'string' || !q.pid || q.left || (P.ph && q.ph !== P.ph)) return;
           var at = -1; ok.forEach(function (s, i) { if (s.p === q.pid) at = i; });
-          if (at >= 0) ok[at].n = String(q.name || '').slice(0, 8);
-          else if (ok.length < P.max && (+q.ep || 0) <= P.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8) });
+          var qav = typeof q.av === 'string' ? q.av.slice(0, 6) : '';
+          if (at >= 0) { ok[at].n = String(q.name || '').slice(0, 8); if (qav) ok[at].a = qav; }
+          else if (ok.length < P.max && (+q.ep || 0) <= P.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8), a: qav });
         });
+        if (ok.length && ok[0].p === P.pid) ok[0].a = myAv();
         P.ok = ok;
       }
     } else if (P.role === 'B') {
@@ -577,7 +582,7 @@
     if (P.lockCode !== code) { P.hostPid = ''; P.lockCode = code; }
     if (!P.pid) P.pid = A.newCode() + A.newCode() + A.newCode();
     if (!P.name) P.name = A.myName();
-    if (role === 'A' && !P.ok.length) P.ok = [{ p: P.pid, n: P.name }];
+    if (role === 'A' && !P.ok.length) P.ok = [{ p: P.pid, n: P.name, a: myAv() }];
     if (!(role === 'A' && P.made)) try { history.replaceState(null, '', '#' + (role === 'S' ? 'q-' : 'p-') + code); } catch (e) {}
     P.R = null; P.status = 'connecting';
     render();
@@ -600,10 +605,11 @@
     P.diff = okDiff(opt.diff);
     P.dailyDate = opt.dailyDate || '';
     P.seed = +opt.dailySeed || +window.__pkSeed || (((Math.random() * 1e9) | 0) + 1);
-    P.seats = [{ p: 'me', n: P.name }];
+    P.seats = [{ p: 'me', n: P.name, a: myAv() }];
     P.ai = [];
     for (var i = 0; i < P.max - 1; i++) {
-      P.seats.push({ p: 'ai' + i, n: AI_NAMES[i] || ('AI ' + (i + 1)) });
+      var bn = AI_NAMES[i] || ('AI ' + (i + 1));
+      P.seats.push({ p: 'ai' + i, n: bn, a: aiAv(bn) });
       P.ai.push({ rec: newRec() });
     }
     P.seatsEp = P.epoch; P.go = P.epoch;
@@ -667,7 +673,7 @@
     else if (d.phase === 'connecting' || d.phase === 'wait') board = '<div class="curtain"><p>' + (S ? '방 ' + e(P.code) + ' 관전 준비 중' : '방 ' + e(P.code) + '에 들어가는 중') + '</p><small>' + (P.R ? (S ? '선수들이 들어오면 여기에 보여요' : '잠시만 기다려 주세요') : '연결 중…') + '</small></div>';
     else if (d.phase === 'lobby') {
       var hostPid = P.role === 'A' ? P.pid : P.hostPid, n = d.list.length;
-      var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === P.pid && !S ? ' me' : '') + '">' + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
+      var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === P.pid && !S ? ' me' : '') + '">' + avTag(s.a, s.n, 'sm') + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
       board = '<div class="curtain"><p class="invite">' + (P.role === 'A' ? '기억포커 방을 만들었어요' : '기억포커 방') + '</p><div class="code" data-code="' + e(P.code) + '">' + e(P.rn || P.code) + '</div><div class="pl" id="pkPl">' + pl + '</div>'
         + '<small>' + n + '/' + P.max + '명 · ' + P.rounds + '라운드 · 암기 ' + P.memSec + '초 · ' + (P.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (P.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
         + '<div class="pkguide"><b>진행 순서 한눈에 보기</b>'
@@ -690,7 +696,7 @@
       else if (d.left[i]) stTag = ' <small>나감</small>';
       else if (isAway(s.p)) stTag = ' <small>끊김</small>';
       return '<span class="pkp' + (i === me ? ' me' : '') + (d.phase === 'reveal' && revDone && d.winners.indexOf(i) >= 0 ? ' win' : '') + (d.left[i] || isAway(s.p) ? ' away' : '') + '">'
-        + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + nm(i) + ' <b>' + dispSc + '</b>' + stTag + '</span>';
+        + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + dispSc + '</b>' + stTag + '</span>';
     }).join('') + '</div>';
 
     var clock = ' · 남은 시간 <span id="pkLeft"></span>', bar = A.gauge('pkGauge', 1);
@@ -780,7 +786,7 @@
       // 족보 순위표 (게이머별 2줄 카드: 오픈 중엔 턴 순서 고정, 완료 시 족보 순위 정렬)
       var startSeat = seats.length ? (d.round % seats.length) : 0;
       var pRows = seats.map(function (s, i) {
-        return { i: i, ord: (i - startSeat + seats.length) % seats.length, n: s.n, p: d.picks[i], h: d.hands[i], w: revDone && d.winners.indexOf(i) >= 0 };
+        return { i: i, ord: (i - startSeat + seats.length) % seats.length, n: s.n, a: s.a, p: d.picks[i], h: d.hands[i], w: revDone && d.winners.indexOf(i) >= 0 };
       }).filter(function (x) { return x.p && x.h; });
       if (revDone) pRows.sort(function (a, b) { return compareHands(b.h, a.h) || a.i - b.i; });
       else pRows.sort(function (a, b) { return a.ord - b.ord; });
@@ -800,7 +806,7 @@
         var handHtml = bothOpen ? ('<strong class="pkrh">' + x.h.name + ' <small>' + x.h.detail + '</small></strong>')
           : ('<strong class="pkrh wait">' + (op[0] ? '1/2 오픈' : '대기 중') + '</strong>');
         return '<div class="pkrrow' + (x.w ? ' win' : '') + (isTurn ? ' active' : '') + (x.i === me ? ' me' : '') + '">'
-          + '<div class="pkr-top"><span class="pkrn">' + (x.w ? '👑 ' : isTurn ? '▶ ' : '') + e(x.n) + '</span>' + handHtml + '</div>'
+          + '<div class="pkr-top"><span class="pkrn">' + avTag(x.a, x.n, 'xs') + ' ' + (x.w ? '👑 ' : isTurn ? '▶ ' : '') + e(x.n) + '</span>' + handHtml + '</div>'
           + '<div class="pkr-bot">' + mc1 + mc2 + '<small class="pkrpos">' + posTxt + '</small></div>'
           + '</div>';
       }).join('') + '</div>';

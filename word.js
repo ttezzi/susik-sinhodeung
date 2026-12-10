@@ -205,7 +205,10 @@
     }).catch(function () { data = 'fail'; if (on()) render(); });
   }
   var okLim = function (v) { return [3, 4, 5].indexOf(+v) >= 0 ? +v : 3; }, okMax = function (v) { v = +v; return v >= 2 && v <= MAXP && (v | 0) === v ? v : 4; }, okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
-  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { return { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; }) : []; }
+  function myAv() { return A && A.myAv ? A.myAv() : (root.SSDUX && root.SSDUX.getAvatar ? root.SSDUX.getAvatar() : 'd01'); }
+  function avTag(id, seed, cls) { return A && A.avHtml ? A.avHtml(id, seed, cls) : (root.SSDUX && root.SSDUX.avatarHtml ? root.SSDUX.avatarHtml(id, seed, cls) : ''); }
+  function aiAv(seed) { return root.SSDUX && root.SSDUX.aiAvatar ? root.SSDUX.aiAvatar(seed) : 'd19'; }
+  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { var o = { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; if (typeof s.a === 'string' && s.a) o.a = s.a.slice(0, 6); return o; }) : []; }
   function inGame() { return !!W.seats && W.seatsEp === W.epoch; }
   function bump() { W.rec.v = (W.rec.v || 0) + 1; }
   function peersNow() { return W.R ? W.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'wd' && q.code === W.code; }).map(function (p) { return p.presence; }) : []; }
@@ -247,7 +250,7 @@
     if (!W.R) return;
     var pr = { g: 'wd', code: W.code, role: 'S' };
     if (W.role !== 'S') {
-      pr = { g: 'wd', code: W.code, role: W.role, name: W.name, pid: W.pid, ph: W.ph || '', left: W.left, ep: W.epoch, rec: W.rec, seats: inGame() ? W.seats : null };
+      pr = { g: 'wd', code: W.code, role: W.role, name: W.name, av: myAv(), pid: W.pid, ph: W.ph || '', left: W.left, ep: W.epoch, rec: W.rec, seats: inGame() ? W.seats : null };
       if (W.role === 'A') { pr.rn = W.rn; pr.lim = W.lim; pr.max = W.max; pr.ok = W.ok; pr.go = W.go; }
     }
     var js = JSON.stringify(pr);
@@ -438,9 +441,11 @@
         ps.forEach(function (q) {
           if (q.role !== 'B' || typeof q.pid !== 'string' || !q.pid || q.left || (W.ph && q.ph !== W.ph)) return;
           var at = -1; ok.forEach(function (s, i) { if (s.p === q.pid) at = i; });
-          if (at >= 0) ok[at].n = String(q.name || '').slice(0, 8);
-          else if (ok.length < W.max && (+q.ep || 0) <= W.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8) });
+          var qav = typeof q.av === 'string' ? q.av.slice(0, 6) : '';
+          if (at >= 0) { ok[at].n = String(q.name || '').slice(0, 8); if (qav) ok[at].a = qav; }
+          else if (ok.length < W.max && (+q.ep || 0) <= W.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8), a: qav });
         });
+        if (ok.length && ok[0].p === W.pid) ok[0].a = myAv();
         W.ok = ok;
       }
     } else if (W.role === 'B') {
@@ -554,7 +559,7 @@
     if (W.lockCode !== code) { W.hostPid = ''; W.lockCode = code; }
     if (!W.pid) W.pid = A.newCode() + A.newCode() + A.newCode();
     if (!W.name) W.name = A.myName();
-    if (role === 'A' && !W.ok.length) W.ok = [{ p: W.pid, n: W.name }];
+    if (role === 'A' && !W.ok.length) W.ok = [{ p: W.pid, n: W.name, a: myAv() }];
     if (!(role === 'A' && W.made)) try { history.replaceState(null, '', '#' + (role === 'S' ? 'm-' : 'n-') + code); } catch (e) { /* 주소를 못 바꿔도 된다 */ }
     W.R = null; W.status = 'connecting';
     render();
@@ -575,10 +580,11 @@
     W.lim = okLim(opt.lim);
     var n = Math.max(2, Math.min(4, +opt.max || 3));
     W.max = n; W.diff = okDiff(opt.diff);
-    W.seats = [{ p: 'me', n: W.name }];
+    W.seats = [{ p: 'me', n: W.name, a: myAv() }];
     W.ai = [];
     for (var i = 0; i < n - 1; i++) {
-      W.seats.push({ p: 'ai' + i, n: AI_NAMES[i] || ('AI ' + (i + 1)) });
+      var bn = AI_NAMES[i] || ('AI ' + (i + 1));
+      W.seats.push({ p: 'ai' + i, n: bn, a: aiAv(bn) });
       W.ai.push({ rec: newRec(), deal: [], sec: [], hw: {} });
     }
     W.seatsEp = W.epoch; W.go = W.epoch;
@@ -789,7 +795,7 @@
     else if (d.phase === 'connecting' || d.phase === 'wait') board = '<div class="curtain"><p>' + (S ? '방 ' + e(W.code) + ' 관전 준비 중' : '방 ' + e(W.code) + '에 들어가는 중') + '</p><small>' + (W.R ? (S ? '선수들이 들어오면 여기에 보여요' : '잠시만 기다려 주세요') : '연결 중…') + '</small></div>';
     else if (d.phase === 'lobby') {
       var hostPid = W.role === 'A' ? W.pid : W.hostPid, n = d.list.length;
-      var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === W.pid && !S ? ' me' : '') + '">' + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
+      var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === W.pid && !S ? ' me' : '') + '">' + avTag(s.a, s.n, 'sm') + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
       board = '<div class="curtain"><p class="invite">' + (W.role === 'A' ? '숨은낱말 방을 만들었어요' : '숨은낱말 방') + '</p><div class="code" data-code="' + e(W.code) + '">' + e(W.rn || W.code) + '</div><div class="pl" id="wdPl">' + pl + '</div>'
         + '<small>' + n + '/' + W.max + '명 · 힌트 시간 ' + W.lim + '분 · ' + (W.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (W.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
         + '<div class="wdguide"><b>진행 순서 한눈에 보기</b>'
@@ -803,7 +809,7 @@
 
     // 게임 화면: 단계바 · 점수판 · 역할 안내 · 직전 채점 · 지금 차례 · 입력 · 지난 기록
     var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranks(d.score);
-    var sc = seats.map(function (s, i) { return '<span class="wdp' + (i === me ? ' me' : '') + (i === d.setter && d.phase !== 'end' ? ' set' : '') + (d.left[i] ? ' left' : isAway(s.p) ? ' away' : '') + '" data-i="' + i + '">' + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + nm(i) + ' <b>' + d.score[i] + '</b><em class="wdpc" title="남은 피스(추가 정답권)">◆' + (d.pieces ? d.pieces[i] : 0) + '</em>' + (d.left[i] ? ' <small>나감</small>' : isAway(s.p) ? ' <small>끊김</small>' : '') + '</span>'; }).join('');
+    var sc = seats.map(function (s, i) { return '<span class="wdp' + (i === me ? ' me' : '') + (i === d.setter && d.phase !== 'end' ? ' set' : '') + (d.left[i] ? ' left' : isAway(s.p) ? ' away' : '') + '" data-i="' + i + '">' + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + d.score[i] + '</b><em class="wdpc" title="남은 피스(추가 정답권)">◆' + (d.pieces ? d.pieces[i] : 0) + '</em>' + (d.left[i] ? ' <small>나감</small>' : isAway(s.p) ? ' <small>끊김</small>' : '') + '</span>'; }).join('');
     var clock = ' · 남은 시간 <span id="wdLeft"></span>', bar = A.gauge('wdGauge', 1), sub = (d.round + 1) + '라운드', turn = d.turns[d.turns.length - 1], st = cur(d), form = '', live = '';
     var steps = stepsHtml(d), roleHtml = roleBannerHtml(d, turn, st, e, S), lastHtml = lastResultHtml(d, e);
     if (data === 'fail' && !S) form = '<p class="wdnote bad">낱말 사전을 불러오지 못했어요. 인터넷을 확인해 주세요.</p><button type="button" class="go sm" data-wd="reload">사전 다시 불러오기</button>';

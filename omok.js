@@ -574,7 +574,10 @@
   function on() { return !!A && A.getMode() === 'omok'; }
   var okLim = function (v) { return [1, 2, 3].indexOf(+v) >= 0 ? +v : 2; };
   var okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
-  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { return { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; }) : []; }
+  function myAv() { return A && A.myAv ? A.myAv() : (root.SSDUX && root.SSDUX.getAvatar ? root.SSDUX.getAvatar() : 'd01'); }
+  function avTag(id, seed, cls) { return A && A.avHtml ? A.avHtml(id, seed, cls) : (root.SSDUX && root.SSDUX.avatarHtml ? root.SSDUX.avatarHtml(id, seed, cls) : ''); }
+  function aiAv(seed) { return root.SSDUX && root.SSDUX.aiAvatar ? root.SSDUX.aiAvatar(seed) : 'd20'; }
+  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { var o = { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; if (typeof s.a === 'string' && s.a) o.a = s.a.slice(0, 6); return o; }) : []; }
   function inGame() { return !!O.seats && O.seatsEp === O.epoch; }
   function bump() { O.rec.v = (O.rec.v || 0) + 1; }
   function peersNow() { return O.R ? O.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'om' && q.code === O.code; }).map(function (p) { return p.presence; }) : []; }
@@ -644,7 +647,7 @@
     if (!O.R) return;
     var pr = { g: 'om', code: O.code, role: 'S' };
     if (O.role !== 'S') {
-      pr = { g: 'om', code: O.code, role: O.role, name: O.name, pid: O.pid, ph: O.ph || '', left: O.left, ep: O.epoch, rec: publicRec(), seats: inGame() ? O.seats : null };
+      pr = { g: 'om', code: O.code, role: O.role, name: O.name, av: myAv(), pid: O.pid, ph: O.ph || '', left: O.left, ep: O.epoch, rec: publicRec(), seats: inGame() ? O.seats : null };
       if (O.role === 'A') { pr.rn = O.rn; pr.lim = O.lim; pr.seed = O.seed; pr.ok = O.ok; pr.go = O.go; }
     }
     var js = JSON.stringify(pr);
@@ -793,9 +796,11 @@
         ps.forEach(function (q) {
           if (q.role !== 'B' || typeof q.pid !== 'string' || !q.pid || q.left || (O.ph && q.ph !== O.ph)) return;
           var at = -1; ok.forEach(function (s, i) { if (s.p === q.pid) at = i; });
-          if (at >= 0) ok[at].n = String(q.name || '').slice(0, 8);
-          else if (ok.length < MAXP && (+q.ep || 0) <= O.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8) });
+          var qav = typeof q.av === 'string' ? q.av.slice(0, 6) : '';
+          if (at >= 0) { ok[at].n = String(q.name || '').slice(0, 8); if (qav) ok[at].a = qav; }
+          else if (ok.length < MAXP && (+q.ep || 0) <= O.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8), a: qav });
         });
+        if (ok.length && ok[0].p === O.pid) ok[0].a = myAv();
         O.ok = ok;
       }
     } else if (O.role === 'B') {
@@ -873,7 +878,7 @@
     if (O.lockCode !== code) { O.hostPid = ''; O.lockCode = code; }
     if (!O.pid) O.pid = A.newCode() + A.newCode() + A.newCode();
     if (!O.name) O.name = A.myName();
-    if (role === 'A' && !O.ok.length) O.ok = [{ p: O.pid, n: O.name }];
+    if (role === 'A' && !O.ok.length) O.ok = [{ p: O.pid, n: O.name, a: myAv() }];
     if (!(role === 'A' && O.made)) try { history.replaceState(null, '', '#' + (role === 'S' ? 'z-' : 'o-') + code); } catch (e) {}
     O.R = null; O.status = 'connecting'; O.joinedAt = Date.now();
     render();
@@ -894,7 +899,7 @@
     O.lim = okLim(opt.lim);
     O.diff = okDiff(opt.diff);
     O.seed = +window.__omSeed || (((Math.random() * 1e9) | 0) + 1);
-    O.seats = [{ p: 'me', n: O.name }, { p: 'ai0', n: 'AI 루나' }];
+    O.seats = [{ p: 'me', n: O.name, a: myAv() }, { p: 'ai0', n: 'AI 루나', a: aiAv('AI 루나') }];
     O.ai = { rec: newRec() };
     O.seatsEp = O.epoch; O.go = O.epoch;
     A.setMode('omok');
@@ -937,7 +942,7 @@
         : isSel ? '<small class="sel">출제자</small>'
         : isTie ? '<small class="tie">동점 우선</small>'
         : '';
-      return '<span class="' + cls + '"><i class="omdot ' + stoneCls(d, i) + '"></i>' + A.esc(s.n) + ' <b>' + ptTxt + '</b> ' + roleTag + '</span>';
+      return '<span class="' + cls + '"><i class="omdot ' + stoneCls(d, i) + '"></i>' + avTag(s.a, s.n, 'xs') + A.esc(s.n) + ' <b>' + ptTxt + '</b> ' + roleTag + '</span>';
     }).join('') + '</div>';
   }
 
@@ -1255,7 +1260,7 @@
       var list = d.list || [];
       who = '포인트 오목 · ' + A.esc(O.rn || '대기실') + ' (' + list.length + '/' + MAXP + '명)';
       var rows = list.map(function (s, i) {
-        return '<div class="omseat"><i class="omdot ' + (i === 0 ? 'blk' : 'wht') + '"></i>' + A.esc(s.n) + (i === 0 ? '<small>방장</small>' : '<small>참가</small>') + '</div>';
+        return '<div class="omseat"><i class="omdot ' + (i === 0 ? 'blk' : 'wht') + '"></i>' + avTag(s.a, s.n, 'sm') + A.esc(s.n) + (i === 0 ? '<small>방장</small>' : '<small>참가</small>') + '</div>';
       }).join('');
       var canGo = O.role === 'A' && list.length >= 2;
       board = '<div class="curtain"><p class="invite">' + A.esc(O.rn || '포인트 오목') + '</p>'

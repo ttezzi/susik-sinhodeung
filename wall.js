@@ -845,7 +845,10 @@
   var okMax = function (v) { return +v === 3 ? 3 : 2; };
   var okLim = function (v) { return [1, 2, 3].indexOf(+v) >= 0 ? +v : 2; };
   var okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
-  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { return { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; }) : []; }
+  function myAv() { return A && A.myAv ? A.myAv() : (root.SSDUX && root.SSDUX.getAvatar ? root.SSDUX.getAvatar() : 'd01'); }
+  function avTag(id, seed, cls) { return A && A.avHtml ? A.avHtml(id, seed, cls) : (root.SSDUX && root.SSDUX.avatarHtml ? root.SSDUX.avatarHtml(id, seed, cls) : ''); }
+  function aiAv(seed) { return root.SSDUX && root.SSDUX.aiAvatar ? root.SSDUX.aiAvatar(seed) : 'd19'; }
+  function seatList(x) { return Array.isArray(x) ? x.slice(0, MAXP).filter(function (s) { return s && typeof s.p === 'string' && s.p; }).map(function (s) { var o = { p: s.p.slice(0, 16), n: String(s.n || '').slice(0, 8) }; if (typeof s.a === 'string' && s.a) o.a = s.a.slice(0, 6); return o; }) : []; }
   function inGame() { return !!W.seats && W.seatsEp === W.epoch; }
   function bump() { W.rec.v = (W.rec.v || 0) + 1; }
   function peersNow() { return W.R ? W.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'wl' && q.code === W.code; }).map(function (p) { return p.presence; }) : []; }
@@ -887,7 +890,7 @@
     if (!W.R) return;
     var pr = { g: 'wl', code: W.code, role: 'S' };
     if (W.role !== 'S') {
-      pr = { g: 'wl', code: W.code, role: W.role, name: W.name, pid: W.pid, ph: W.ph || '', left: W.left, ep: W.epoch, rec: W.rec, seats: inGame() ? W.seats : null };
+      pr = { g: 'wl', code: W.code, role: W.role, name: W.name, av: myAv(), pid: W.pid, ph: W.ph || '', left: W.left, ep: W.epoch, rec: W.rec, seats: inGame() ? W.seats : null };
       if (W.role === 'A') { pr.rn = W.rn; pr.max = W.max; pr.lim = W.lim; pr.seed = W.seed; pr.ok = W.ok; pr.go = W.go; }
     }
     var js = JSON.stringify(pr);
@@ -1060,9 +1063,11 @@
         ps.forEach(function (q) {
           if (q.role !== 'B' || typeof q.pid !== 'string' || !q.pid || q.left || (W.ph && q.ph !== W.ph)) return;
           var at = -1; ok.forEach(function (s, i) { if (s.p === q.pid) at = i; });
-          if (at >= 0) ok[at].n = String(q.name || '').slice(0, 8);
-          else if (ok.length < W.max && (+q.ep || 0) <= W.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8) });
+          var qav = typeof q.av === 'string' ? q.av.slice(0, 6) : '';
+          if (at >= 0) { ok[at].n = String(q.name || '').slice(0, 8); if (qav) ok[at].a = qav; }
+          else if (ok.length < W.max && (+q.ep || 0) <= W.epoch) ok.push({ p: q.pid.slice(0, 16), n: String(q.name || '').slice(0, 8), a: qav });
         });
+        if (ok.length && ok[0].p === W.pid) ok[0].a = myAv();
         W.ok = ok;
       }
     } else if (W.role === 'B') {
@@ -1129,7 +1134,7 @@
     if (W.lockCode !== code) { W.hostPid = ''; W.lockCode = code; }
     if (!W.pid) W.pid = A.newCode() + A.newCode() + A.newCode();
     if (!W.name) W.name = A.myName();
-    if (role === 'A' && !W.ok.length) W.ok = [{ p: W.pid, n: W.name }];
+    if (role === 'A' && !W.ok.length) W.ok = [{ p: W.pid, n: W.name, a: myAv() }];
     if (!(role === 'A' && W.made)) try { history.replaceState(null, '', '#' + (role === 'S' ? 'k-' : 'b-') + code); } catch (e) {}
     W.R = null; W.status = 'connecting';
     render();
@@ -1151,10 +1156,11 @@
     W.lim = okLim(opt.lim);
     W.diff = okDiff(opt.diff);
     W.seed = +window.__wlSeed || (((Math.random() * 1e9) | 0) + 1);
-    W.seats = [{ p: 'me', n: W.name }];
+    W.seats = [{ p: 'me', n: W.name, a: myAv() }];
     W.ai = [];
     for (var i = 0; i < W.max - 1; i++) {
-      W.seats.push({ p: 'ai' + i, n: AI_NAMES[i] || ('AI ' + (i + 1)) });
+      var bn = AI_NAMES[i] || ('AI ' + (i + 1));
+      W.seats.push({ p: 'ai' + i, n: bn, a: aiAv(bn) });
       W.ai.push({ rec: newRec() });
     }
     W.seatsEp = W.epoch; W.go = W.epoch;
@@ -1218,7 +1224,7 @@
       var cls = 'wlp' + (i === d.me ? ' me' : '') + (isTurn ? ' turn' : '') + (d.phase === 'end' && !counting && d.winners.indexOf(i) >= 0 ? ' win' : '') + ((d.left[i] || isAway(s.p)) ? ' away' : '');
       var brkTag = st.n === 3 ? ('<span class="wlbrk' + (st.breaksLeft[i] > 0 ? '' : ' used') + '" title="벽 부수기">' + (st.breaksLeft[i] > 0 ? '💥1' : '💥0') + '</span>') : '';
       var sub = d.left[i] ? '<small>나감</small>' : isAway(s.p) ? '<small>자리 비움</small>' : (d.phase === 'end' ? (counting ? '<small class="now">집 세는 중…</small>' : '<small class="ok">' + rks[i] + '위 · 최대 ' + d.maxRoom[i] + '집</small>') : (isTurn ? '<small class="now">차례</small>' : '<small>최대 ' + d.maxRoom[i] + '집</small>'));
-      return '<span class="' + cls + '"><i class="wldot" style="background:' + PCOLORS[i] + '"></i>' + A.esc(s.n) + ' <b>' + shownScore + '집</b>' + brkTag + ' ' + sub + '</span>';
+      return '<span class="' + cls + '"><i class="wldot" style="background:' + PCOLORS[i] + '"></i>' + avTag(s.a, s.n, 'xs') + A.esc(s.n) + ' <b>' + shownScore + '집</b>' + brkTag + ' ' + sub + '</span>';
     }).join('') + '</div>';
   }
 
@@ -1469,7 +1475,7 @@
       var list = d.list || [];
       who = A.esc(W.rn || '벽바둑 방') + ' · 대기실 (' + list.length + '/' + W.max + '명)';
       var rows = list.map(function (s, i) {
-        return '<div class="wlseat"><i class="wldot" style="background:' + PCOLORS[i % 3] + '"></i><b>' + A.esc(s.n) + '</b>' + (i === 0 ? '<small>방장</small>' : '') + '</div>';
+        return '<div class="wlseat"><i class="wldot" style="background:' + PCOLORS[i % 3] + '"></i>' + avTag(s.a, s.n, 'sm') + '<b>' + A.esc(s.n) + '</b>' + (i === 0 ? '<small>방장</small>' : '') + '</div>';
       }).join('');
       var rulesSummary = '<div class="wlguide"><b>벽바둑 규칙 요약</b>'
         + '<span>• <b>□ 사각 말</b>: 상하좌우 직선으로 1~2칸 이동</span>'
@@ -1594,7 +1600,7 @@
         }).sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
         var listHtml = '<ol>' + ord.map(function (x) {
           var rmNote = x.rms ? (' · ' + x.rms) : '';
-          return '<li class="' + (x.i === d.me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + A.esc(x.n) + '</span><em>' + x.sc + '집 (최대 ' + x.mr + rmNote + ')</em></li>';
+          return '<li class="' + (x.i === d.me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + avTag(d.seats[x.i] && d.seats[x.i].a, x.n, 'xs') + ' ' + A.esc(x.n) + '</span><em>' + x.sc + '집 (최대 ' + x.mr + rmNote + ')</em></li>';
         }).join('') + '</ol>';
         var winRaw = d.winners.map(function (i) { return d.seats[i] ? d.seats[i].n : ''; }).filter(Boolean);
         var resActs = [];
