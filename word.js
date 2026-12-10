@@ -848,7 +848,7 @@
     if (!S && !W.solo && d.phase !== 'end') ctrl += copy;
     if (W.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-wd="tolist">나가기</button>';
     ctrl += back;
-    var fresh1 = frame(who, '<div class="wdsteps" id="wdSteps"></div><div class="wdsc" id="wdSc"></div><div id="wdRole"></div><div id="wdLast"></div><div id="wdLive"></div><div id="wdForm"></div><div id="wdLog"></div>', ctrl, info, 'g');
+    var fresh1 = frame(who, '<div class="wdsteps" id="wdSteps"></div><div class="wdsc" id="wdSc"></div><div class="wdlayout"><div class="wdleft"><div id="wdRole"></div><div id="wdForm"></div><div id="wdLast"></div></div><div class="wdright"><div id="wdLive"></div><div id="wdLog"></div></div></div>', ctrl, info, 'g');
     if (!fresh1) { put('who', who); put('ctrl', ctrl); if ($('info').textContent !== info) $('info').textContent = info; }
     put('wdSteps', steps); put('wdSc', sc); put('wdRole', roleHtml); put('wdLast', lastHtml); put('wdLive', live);
     var had = $('wdForm').__h; put('wdForm', form); put('wdLog', log);
@@ -1038,8 +1038,12 @@
     + '.wdhist summary{cursor:pointer;list-style:none;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:13px;font-weight:700;color:var(--sub);text-align:center}'
     + '.wdhist summary::-webkit-details-marker{display:none}.wdhist[open] summary{border-color:var(--gold);color:var(--gold2);margin-bottom:8px}'
     + '.wdsrc{display:block;text-align:center;color:#6b665c;font-size:11px;margin-top:14px}'
+    + '.wdlayout{display:flex;flex-direction:column}.wdleft,.wdright{display:contents}'
+    + '#wdRole{order:1}#wdLast{order:2}#wdLive{order:3}#wdForm{order:4}#wdLog{order:5}'
     + '@media (max-width:480px){.wdpick .chip{min-height:46px;font-size:16px;padding:0 13px}.wdform .namein{width:100%}.wdstp-pill{margin-left:0}.wdclue{grid-template-columns:auto 1fr auto;row-gap:4px}.wdc-bar{grid-column:1 / -1}}'
-    + '@media (min-width:640px){.wdt{padding:12px 16px}}';
+    + '@media (min-width:640px){.wdt{padding:12px 16px}}'
+    + '@media (min-width:768px){body.word .wrap{max-width:980px}.wdsteps{max-width:none}.wdlayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}.wdleft,.wdright{display:grid;gap:8px;align-content:start}#wdRole,#wdLast,#wdLive,#wdForm,#wdLog{order:initial}.wdrole,.wdlast,.wdclues,.wdt,.wdhist{max-width:none;width:100%;margin:0}#wdForm{margin:4px 0}.wdright{max-height:calc(100dvh - 255px);overflow-y:auto;padding-right:2px}}'
+    + '@media (min-width:1080px){body.word .wrap{max-width:1160px}.wdlayout{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px}.wdright{max-height:calc(100dvh - 240px)}}';
 
   api.init = function (h) {
     A = h;

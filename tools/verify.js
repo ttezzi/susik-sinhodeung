@@ -537,6 +537,13 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo') && omokSrc.includes('ssd-om-solo'));
   ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(6종 게임 선택 → 인원·옵션)가 구현되어 있다',
     html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"') && html.includes('data-mkgame="poker"') && html.includes('data-mkgame="wall"') && html.includes('data-mkgame="omok"') && html.includes('STEP 2 / 2'));
+  ok('모바일 · 태블릿(768px) · PC(1080px) 3단계 반응형 2열 무스크롤 레이아웃이 전 게임에 적용되어 있다',
+    html.includes('@media (min-width:768px)') && html.includes('@media (min-width:1080px)')
+    && omokSrc.includes('.omlayout') && omokSrc.includes('100dvh')
+    && wallSrc.includes('.wllayout') && wallSrc.includes('100dvh')
+    && pokerSrc.includes('.pklayout') && pokerSrc.includes('100dvh')
+    && linkSrc.includes('.lklayout') && linkSrc.includes('100dvh')
+    && wordSrc.includes('.wdlayout') && wordSrc.includes('100dvh'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

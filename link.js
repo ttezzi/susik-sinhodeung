@@ -975,7 +975,7 @@
       } else {
         ctrl = '<button type="button" class="go" data-lk="pznext">다음 퍼즐</button><button type="button" class="ghost" data-lk="pzretry">다시 풀기</button><button type="button" class="ghost" data-lk="respop">결과 보기</button><button type="button" class="ghost" data-lk="tolist">대기방으로</button>';
       }
-      board = boardHtml(d, { pf: LK.pf, act: pAct, draw: pDraw, pend: [] }) + belowP;
+      board = '<div class="lklayout"><div class="lkleft">' + boardHtml(d, { pf: LK.pf, act: pAct, draw: pDraw, pend: [] }) + '</div>' + (belowP ? '<div class="lkright">' + belowP + '</div>' : '') + '</div>';
       if (LK.drag && pDraw && $('lkSvg') && $('lkChips')) {
         $('lkSvg').innerHTML = svgInner(LK.pf, pAct); $('lkChips').innerHTML = chipsHtml(d, LK.pf, pAct, true); $('ctrl').innerHTML = ctrl;
         return;
@@ -1070,7 +1070,7 @@
       }
       if (!S && !LK.solo && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button>';
       if (LK.solo === 'ai') ctrl += '<button type="button" class="ghost" data-lk="tolist">나가기</button>';
-      board = boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend }) + below;
+      board = '<div class="lklayout"><div class="lkleft">' + boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend }) + '</div>' + (below ? '<div class="lkright">' + below + '</div>' : '') + '</div>';
       // 끄는 동안에는 판을 새로 만들지 않고 선과 칩만 바꾼다(손가락 밑의 칸이 사라지면 끌기가 끊긴다)
       if (LK.drag && draw && $('lkSvg') && $('lkChips')) {
         $('lkSvg').innerHTML = svgInner(pf, act); $('lkChips').innerHTML = chipsHtml(d, pf, act, true); $('ctrl').innerHTML = ctrl;
@@ -1324,7 +1324,9 @@
     + '.lkchip:disabled{opacity:.3;cursor:not-allowed}'
     + '.lktip{display:block;text-align:center;color:var(--sub);font-size:13px;margin-top:10px}'
     + '@media (max-width:480px){.lkst{font-size:clamp(11px,3.6vw,18px)}.lkchip{min-height:40px;padding:3px 9px 3px 5px;font-size:12px}.lkchip .lkst{width:26px;font-size:12px}}'
-    + '@media (min-width:640px){.lkb{width:min(100%,480px)}body.watch .lkb{width:min(100%,620px)}}';
+    + '@media (min-width:640px){.lkb{width:min(100%,480px)}body.watch .lkb{width:min(100%,620px)}}'
+    + '@media (min-width:768px){body.link .wrap{max-width:960px}.lklayout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}.lklayout:not(:has(.lkright)){grid-template-columns:1fr}.lkright{display:grid;gap:8px;align-content:start}.lkb{width:min(520px,calc(100dvh - 210px))}.lkp{margin-top:0;justify-content:flex-start}.lktip{text-align:left;margin-top:4px}}'
+    + '@media (min-width:1080px){body.link .wrap{max-width:1140px}.lklayout{grid-template-columns:minmax(0,1fr) 350px;gap:20px}.lkb{width:min(560px,calc(100dvh - 195px))}}';
 
   api.init = function (h) {
     A = h;

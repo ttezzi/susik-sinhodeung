@@ -1231,14 +1231,12 @@
       }
     }
 
-    board = scoreBarHtml(d)
-      + roleBannerHtml(d)
-      + prevSummaryHtml(d)
-      + pickActs
-      + boardHtml(d)
-      + bidPanelHtml(d)
-      + endReviewHtml(d)
-      + '<div class="omleg"><span><i class="omdot sm blk"></i> <b>흑돌</b>(1R 출제)</span><span><i class="omdot sm wht"></i> <b>백돌</b>(1R 동점우선)</span><span><b>정확히 5목</b> 승 (6목 불인정)</span></div>';
+    var legendHtml = '<div class="omleg"><span><i class="omdot sm blk"></i> <b>흑돌</b>(1R 출제)</span><span><i class="omdot sm wht"></i> <b>백돌</b>(1R 동점우선)</span><span><b>정확히 5목</b> 승 (6목 불인정)</span></div>';
+    board = '<div class="omlayout">'
+      + '<div class="omleft">' + boardHtml(d) + legendHtml + '</div>'
+      + '<div class="omright">' + scoreBarHtml(d) + roleBannerHtml(d) + pickActs + bidPanelHtml(d) + prevSummaryHtml(d) + '</div>'
+      + '</div>'
+      + endReviewHtml(d);
 
     var canNew = O.solo === 'ai' || (O.role === 'A' && O.made);
     if (d.phase === 'end') {
@@ -1373,7 +1371,9 @@
 
   var CSS = 'body.omok .pad,body.omok .set{display:none}'
     + 'body.omok .wrap{max-width:740px}body.omok .box{padding:14px 10px 12px}'
-    + '.omsc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}'
+    + '.omlayout{display:flex;flex-direction:column}.omleft,.omright{display:contents}'
+    + '.omsc{order:1;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}'
+    + '.omrole{order:2}.omprev{order:3}.omacts{order:4}.omwrap{order:5}.ombid{order:6}.omleg{order:7}'
     + '.omp{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:18px;font-size:14px;color:var(--ink);background:#101016}'
     + '.omp b{color:var(--gold2);font:900 15.5px/1 var(--serif)}.omp b em{font-style:normal;font-size:11.5px;color:#7fe0b3}'
     + '.omp small{color:var(--sub);font-size:11px;font-weight:700}.omp small.sel{color:var(--gold2)}.omp small.tie{color:#7fe0b3}.omp small.ok{color:#7fe0b3}'
@@ -1447,7 +1447,22 @@
     + '.omnote{text-align:center;color:var(--sub);font-size:13.5px;margin:6px 0}'
     + '.omguide{display:grid;gap:5px;text-align:left;max-width:460px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45;margin:6px auto}'
     + '.omguide b{color:var(--gold2)}.omguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
-    + '@media (max-width:480px){body.omok .wrap{padding-left:4px;padding-right:4px}body.omok .box{padding:10px 5px}.omcols{font-size:9px}.omrows{font-size:9px}.omgrid{padding:3px}.omslots{gap:5px}.omslot{padding:7px 4px}.omstep{gap:4px}.ombtn{min-width:28px;min-height:28px;font-size:16px}.omval{font-size:17px}}';
+    + '@media (max-width:480px){body.omok .wrap{padding-left:4px;padding-right:4px}body.omok .box{padding:10px 5px}.omcols{font-size:9px}.omrows{font-size:9px}.omgrid{padding:3px}.omslots{gap:5px}.omslot{padding:7px 4px}.omstep{gap:4px}.ombtn{min-width:28px;min-height:28px;font-size:16px}.omval{font-size:17px}}'
+    + '@media (min-width:768px){body.omok .wrap{max-width:980px}body.omok .box{padding:12px 14px 10px}'
+    + '.omlayout{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:14px;align-items:start}'
+    + '.omleft,.omright{display:grid;gap:8px;align-content:start}'
+    + '.omsc,.omrole,.omprev,.omacts,.omwrap,.ombid,.omleg{order:initial;max-width:none;width:100%;margin:0}'
+    + '.omwrap{max-width:min(100%,calc(100dvh - 205px));margin:0 auto}'
+    + '.omsc{justify-content:flex-start}.omp{flex:1;justify-content:center;padding:5px 8px;font-size:13px}'
+    + '.omrole{padding:8px 11px}.omrole strong{font-size:14px}.omrole small{font-size:12px}'
+    + '.omacts{margin:0}.omacts .go{width:100%;min-height:42px;font-size:15.5px}'
+    + '.ombid{padding:10px 11px;gap:8px}.omslots{gap:6px}.omslot{padding:7px 5px}.omstep{gap:5px}.ombtn{min-width:28px;min-height:28px;font-size:16px}.omval{font-size:18px}'
+    + '.omprev{padding:7px 10px}.omleg{margin-top:4px;font-size:11.5px}.omlog{max-width:none;margin-top:10px}}'
+    + '@media (min-width:1080px){body.omok .wrap{max-width:1180px}body.omok .box{padding:14px 18px 12px}'
+    + '.omlayout{grid-template-columns:minmax(0,1fr) 390px;gap:20px}'
+    + '.omwrap{max-width:min(680px,calc(100dvh - 190px))}'
+    + '.omright{gap:10px}.omp{padding:6px 10px;font-size:13.5px}.omrole{padding:10px 13px}.omrole strong{font-size:15px}'
+    + '.ombid{padding:12px 14px;gap:9px}.ombtn{min-width:32px;min-height:32px}.omval{font-size:20px}}';
 
   api.init = function (h) {
     A = h;
