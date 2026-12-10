@@ -265,6 +265,9 @@
     var r = obj(s.rec), c = clean(r); W.rec = { v: +r.v || 0, pk: c.pk, h: c.h, g: c.g, g2: c.g2, j: c.j, sk: c.sk };
     W.deal = Array.isArray(s.deal) ? s.deal.map(norm).slice(0, DEAL) : []; W.sec = Array.isArray(s.sec) ? s.sec.map(norm).slice(0, ROUNDS) : []; W.hw = obj(s.hw); W.cache = obj(s.cache);
     W.gKey = typeof s.gKey === 'string' ? s.gKey : ''; W.gAt = +s.gAt || 0;
+    var nowR = Date.now();
+    W.ok.forEach(function (x) { if (x.p !== W.pid) W.seen[x.p] = nowR; });
+    if (W.seats) W.seats.forEach(function (x) { if (x.p !== W.pid) W.seen[x.p] = nowR; });
   }
   function readSession() { try { return JSON.parse(sessionStorage.getItem('ssd-wd') || 'null'); } catch (e) { return null; } }
   function reset(ep) { W.epoch = ep; W.rec = newRec(); W.seats = null; W.seatsEp = -1; W.deal = []; W.sec = []; W.hw = {}; W.pickSel = -1; W.arm = null; }
@@ -277,6 +280,7 @@
   /* 단계가 바뀌었는지 보고 시계를 맞춘다 */
   function sync() {
     var d = view(), k = '';
+    if (d.phase === 'connecting' || d.phase === 'wait') return d;
     if (d.phase === 'pick') k = 'k' + W.epoch + '-' + d.round;
     else if (d.phase === 'hint') k = 'h' + W.epoch + '-' + d.round + '-' + d.setter + '-' + d.stage;
     else if (d.phase === 'guess') k = 'g' + W.epoch + '-' + d.round + '-' + d.setter + '-' + d.stage;
@@ -541,7 +545,7 @@
   async function start(role, code, opt) {
     opt = opt || {};
     await A.leaveOthers();
-    if (W.R || W.status) await leave();
+    if (W.R || W.status || W.solo) await leave();
     if (opt.restore) restore(opt.restore);
     else { W.made = !!opt.made; W.rn = opt.rn || ''; W.ph = opt.ph || ''; if (opt.made) { W.lim = okLim(opt.lim); W.max = okMax(opt.max); } }
     A.setMode('word'); W.role = role; W.code = code;
@@ -778,7 +782,7 @@
     var d = view(), e = A.esc, S = W.role === 'S', me = d.me, who = '', ctrl = '', board = '';
     var info = W.solo === 'ai' ? ('숨은낱말 AI 대전 (' + DIFF[W.diff] + ') · ' + W.max + '인') : (S ? '관전 화면' : '숨은낱말') + ' · ' + (W.rn || '방 ' + W.code) + (S ? '' : ' · ' + W.name);
     var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
-    var copy = '<button type="button" class="ghost" data-wd="copyw">관전 링크 복사</button>';
+    var copy = '';
     if (d.phase === 'noroom') board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
     else if (d.phase === 'full') board = '<div class="curtain"><p>이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-wd="towatch">관전 화면 보기</button><button type="button" class="ghost" data-wd="tolist">목록으로</button></div>';
     else if (d.phase === 'connecting' || d.phase === 'wait') board = '<div class="curtain"><p>' + (S ? '방 ' + e(W.code) + ' 관전 준비 중' : '방 ' + e(W.code) + '에 들어가는 중') + '</p><small>' + (W.R ? (S ? '선수들이 들어오면 여기에 보여요' : '잠시만 기다려 주세요') : '연결 중…') + '</small></div>';

@@ -690,6 +690,7 @@
 
   function sync() {
     var d = view(), k = '';
+    if (d.phase === 'connecting' || d.phase === 'wait') return d;
     if (d.phase === 'pick') k = 'p' + O.epoch + '-' + d.round;
     else if (d.phase === 'bid') k = 'b' + O.epoch + '-' + d.round;
     if (d.phase === 'bid' && d.me >= 0 && O.bidKey !== k) {
@@ -1266,7 +1267,7 @@
         + '<span>· 남긴 포인트의 <b>절반(버림)</b>이 다음 라운드에 이월돼요. (기본 10pt)</span>'
         + '<span>· 가로·세로·대각선으로 <b>정확히 5목</b>을 먼저 만들면 승리! (6목 이상 장목 불인정)</span></div>'
         + '<button type="button" class="ghost" data-om="leave">나가기</button></div>';
-      info = O.role !== 'S' ? '관전 주소: <a href="' + watchUrl() + '">' + watchUrl() + '</a>' : '';
+      info = '';
       A.paint(who, board, ctrl, info); return;
     }
 
@@ -1305,7 +1306,7 @@
     } else {
       ctrl = '<button type="button" class="ghost" data-om="leave">' + (O.role === 'S' ? '관전 끝내기' : '방 나가기') + '</button>';
     }
-    info = (!O.solo && O.role !== 'S') ? ('관전 주소: <a href="' + watchUrl() + '">' + watchUrl() + '</a>') : '';
+    info = '';
     A.paint(who, board, ctrl, info);
     A.setGauge('omGauge', leftFrac());
   }

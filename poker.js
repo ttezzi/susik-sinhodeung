@@ -381,6 +381,9 @@
     P.seats = s.seats ? seatList(s.seats) : null; P.seatsEp = typeof s.seatsEp === 'number' ? s.seatsEp : -1;
     var r = obj(s.rec), c = cleanRec(r); P.rec = { v: +r.v || 0, m: c.m, p: c.p, n: c.n };
     P.cache = obj(s.cache); P.gKey = typeof s.gKey === 'string' ? s.gKey : ''; P.gAt = +s.gAt || 0;
+    var nowR = Date.now();
+    P.ok.forEach(function (x) { if (x.p !== P.pid) P.seen[x.p] = nowR; });
+    if (P.seats) P.seats.forEach(function (x) { if (x.p !== P.pid) P.seen[x.p] = nowR; });
   }
   function reset(ep) {
     P.epoch = ep; P.seats = null; P.seatsEp = -1; P.rec = newRec(); P.sel = []; P.gKey = ''; P.gAt = 0; P.seed = ((Math.random() * 1e9) | 0) + 1;
@@ -419,6 +422,7 @@
   }
   function sync() {
     var d = view(), k = '';
+    if (d.phase === 'connecting' || d.phase === 'wait') return d;
     if (d.phase === 'memorize') k = 'm' + P.epoch + '-' + d.round;
     else if (d.phase === 'pick') k = 'p' + P.epoch + '-' + d.round;
     else if (d.phase === 'reveal') k = 'r' + P.epoch + '-' + d.round;
@@ -656,7 +660,7 @@
     var info = P.solo === 'ai' ? ('기억포커 AI 대전 (' + DIFF[P.diff] + ') · ' + P.max + '인 · ' + P.rounds + '판')
       : (S ? '관전 화면' : '기억포커') + ' · ' + (P.rn || '방 ' + P.code) + (S ? '' : ' · ' + P.name);
     var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
-    var copy = '<button type="button" class="ghost" data-pk="copyw">관전 링크 복사</button>';
+    var copy = '';
     if (d.phase === 'noroom') board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
     else if (d.phase === 'full') board = '<div class="curtain"><p>이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요.</small><button type="button" class="go" data-pk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-pk="tolist">목록으로</button></div>';
     else if (d.phase === 'connecting' || d.phase === 'wait') board = '<div class="curtain"><p>' + (S ? '방 ' + e(P.code) + ' 관전 준비 중' : '방 ' + e(P.code) + '에 들어가는 중') + '</p><small>' + (P.R ? (S ? '선수들이 들어오면 여기에 보여요' : '잠시만 기다려 주세요') : '연결 중…') + '</small></div>';

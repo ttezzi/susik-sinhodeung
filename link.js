@@ -568,7 +568,7 @@
   /* ---------- 화면과 연결 ---------- */
   var A = null;               // index.html 이 넘겨준 도우미
   var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' }, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' };
-  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, aiAct: -1, aiDonePf: null, pz: null, pzId: 0, pzStreak: 0, dailyDate: '', epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
+  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, aiAct: -1, aiDonePf: null, pz: null, pzId: 0, pzStreak: 0, dailyDate: '', epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', saved: '', sel: -1, pend: [], pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
   var LK = fresh();
   var $ = function (id) { return document.getElementById(id); };
   var pidOf = function (q) { return typeof q.pid === 'string' ? q.pid.slice(0, 16) : ''; };
@@ -654,10 +654,11 @@
     var pr = LK.role === 'S' ? { g: 'lk', code: LK.code, role: 'S' }
       : { g: 'lk', code: LK.code, role: LK.role, name: LK.name, made: LK.made, rn: LK.rn, ph: LK.ph || '', left: LK.left, fw: LK.fw, lim: LK.lim, bn: LK.bn, nb: LK.nb, sh: LK.sh, epoch: LK.epoch, go: LK.role === 'A' ? LK.go : null, seed: LK.role === 'A' ? LK.seed : null, pid: LK.pid, opp: LK.oppPid || null, rec: LK.rec };
     var js = JSON.stringify(pr);
-    if (js === LK.last) return;
-    LK.last = js;
-    LK.R.presence(JSON.parse(js)).catch(function () { LK.last = ''; });
-    if (LK.role !== 'S') try { sessionStorage.setItem('ssd-lk', JSON.stringify({ code: LK.code, role: LK.role, made: LK.made, rn: LK.rn, ph: LK.ph, lim: LK.lim, bn: LK.bn, nb: LK.nb, sh: LK.sh, name: LK.name, pid: LK.pid, oppPid: LK.oppPid, epoch: LK.epoch, seed: LK.seed, go: LK.go, seenGo: LK.seenGo, rec: LK.rec, fw: LK.fw, gKey: LK.gKey, gAt: LK.gAt })); } catch (e) { /* 저장 못 해도 게임은 된다 */ }
+    if (js !== LK.last) { LK.last = js; LK.R.presence(JSON.parse(js)).catch(function () { LK.last = ''; }); }
+    if (LK.role !== 'S') try {
+      var sjs = JSON.stringify({ code: LK.code, role: LK.role, made: LK.made, rn: LK.rn, ph: LK.ph, lim: LK.lim, bn: LK.bn, nb: LK.nb, sh: LK.sh, name: LK.name, pid: LK.pid, oppPid: LK.oppPid, epoch: LK.epoch, seed: LK.seed, go: LK.go, seenGo: LK.seenGo, rec: LK.rec, fw: LK.fw, gKey: LK.gKey, gAt: LK.gAt });
+      if (sjs !== LK.saved) { LK.saved = sjs; sessionStorage.setItem('ssd-lk', sjs); }
+    } catch (e) { /* 저장 못 해도 게임은 된다 */ }
   }
   function restore(s) {
     LK.made = !!s.made; LK.rn = typeof s.rn === 'string' ? s.rn.slice(0, 14) : ''; LK.ph = typeof s.ph === 'string' ? s.ph : '';
@@ -678,6 +679,7 @@
   /* 단계가 바뀌었는지 보고 시계와 입력 상태를 맞춘다 */
   function sync() {
     var d = view(), me = LK.role, S = me === 'S', ep = d.ep || 0, k = '';
+    if (d.phase === 'connecting' || d.phase === 'wait') return d;
     if (d.phase === 'place') k = 'p' + ep + '-' + d.round + '-' + d.n;
     else if (d.phase === 'prove') k = 'v' + ep + '-' + d.round;
     else if (d.phase === 'pick') k = 'k' + ep + '-' + d.round;
@@ -874,7 +876,7 @@
   async function start(role, code, opt) {
     opt = opt || {};
     await A.leaveOthers();
-    if (LK.R || LK.status) await leave();
+    if (LK.R || LK.status || LK.solo) await leave();
     if (opt.restore) restore(opt.restore);
     else { LK.made = !!opt.made; if (opt.lim) LK.lim = opt.lim; LK.rn = opt.rn || ''; LK.ph = opt.ph || ''; if (opt.made) { LK.bn = okBn(opt.bn); LK.nb = okNb(opt.nb); LK.sh = okShape(opt.sh); } }
     A.setMode('link'); LK.role = role; LK.code = code;
@@ -1010,7 +1012,7 @@
       board = '<div class="curtain"><p>이 방은 이미 두 사람이 게임 중이에요</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-lk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-lk="tolist">목록으로</button></div>';
     } else if (d.phase === 'connecting' || d.phase === 'wait') {
       if (S) board = '<div class="curtain"><p>방 ' + e(LK.code) + ' 관전 준비 중</p><small>' + (LK.R ? '선수들이 들어오면 여기에 보여요' : '연결 중…') + '</small></div>';
-      else if (me === 'A') board = '<div class="curtain"><p class="invite">컬러링크 방을 만들었어요</p><div class="code" data-code="' + e(LK.code) + '">' + e(LK.rn || LK.code) + '</div><small>' + (LK.ph ? '비밀번호 방 · ' : '') + (d.phase === 'connecting' ? '연결 중…' : '대기방 목록에 올라갔어요. 친구가 목록에서 이 방을 골라 들어오면 시작할 수 있어요.') + ' · ' + boardTxt() + '</small><button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button></div>';
+      else if (me === 'A') board = '<div class="curtain"><p class="invite">컬러링크 방을 만들었어요</p><div class="code" data-code="' + e(LK.code) + '">' + e(LK.rn || LK.code) + '</div><small>' + (LK.ph ? '비밀번호 방 · ' : '') + (d.phase === 'connecting' ? '연결 중…' : '대기방 목록에 올라갔어요. 친구가 목록에서 이 방을 골라 들어오면 시작할 수 있어요.') + ' · ' + boardTxt() + '</small></div>';
       else board = '<div class="curtain"><p>방 ' + e(LK.code) + '에 들어가는 중</p><small>잠시만 기다려 주세요</small></div>';
     } else if (d.phase === 'lobby') {
       if (S) {
@@ -1018,7 +1020,7 @@
         board = '<div class="curtain"><p>' + (ready ? '두 사람이 모두 입장했어요' : '선수가 들어오기를 기다리는 중') + '</p><div class="pl">' + (d.a ? '<span class="pn">' + name('A') + ' (방장)</span>' : '') + (d.b ? '<span class="pn">' + name('B') + '</span>' : '') + '</div><small>방장이 시작을 누르면 여기에 판이 보여요</small></div>';
       } else {
         var tag = function (r) { return r === 'A' ? ' (방장)' : ''; };
-        board = '<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">' + name(me) + tag(me) + '</span><span class="pn">' + name(other(me)) + tag(other(me)) + '</span></div><small>' + (me === 'A' ? '시작을 누르면 1라운드가 열려요. 선공은 무작위로 정해져요.' : '방장이 시작을 누르면 1라운드가 열려요.') + ' ' + boardTxt() + ' · 놓기는 차례마다 ' + LK.lim + '분, 3점을 먼저 따면 이겨요.</small>' + (me === 'A' ? '<button type="button" class="go" data-lk="go">시작</button>' : '') + '<button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button></div>';
+        board = '<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">' + name(me) + tag(me) + '</span><span class="pn">' + name(other(me)) + tag(other(me)) + '</span></div><small>' + (me === 'A' ? '시작을 누르면 1라운드가 열려요. 선공은 무작위로 정해져요.' : '방장이 시작을 누르면 1라운드가 열려요.') + ' ' + boardTxt() + ' · 놓기는 차례마다 ' + LK.lim + '분, 3점을 먼저 따면 이겨요.</small>' + (me === 'A' ? '<button type="button" class="go" data-lk="go">시작</button>' : '') + '</div>';
       }
     } else {
       var mapTag = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + (LK.nb === -1 && typeof d.walls === 'number' ? ' · 벽 ' + (d.walls ? d.walls + '개' : '없음') : '');
@@ -1076,7 +1078,6 @@
         }
         if (pv) below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, -1, false) + '</div>';
       }
-      if (!S && !LK.solo && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-lk="copyw">관전 링크 복사</button>';
       if (LK.solo === 'ai') ctrl += '<button type="button" class="ghost" data-lk="tolist">나가기</button>';
       board = '<div class="lklayout"><div class="lkleft">' + boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend }) + '</div><div class="lkright">' + (below || '<div class="lkwait"><b>' + (d.phase === 'end' ? '게임 종료' : '대기 중') + '</b><span>판 상태를 확인하세요.</span></div>') + '</div></div>';
       // 끄는 동안에는 판을 새로 만들지 않고 선과 칩만 바꾼다(손가락 밑의 칸이 사라지면 끌기가 끊긴다)

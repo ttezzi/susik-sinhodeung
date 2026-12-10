@@ -579,6 +579,19 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     omokSrc.includes('.omwrap{order:3}.omacts{order:4}') && omokSrc.includes('.omlayout .ux-rpl{order:7}') && omokSrc.includes('body.omok .who{min-height:')
     && pokerSrc.includes('.pkgrid{order:5}.pkacts,.pknote{order:6}.pkres{order:7}') && pokerSrc.includes('body.poker .who{min-height:')
     && wallSrc.includes('.wllayout .ux-rpl{order:5}') && wallSrc.includes('body.wall .who{min-height:'));
+  ok('자동 방제목 업그레이드 · 대기방 리스트 QR(방별+사이드바) · 방 내부 QR/관전링크 제거 · 수식신호등 PC 우측 키패드가 적용되어 있다',
+    html.includes("'치밀한'") && html.includes("'전략가'")
+    && html.includes('data-act="lqr"') && html.includes('data-act="lobbyqr"') && html.includes('function showQrPop(')
+    && !html.includes('관전 링크 복사') && !linkSrc.includes('관전 링크 복사') && !wordSrc.includes('관전 링크 복사')
+    && !pokerSrc.includes('관전 링크 복사') && !wallSrc.includes('관전 링크 복사') && !omokSrc.includes('관전 주소:')
+    && html.includes('id="mathStage"') && html.includes('body.mathplay .math-stage'));
+  ok('전 게임(6종) 새로고침 시 타이머 보존(connecting/wait 구간 gAt 유지 · sessionStorage 독립 저장) 및 수식 1:1 타이머 전환(syncOnlineTimer · scoreOppGuesses)이 적용되어 있다',
+    html.includes('function syncOnlineTimer(') && html.includes('function saveOnlineSession(') && html.includes('function scoreOppGuesses(')
+    && linkSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
+    && wordSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
+    && pokerSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
+    && wallSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
+    && omokSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;"));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

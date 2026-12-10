@@ -910,6 +910,9 @@
     W.seats = s.seats ? seatList(s.seats) : null; W.seatsEp = typeof s.seatsEp === 'number' ? s.seatsEp : -1;
     var r = obj(s.rec), c = cleanRec(r); W.rec = { v: +r.v || 0, s: c.s, m: c.m };
     W.cache = obj(s.cache); W.gKey = typeof s.gKey === 'string' ? s.gKey : ''; W.gAt = +s.gAt || 0;
+    var nowR = Date.now();
+    W.ok.forEach(function (x) { if (x.p !== W.pid) W.seen[x.p] = nowR; });
+    if (W.seats) W.seats.forEach(function (x) { if (x.p !== W.pid) W.seen[x.p] = nowR; });
   }
   function reset(ep) {
     W.epoch = ep; W.seats = null; W.seatsEp = -1; W.rec = newRec();
@@ -958,6 +961,7 @@
 
   function sync() {
     var d = view(), k = '';
+    if (d.phase === 'connecting' || d.phase === 'wait') return d;
     if (d.phase === 'setup') k = 's' + W.epoch + '-' + d.setupStep;
     else if (d.phase === 'play') k = 't' + W.epoch + '-' + d.turn;
     if (d.phase !== 'end') {
@@ -1574,7 +1578,6 @@
       cbtns.push('<button type="button" class="go" data-wl="res">결과 팝업 보기</button>');
       if (W.solo === 'ai' || (W.role === 'A' && W.made)) cbtns.push('<button type="button" class="ghost" data-wl="again">새 게임</button>');
     }
-    if (!W.solo && W.role === 'A') cbtns.push('<button type="button" class="ghost" data-wl="copy">관전 링크 복사</button>');
     cbtns.push('<button type="button" class="ghost" data-wl="home">' + (W.solo ? '대기실로' : '방 나가기') + '</button>');
     ctrl = cbtns.join('');
 
