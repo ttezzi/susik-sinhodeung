@@ -577,7 +577,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && wallSrc.includes('id="wlReplay"'));
   ok('오목·포커·벽바둑 보드 위치 고정(모바일 액션/결과/리플레이 판 하단 배치 · 상단 .who 최소 높이 · 터치 확대 차단)이 적용되어 있다',
     omokSrc.includes('.omwrap{order:3}.omacts{order:4}') && omokSrc.includes('.omlayout .ux-rpl{order:7}') && omokSrc.includes('body.omok .who{min-height:')
-    && pokerSrc.includes('.pkgrid{order:5}.pkacts,.pknote{order:6}.pkres{order:7}') && pokerSrc.includes('body.poker .who{min-height:')
+    && pokerSrc.includes('.pkgrid{order:5}.pkacts,.pknote{order:6}.pkres{order:7}') && pokerSrc.includes('body.poker .who{min-height:') && pokerSrc.includes('@media (max-width:767px){') && pokerSrc.includes('aspect-ratio:5/4.2')
     && wallSrc.includes('.wllayout .ux-rpl{order:5}') && wallSrc.includes('body.wall .who{min-height:'));
   ok('자동 방제목 업그레이드 · 대기방 리스트 QR(방별+사이드바) · 방 내부 QR/관전링크 제거 · 수식신호등 PC 우측 키패드가 적용되어 있다',
     html.includes("'치밀한'") && html.includes("'전략가'")
