@@ -278,6 +278,11 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && (els.wdLive && els.wdLive.innerHTML.includes('공개된 힌트 모아보기'))
     && (els.wdLive && els.wdLive.innerHTML.includes('wdbar'));
   ok('숨은낱말 추리 UI: 힌트 종료 시 공개된 힌트 모아보기(.wdclues)와 유사도 막대가 표시된다', wdCluesOk);
+  const wdSrcCheck = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
+  ok('숨은낱말 사람 기준 흐름 개선(채점 결과 확인 팝업 · #wdEndBar IME 분리 · 단계별 레이아웃 · 오답 모아보기 · ? 규칙 팝업)이 적용되어 있다',
+    wdSrcCheck.includes('function syncResPop(') && wdSrcCheck.includes('data-wd="resok"')
+    && wdSrcCheck.includes('id="wdEndBar"') && wdSrcCheck.includes('data-wd="help"')
+    && wdSrcCheck.includes('wdmisses') && wdSrcCheck.includes('ph-guess') && wdSrcCheck.includes('wdst-tag'));
 
   // 숨은낱말 AI 대전 새로고침 복구(ssd-wd-solo -> boot) 검증
   const savedWd = store['ssd-wd-solo'];
