@@ -7,35 +7,215 @@
   'use strict';
   var HMAX = 10, STAGES = 3, CUT = 95, ROUNDS = 2, DEAL = 5, MAXP = 7, PIECES = 2;
 
-  /* ---------- 낱말 자료와 유사도 ---------- */
+  /* ---------- 낱말 자료와 연관도 엔진 (양방향 Z-보정 · 허브 억제 · 2홉 문맥 확장 · 일상 장면 연상) ---------- */
   var DB = null;
+  var SCENES = [
+    '도서관 도서실 책 독서 서점 책장 소설 동화 작가 신문 글 일기',
+    '학교 교실 선생님 학생 시험 숙제 방학 칠판 책상 의자 공책 연필 지우개 대학교 학원 기숙사 졸업 입학',
+    '병원 의사 간호사 약국 약 환자 치과 수술 주사 구급차 감기 두통 골절 예방접종 건강',
+    '비행기 공항 하늘 조종사 승객 항공기 여객기 여행 휴가 구름 헬리콥터 낙하산 열기구',
+    '축구 공 골 경기장 운동장 선수 심판 감독 코치 월드컵 운동',
+    '야구 공 경기장 선수 심판 감독 코치 관객 운동',
+    '농구 배구 탁구 테니스 골프 볼링 당구 공 체육관 경기장 선수 운동',
+    '겨울 눈 얼음 추위 한파 썰매 스키장 장갑 목도리 난로 빙하 굴뚝',
+    '여름 더위 바다 해변 파도 수영 수영장 선풍기 에어컨 수박 아이스크림 장마 소나기 태풍 햇빛 그늘 부채',
+    '가을 단풍 낙엽 추석 노을 소풍 명절',
+    '봄 꽃 나비 벌 소풍 풀 나무 공원 식물원 화분',
+    '날씨 비 소나기 장마 태풍 가뭄 홍수 번개 안개 이슬 바람 구름 무지개 햇빛 달빛 온도 온도계',
+    '바다 파도 해변 모래 갯벌 바닷물 바닷가 등대 항구 섬 배 어부 선장 물고기 잠수함 유람선 돛단배',
+    '커피 카페 원두 녹차 홍차 차 우유 주스 컵 향기 식혜',
+    '김치 배추 마늘 고추 소금 김장 밥 반찬 찌개 된장 고추장 간장 참기름 식초 후추 비빔밥 떡국 미역',
+    '사과 과일 배 포도 딸기 수박 바나나 복숭아 토마토 레몬 파인애플 자두 앵두 귤 과수원 주스',
+    '강아지 고양이 개 동물 동물원 산책 멍뭉이',
+    '어린이 아기 유치원 놀이터 그네 미끄럼틀 시소 장난감 인형 풍선 놀이공원 어린이날 초등학생 동화',
+    '우주 지구 태양 달 별 별자리 로켓 우주선 우주인 인공위성 망원경 하늘 밤',
+    '부엌 요리사 냄비 프라이팬 도마 국자 숟가락 젓가락 그릇 접시 주전자 냉장고 전자레인지 밥 음식',
+    '화장실 목욕탕 온천 비누 수건 칫솔 치약 거품 물 거울 세탁기 세탁소 휴지',
+    '침대 이불 베개 낮잠 꿈 악몽 불면증 밤 방 어둠',
+    '경찰 경찰서 도둑 범죄 탐정 간첩 감옥 죄수 지문 발자국 흔적 암호 법원 판사 변호사 재판 법률 권리 의무 책임 벌금',
+    '소방관 소방서 소방차 불 불꽃 연기 물 화상 구급차',
+    '자동차 버스 택시 트럭 지하철 기차 자전거 오토바이 도로 고속도로 정류장 횡단보도 신호등 터널 다리 운전사 주차장 주유소 케이블카',
+    '컴퓨터 키보드 마우스 프린터 휴대폰 전화 인터넷 이어폰 충전기 게임 로봇',
+    '편지 우표 우체통 우체국 지도 종이 신문 뉴스 광고 기자',
+    '은행 돈 지갑 가격 세금 월급 저축 보험 부자 거지 상금 복권 도박 시장 편의점 백화점 회사 사무실 야근 회의 발표 토론 연설 취직 은퇴',
+    '음악 노래 가수 피아노 기타 바이올린 드럼 피리 나팔 장구 마이크 스피커 춤 소리 메아리 소음 침묵',
+    '영화 영화관 극장 배우 감독 관객 텔레비전 카메라 사진 사진사 사회자 예술 문화 이야기',
+    '미술관 그림 화가 붓 먹 액자 색깔 사진 카메라 박물관 유물 화석 가면 부채 탈춤 낙서',
+    '결혼 신랑 신부 청혼 고백 사랑 반지 이혼 생일 선물 축제 명절 설날 추석 장례',
+    '가족 아버지 어머니 할아버지 할머니 형제 자매 쌍둥이 조카 사촌 삼촌 이모 고모 손자 아기 어린이 어른 친구 이웃 손님 주인',
+    '산 등산 숲 나무 계곡 폭포 바위 언덕 들판 초원 밀림 사막 화산 지진 동굴 호수 연못 샘물 진흙 캠핑장 텐트 침낭 나침반',
+    '전쟁 평화 군인 총 대포 폭탄 지뢰 총알 갑옷 방패 칼 활 화살 깃발 훈장 나라 국경 대통령 정부 선거 역사',
+    '마법 마법사 요술 천사 악마 귀신 유령 용 왕 왕자 공주 궁전 왕관 보물 해적 영웅 전설 신화 기적 저주 환상 종교 교회 성당 사찰 무덤',
+    '빵 빵집 식빵 케이크 도넛 과자 사탕 초콜릿 아이스크림 간식 설탕 꿀 치즈 버터 호두 땅콩',
+    '라면 국수 냉면 만두 김밥 떡볶이 피자 햄버거 치킨 불고기 삼겹살 고기 생선 계란 두부 식당 도시락',
+    '술 맥주 소주 와인 막걸리 병 컵',
+    '옷 바지 치마 신발 운동화 구두 슬리퍼 양말 모자 장갑 목도리 넥타이 단추 지퍼 손수건 가방 안경 우산 한복 기모노',
+    '반지 목걸이 귀걸이 팔찌 보석 다이아몬드 진주 황금 향수 화장품 립스틱 미용실 미용사 거울 냄새 향기',
+    '집 방 거실 옥상 마당 지하실 다락방 창고 대문 창문 지붕 계단 벽돌 기둥 울타리 엘리베이터 이사 소파 의자 책상 옷장 서랍 커튼 시계',
+    '마을 도시 시골 공원 광장 분수 골목 간판 공장 호텔',
+    '가위 칼 바늘 실 망치 사다리 못 나사 톱니바퀴 용수철 자물쇠 열쇠 밧줄 사슬 그물 빗자루 걸레 양동이 청소기 쓰레기통 먼지 다리미 재봉틀 목수 대장장이',
+    '과학자 현미경 저울 온도계 전기 자석 로봇 무게 속도 그림자 촛불 풍차 물레방아',
+    '호랑이 사자 코끼리 기린 하마 얼룩말 사슴 원숭이 고릴라 판다 곰 늑대 여우 토끼 다람쥐 너구리 고슴도치 두더지 낙타 공룡 동물원',
+    '소 돼지 닭 병아리 오리 양 염소 말 당나귀 목장 농장 농부 시골 논밭',
+    '새 독수리 참새 비둘기 까마귀 까치 제비 부엉이 갈매기 펭귄 박쥐',
+    '고래 상어 돌고래 문어 오징어 새우 조개 금붕어 물고기 개구리 거북이 악어 낚시',
+    '나비 개미 거미 모기 잠자리 메뚜기 벌 달팽이 지렁이',
+    '머리 얼굴 눈 코 입 귀 눈썹 이빨 혀 턱 뺨 머리카락 수염 보조개 주름 눈물 콧물 기침 재채기 방귀 트림',
+    '손 손목 손가락 손톱 주먹 팔 팔꿈치 어깨 목 가슴 심장 허리 배꼽 엉덩이 무릎 발 발목 발바닥 뼈 피 몸',
+    '사랑 우정 행복 슬픔 분노 두려움 희망 질투 후회 걱정 외로움 그리움 부끄러움 자존심 양심 욕심 호기심 용기 지혜 인내 겸손 예의 습관 버릇 실수 성공 실패 경쟁 협력 배신 복수 용서 화해 만남 이별 비밀 거짓말 진실 운명 행운 천재 바보 소문 유행 전통 예절',
+    '체스 바둑 장기 주사위 게임 팽이 연 숨바꼭질 술래잡기 보물찾기 줄넘기 줄다리기 농담 수수께끼 속담 승리 패배 규칙',
+    '수영 달리기 마라톤 등산 낚시 씨름 태권도 양궁 사격 권투 레슬링 유도 검도 체조 요가 명상 산책 다이어트 올림픽 메달 트로피',
+    '채소 배추 오이 당근 양파 마늘 고추 감자 고구마 호박 시금치 버섯 무 파 콩 옥수수 죽순 인삼',
+    '시간 시계 달력 아침 낮 저녁 밤 새벽 과거 미래 기억 약속',
+    '전기 전구 손전등 건전지 충전기 리모컨 텔레비전 라디오 선풍기 에어컨 발전소 자석'
+  ];
   function setData(vocabTxt, buf, poolTxt) {
     var words = String(vocabTxt).split('\n').filter(Boolean), n = words.length, vec = new Int8Array(buf), D = n ? Math.round(vec.length / n) : 0;
     if (!n || !D || vec.length !== n * D) throw new Error('낱말 자료가 맞지 않아요');
-    var ix = Object.create(null), nm = new Float32Array(n), i, j, s, x;
-    for (i = 0; i < n; i++) { ix[words[i]] = i; s = 0; for (j = 0; j < D; j++) { x = vec[i * D + j]; s += x * x; } nm[i] = Math.sqrt(s) || 1; }
-    DB = { words: words, ix: ix, vec: vec, D: D, nm: nm, n: n, pool: String(poolTxt).split('\n').filter(function (w) { return ix[w] !== undefined; }), prof: Object.create(null) };
+    var ix = Object.create(null), unit = new Float32Array(n * D), i, j, k, s, x, o, inv;
+    for (i = 0; i < n; i++) {
+      ix[words[i]] = i; o = i * D; s = 0;
+      for (j = 0; j < D; j++) { x = vec[o + j]; s += x * x; }
+      inv = 1 / (Math.sqrt(s) || 1);
+      for (j = 0; j < D; j++) unit[o + j] = vec[o + j] * inv;
+    }
+    // 단어별 지역 평균·표준편차(허브 억제 및 양방향 Z-점수 계산용, 결정론 64개 표본)
+    var sN = Math.min(64, n), step = Math.max(1, Math.floor(n / sN)), samp = new Int32Array(sN);
+    for (k = 0; k < sN; k++) samp[k] = (k * step) % n;
+    var wMu = new Float32Array(n), wSd = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      o = i * D; var sum = 0, sum2 = 0;
+      for (k = 0; k < sN; k++) {
+        var os = samp[k] * D, dot = 0;
+        for (j = 0; j < D; j++) dot += unit[o + j] * unit[os + j];
+        sum += dot; sum2 += dot * dot;
+      }
+      var m = sum / sN;
+      wMu[i] = m;
+      wSd[i] = Math.sqrt(Math.max(1e-4, sum2 / sN - m * m));
+    }
+    // 일상 장면 연상 인덱스 구축
+    var sceneWords = [], wordScenes = new Array(n);
+    for (i = 0; i < n; i++) wordScenes[i] = [];
+    for (k = 0; k < SCENES.length; k++) {
+      var parts = SCENES[k].split(/\s+/), seen = Object.create(null), arr = [];
+      for (j = 0; j < parts.length; j++) {
+        var idx = ix[parts[j]];
+        if (idx !== undefined && !seen[idx]) { seen[idx] = 1; arr.push(idx); }
+      }
+      if (arr.length >= 2) {
+        var sid = sceneWords.length;
+        sceneWords.push(arr);
+        for (j = 0; j < arr.length; j++) wordScenes[arr[j]].push(sid);
+      }
+    }
+    DB = {
+      words: words, ix: ix, unit: unit, D: D, n: n, wMu: wMu, wSd: wSd,
+      sceneWords: sceneWords, wordScenes: wordScenes,
+      pool: String(poolTxt).split('\n').filter(function (w) { return ix[w] !== undefined; }),
+      prof: Object.create(null)
+    };
   }
   function norm(w) { return String(w == null ? '' : w).replace(/\s+/g, '').slice(0, 12); }
   function has(w) { return !!DB && DB.ix[w] !== undefined; }
-  /* 숨은 낱말 하나에 대한 모든 낱말의 유사도와, 점수 환산에 쓰는 기준값 */
+  /* 숨은 낱말 하나에 대한 전 낱말의 연관도 프로파일(양방향 Z-보정 + 2홉 문맥 확장 + 일상 장면 연상 + 복합어 보정) */
   function profile(w) {
     if (DB.prof[w]) return DB.prof[w];
-    var a = DB.ix[w], D = DB.D, v = DB.vec, s = new Float32Array(DB.n), i, j, t, o = a * D;
-    for (i = 0; i < DB.n; i++) { t = 0; for (j = 0; j < D; j++) t += v[o + j] * v[i * D + j]; s[i] = t / (DB.nm[a] * DB.nm[i]); }
-    var ord = []; for (i = 0; i < DB.n; i++) if (i !== a) ord.push(i);
-    ord.sort(function (p, q) { return s[q] - s[p] || p - q; });
-    var top = (s[ord[0]] + s[ord[1]] + s[ord[2]]) / 3, med = s[ord[ord.length >> 1]];
-    return (DB.prof[w] = { s: s, ord: ord, top: top, med: med });
+    var a = DB.ix[w], D = DB.D, n = DB.n, u = DB.unit, wMu = DB.wMu, wSd = DB.wSd;
+    var oa = a * D, muA = wMu[a], sdA = wSd[a], s0 = new Float32Array(n), i, j, k, oi, dot;
+    for (i = 0; i < n; i++) {
+      oi = i * D; dot = 0;
+      for (j = 0; j < D; j++) dot += u[oa + j] * u[oi + j];
+      s0[i] = dot;
+    }
+    // 허브 억제 양방향 Z-점수 상위 18개 이웃 추출 → 2홉 문맥 벡터 생성
+    var topK = Math.min(18, n - 1), topI = new Int32Array(topK), topV = new Float32Array(topK);
+    for (k = 0; k < topK; k++) topV[k] = -1e9;
+    for (i = 0; i < n; i++) {
+      if (i === a) continue;
+      var bz = 0.5 * ((s0[i] - muA) / sdA + (s0[i] - wMu[i]) / wSd[i]);
+      if (bz > topV[topK - 1]) {
+        var p = topK - 1;
+        while (p > 0 && bz > topV[p - 1]) { topV[p] = topV[p - 1]; topI[p] = topI[p - 1]; p--; }
+        topV[p] = bz; topI[p] = i;
+      }
+    }
+    var ctx = new Float32Array(D);
+    for (j = 0; j < D; j++) ctx[j] = u[oa + j];
+    for (k = 0; k < topK; k++) {
+      var ww = Math.max(0, s0[topI[k]]) * (0.35 / (1 + 0.18 * k)), ok = topI[k] * D;
+      for (j = 0; j < D; j++) ctx[j] += ww * u[ok + j];
+    }
+    // 일상 장면 연상 전파(장면 멤버 벡터를 문맥에 반영해 미등록 연관어까지 자동 확장)
+    var sids = DB.wordScenes[a], thBoost = null;
+    if (sids && sids.length) {
+      thBoost = new Float32Array(n);
+      var scCtx = new Float32Array(D), scCnt = 0;
+      for (k = 0; k < sids.length; k++) {
+        var mem = DB.sceneWords[sids[k]], tw = 1 / Math.pow(Math.max(8, mem.length), 0.35);
+        for (var m = 0; m < mem.length; m++) {
+          var idx = mem[m];
+          if (idx === a) continue;
+          thBoost[idx] += tw;
+          var om = idx * D;
+          for (j = 0; j < D; j++) scCtx[j] += u[om + j];
+          scCnt++;
+        }
+      }
+      if (scCnt > 0) {
+        var sn = 0;
+        for (j = 0; j < D; j++) sn += scCtx[j] * scCtx[j];
+        sn = 0.42 / (Math.sqrt(sn) || 1);
+        for (j = 0; j < D; j++) ctx[j] += scCtx[j] * sn;
+      }
+    }
+    var cn = 0;
+    for (j = 0; j < D; j++) cn += ctx[j] * ctx[j];
+    cn = 1 / (Math.sqrt(cn) || 1);
+    for (j = 0; j < D; j++) ctx[j] *= cn;
+
+    var wa = DB.words[a], comb = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      if (i === a) { comb[i] = 999; continue; }
+      oi = i * D; var c2 = 0;
+      for (j = 0; j < D; j++) c2 += ctx[j] * u[oi + j];
+      var zA = (s0[i] - muA) / sdA, zB = (s0[i] - wMu[i]) / wSd[i];
+      var zMut = 0.50 * zA + 0.50 * Math.max(zA, zB);
+      var val = 0.44 * s0[i] + 0.36 * c2 + 0.048 * zMut - 0.50 * wMu[i];
+      if (thBoost && thBoost[i] > 0) {
+        val += Math.min(0.32, 0.25 + 0.07 * Math.min(1, thBoost[i] - 0.35));
+      }
+      var wb = DB.words[i];
+      if ((wa.length >= 2 && wb.length > wa.length && wb.indexOf(wa) >= 0) || (wb.length >= 2 && wa.length > wb.length && wa.indexOf(wb) >= 0)) {
+        val += 0.08;
+      }
+      comb[i] = val;
+    }
+    var ord = new Int32Array(n - 1), ptr = 0;
+    for (i = 0; i < n; i++) if (i !== a) ord[ptr++] = i;
+    ord.sort(function (p, q) { return comb[q] - comb[p] || p - q; });
+    var rank = new Int32Array(n);
+    for (i = 0; i < ord.length; i++) rank[ord[i]] = i;
+    var top = (comb[ord[0]] + comb[ord[1]] + comb[ord[2]]) / 3, med = comb[ord[ord.length >> 1]];
+    return (DB.prof[w] = { s: comb, ord: ord, rank: rank, top: top, med: med });
   }
   /* 유사도 점수 0~99 (숨은 낱말 자신은 100, 모르는 낱말은 -1).
-     가장 가까운 낱말 세 개의 평균을 95점, 한가운데 낱말을 0점으로 놓고 고르게 나눈다.
-     그래서 숨은 낱말마다 95점을 넘는 낱말은 한두 개뿐이다 */
+     순위·분포 보정 곡선으로 진짜 연관어가 60~88점대에 고르게 분포하고, 초근접어 1~2개만 95점 이상이 된다 */
   function score(secret, hint) {
     if (!has(secret) || !has(hint)) return -1;
     if (secret === hint) return 100;
-    var p = profile(secret), v = p.s[DB.ix[hint]];
-    return Math.max(0, Math.min(99, Math.round(CUT * (v - p.med) / (p.top - p.med))));
+    var p = profile(secret), b = DB.ix[hint], v = p.s[b];
+    if (v <= p.med) return 0;
+    var lin = (v - p.med) / (p.top - p.med);
+    if (lin >= 1) return Math.min(99, Math.round(CUT * lin));
+    var rk = p.rank[b];
+    var rkBoost = rk < 1500 ? Math.pow(1 - Math.log(rk + 2) / Math.log(1502), 0.85) : 0;
+    var curved = Math.pow(Math.max(0, lin), 0.76);
+    var mix = 0.72 * curved + 0.28 * rkBoost;
+    var out = Math.round(94 * Math.min(0.99, mix));
+    if (lin >= 0.995) out = Math.min(99, Math.round(CUT * lin));
+    else if (rk <= 2 && lin > 0.92) out = Math.max(out, Math.round(CUT * lin));
+    return Math.max(0, Math.min(99, out));
   }
   /* 시간이 끝났는데 힌트를 하나도 안 냈을 때 컴퓨터가 대신 내는 힌트: 15~40번째로 가까운 낱말 */
   function autoHint(secret, used, rnd) {
@@ -83,7 +263,7 @@
     if (!cands.length) return autoHint(secret, used || [], rnd);
     return cands[Math.floor(rnd() * cands.length)];
   }
-  /* AI 공격자: 공개된 힌트들과 유사도 점수를 바탕으로 숨은 낱말 후보를 추리한다 */
+  /* AI 공격자: 공개된 힌트들과 유사도 점수를 바탕으로 숨은 낱말 후보를 2단계로 빠르게 추리한다 */
   function aiGuess(hints, prevGuesses, diff, rnd) {
     if (!DB || !DB.pool.length) return [];
     rnd = rnd || Math.random;
@@ -91,18 +271,28 @@
     (prevGuesses || []).forEach(function (x) { if (x) ex[x] = 1; });
     (hints || []).forEach(function (h) { if (h && h.w) ex[h.w] = 1; });
     var validH = (hints || []).filter(function (h) { return h && h.w && has(h.w); });
-    var scored = [];
-    for (var i = 0; i < DB.pool.length; i++) {
-      var cand = DB.pool[i];
+    var coarse = [], i, j, cand, err;
+    for (i = 0; i < DB.pool.length; i++) {
+      cand = DB.pool[i];
       if (ex[cand]) continue;
-      var err = 0;
+      err = 0;
       if (validH.length) {
-        for (var j = 0; j < validH.length; j++) {
-          var s = score(cand, validH[j].w);
-          err += Math.abs(s - validH[j].s);
-        }
+        // 1단계: 공개된 힌트 프로파일(1~3개) 기준으로 전 후보를 빠르게 1차 선별
+        for (j = 0; j < validH.length; j++) err += Math.abs(score(validH[j].w, cand) - validH[j].s);
         err /= validH.length;
       } else err = rnd() * 50;
+      coarse.push({ w: cand, e: err });
+    }
+    coarse.sort(function (a, b) { return a.e - b.e; });
+    // 2단계: 상위 32개 후보만 정확한 정방향 score(cand, hint)로 정밀 재채점
+    var refineN = validH.length ? Math.min(32, coarse.length) : Math.min(24, coarse.length);
+    var scored = [];
+    for (i = 0; i < refineN; i++) {
+      cand = coarse[i].w; err = 0;
+      if (validH.length) {
+        for (j = 0; j < validH.length; j++) err += Math.abs(score(cand, validH[j].w) - validH[j].s);
+        err /= validH.length;
+      } else err = coarse[i].e;
       scored.push({ w: cand, e: err + rnd() * (diff === 'hard' ? 4 : diff === 'easy' ? 18 : 10) });
     }
     scored.sort(function (a, b) { return a.e - b.e; });
@@ -180,7 +370,7 @@
   /* 등수: 점수가 같으면 같은 등수 */
   function ranks(score) { return score.map(function (v) { return 1 + score.filter(function (x) { return x > v; }).length; }); }
 
-  var rules = { HMAX: HMAX, STAGES: STAGES, CUT: CUT, MAXP: MAXP, PIECES: PIECES, setData: setData, norm: norm, has: has, score: score, autoHint: autoHint, deal: deal, suggest: suggest, aiPickHint: aiPickHint, aiGuess: aiGuess, newRec: newRec, replay: replay, ranks: ranks, near: function (w, k) { return profile(w).ord.slice(0, k).map(function (i) { return DB.words[i]; }); }, size: function () { return DB ? DB.n : 0; }, pool: function () { return DB ? DB.pool.slice() : []; } };
+  var rules = { HMAX: HMAX, STAGES: STAGES, CUT: CUT, MAXP: MAXP, PIECES: PIECES, setData: setData, norm: norm, has: has, score: score, autoHint: autoHint, deal: deal, suggest: suggest, aiPickHint: aiPickHint, aiGuess: aiGuess, newRec: newRec, replay: replay, ranks: ranks, near: function (w, k) { var o = profile(w).ord, out = [], i, lim = Math.min(k, o.length); for (i = 0; i < lim; i++) out.push(DB.words[o[i]]); return out; }, size: function () { return DB ? DB.n : 0; }, pool: function () { return DB ? DB.pool.slice() : []; } };
   var api = { rules: rules };
   root.SSDWord = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
