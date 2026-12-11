@@ -53,8 +53,19 @@ body.inplay .brand .ttl{display:none}
 .who .ux-av{margin-right:4px;vertical-align:-4px}
 
 /* 처음 화면 */
-.hm{display:none;gap:12px}
-body.home .hm{display:grid}
+body.home {background:radial-gradient(ellipse at 50% 34%,#461622 0%,#210f19 36%,#0e0a10 75%);}
+body.home .wrap{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
+body.home header,body.home .ver,body.home .math-stage,body.home .rbox{display:none}
+.hm{display:none}
+body.home .hm{display:grid;width:min(100%,420px);justify-items:center;gap:clamp(12px,3vh,24px)}
+.intro-hero{display:block;width:min(76vw,46vh,380px);height:auto;filter:drop-shadow(0 16px 40px #ee394856) drop-shadow(0 0 18px #d38f3650)}
+.intro-form{display:grid;gap:9px;width:min(100%,320px)}
+.intro-form label{font-size:14px;font-weight:700;color:#f3d3a0}
+.intro-form .namein{width:100%;min-height:50px;text-align:left;font-family:inherit;font-size:18px;font-weight:700;border-radius:8px;background:#1a1018;color:#fff3de;border-color:#a46a54}
+.intro-form .namein::placeholder{color:#b6a0a7}
+.intro-form .namein:focus-visible{outline:2px solid #f5c26a;outline-offset:2px}
+.intro-form .go{width:100%;min-height:50px;border-radius:8px;color:#1d100b;background:linear-gradient(110deg,#f8d58c,#dc983b);font-weight:900}
+.intro-error{margin:0;color:#ffaeae;font-size:14px}
 .lead{font:600 clamp(18px,5vw,22px)/1.5 var(--serif);text-align:center;margin:10px 0 8px;color:var(--ink)}
 .lead small{display:block;font:400 14px/1.5 "Noto Sans KR",sans-serif;color:var(--sub);margin-top:4px}
 .card{display:grid;grid-template-columns:54px 1fr;gap:4px 14px;align-items:center;text-align:left;padding:18px 16px;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:6px;color:var(--ink);position:relative;transition:border-color .15s,transform .15s}
@@ -412,9 +423,13 @@ body.watch.ctl:not(.noset) .set{display:grid}
 </header>
 
 <section class="hm" id="home" aria-label="시작">
-  <p class="lead">수식신호등 · 컬러링크 · 숨은낱말 · 기억포커 · 벽바둑 · 포인트 오목<small>게임 아이디를 적고 대기방에 들어가거나 방을 만들어요</small></p>
-  <button type="button" class="go big" id="enterBtn">게임방 입장</button>
-  <button type="button" class="ghost" id="installBtn" style="justify-self:center;min-height:42px;padding:0 20px;font-size:14px">📲 바로가기 아이콘 만들기</button>
+  <img class="intro-hero" src="icons/icon-512.png" width="512" height="512" alt="악마들의 계획" fetchpriority="high">
+  <form class="intro-form" id="homeForm" aria-label="대기실 입장">
+    <label for="homeName">대화명</label>
+    <input id="homeName" class="namein" maxlength="8" placeholder="대화명 (8자까지)" autocomplete="off" enterkeyhint="go" aria-describedby="homeError">
+    <p class="intro-error" id="homeError" role="alert" hidden></p>
+    <button type="submit" class="go big" id="enterBtn">대기실 입장하기</button>
+  </form>
 </section>
 
 <section class="set" aria-label="설정">
@@ -496,18 +511,18 @@ body.watch.ctl:not(.noset) .set{display:grid}
     </ul>
   </div>
 </section>
-<footer class="ver">최근 배포: 2026-12-11 10:29 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-11 10:59 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261211-1029"></script>
-<script src="ux.js?v=20261211-1029"></script>
-<script src="link.js?v=20261211-1029"></script>
-<script src="word.js?v=20261211-1029"></script>
-<script src="poker.js?v=20261211-1029"></script>
-<script src="wall.js?v=20261211-1029"></script>
-<script src="omok.js?v=20261211-1029"></script>
+<script src="net.js?v=20261211-1059"></script>
+<script src="ux.js?v=20261211-1059"></script>
+<script src="link.js?v=20261211-1059"></script>
+<script src="word.js?v=20261211-1059"></script>
+<script src="poker.js?v=20261211-1059"></script>
+<script src="wall.js?v=20261211-1059"></script>
+<script src="omok.js?v=20261211-1059"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -1120,9 +1135,13 @@ function askName(next){
 function enterName(){
   const el=$('nameIn'),n=el?el.value.trim().slice(0,8):'';
   if(!n){say('게임 아이디를 적어 주세요','bad');return}
-  myName=n;try{localStorage.setItem('ssd-name',n)}catch(e){}
-  if(window.SSDUX&&SSDUX.setAvatar)SSDUX.setAvatar(myAv());
+  savePlayerName(n);
   say('');const next=afterName;afterName=null;if(next)next();
+}
+function savePlayerName(n){
+  myName=n;try{localStorage.setItem('ssd-name',n)}catch(e){}
+  const homeName=$('homeName');if(homeName){homeName.value=n;homeName.removeAttribute('aria-invalid');$('homeError').hidden=true}
+  if(window.SSDUX&&SSDUX.setAvatar)SSDUX.setAvatar(myAv());
 }
 function isPlayingNow(){
   if(mode==='solo')return phase==='play';
@@ -2317,8 +2336,17 @@ const n=v.all.length;
 }
 
 /* ---------- 이벤트 ---------- */
-$('enterBtn').addEventListener('click',async()=>{await leaveAll();clearInput();say('');askName(showList)});
-if($('installBtn'))$('installBtn').addEventListener('click',()=>{if(window.SSDUX&&SSDUX.promptInstall)SSDUX.promptInstall()});
+$('homeName').value=myName;
+$('homeName').addEventListener('input',()=>{
+  $('homeError').hidden=true;$('homeName').removeAttribute('aria-invalid');
+});
+$('homeForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const el=$('homeName'),n=el.value.trim().slice(0,8);
+  if(!n){const msg=$('homeError');msg.textContent='대화명을 적어 주세요';msg.hidden=false;el.setAttribute('aria-invalid','true');el.focus();return}
+  const btn=$('enterBtn');if(btn.disabled)return;btn.disabled=true;
+  try{await leaveAll();clearInput();savePlayerName(n);say('');showList()}finally{btn.disabled=false}
+});
 $('homeBtn').addEventListener('click',reqHome);
 if($('pauseBtn'))$('pauseBtn').addEventListener('click',()=>{if(window.SSDUX&&SSDUX.requestPause)SSDUX.requestPause()});
 if($('dailyBtn'))$('dailyBtn').addEventListener('click',openDailyPop);

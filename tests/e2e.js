@@ -65,9 +65,7 @@ function ok(name, cond, detail) {
   // 게임방 입장 → 게임 아이디 → 대기방 목록
   const toList = async (pg, name) => {
     if (!/^http/.test(pg.url())) await pg.goto(base);
-    await click(pg, '#enterBtn');
-    await pg.waitForSelector('#nameIn', { timeout: 20000 });
-    await setVal(pg, '#nameIn', name); await click(pg, '[data-act="enter"]');
+    await setVal(pg, '#homeName', name); await click(pg, '#enterBtn');
     await pg.waitForSelector('.list', { timeout: 20000 });
   };
   // 방 만들기: 1단계 게임 선택 → 2단계 인원·옵션 선택
@@ -100,13 +98,10 @@ function ok(name, cond, detail) {
 
   console.log('\n[처음 화면 · 혼자하기 · 규칙]');
   const S = await mk('혼자', phone); await S.goto(base);
-  ok('처음 화면에 "게임방 입장"이 나오고 게임판·설정은 숨겨져 있다', /게임방 입장/.test(await txt(S, '#enterBtn')) && await shown(S, '#enterBtn') && !(await shown(S, '.box')) && !(await shown(S, '.set')));
+  ok('첫 화면에 악마 이미지, 대화명과 입장 버튼만 보인다', await shown(S, '.intro-hero') && await shown(S, '#homeName') && /대기실 입장하기/.test(await txt(S, '#enterBtn')) && !(await shown(S, 'header')) && !(await shown(S, '.box')) && !(await shown(S, '.set')) && !(await shown(S, '.rbox')));
   await click(S, '#enterBtn');
-  await S.waitForSelector('#nameIn', { timeout: 20000 });
-  ok('게임방 입장을 누르면 게임 아이디부터 적는다', /게임 아이디/.test(await txt(S, '.curtain p')));
-  await click(S, '[data-act="enter"]');
-  ok('게임 아이디를 비워 두면 들어갈 수 없다', /게임 아이디를 적어 주세요/.test(await txt(S, '#msg')) && await shown(S, '#nameIn'));
-  await setVal(S, '#nameIn', '혼자'); await click(S, '[data-act="enter"]');
+  ok('빈 대화명으로는 입장하지 않는다', /대화명을 적어 주세요/.test(await txt(S, '#homeError')) && await shown(S, '#homeName'));
+  await setVal(S, '#homeName', '혼자'); await S.focus('#homeName'); await S.keyboard.press('Enter');
   await S.waitForSelector('.list', { timeout: 20000 });
   await until(S, '.list', /방 만들기/);
   ok('게임 아이디를 적으면 대기방 목록과 "방 만들기"가 나온다', /대기방/.test(await txt(S, '.list .invite')) && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));

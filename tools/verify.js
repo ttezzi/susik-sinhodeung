@@ -658,7 +658,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     mfOk && ic192 && ic512 && icIos && icSvg && swOk
     && html.includes('rel="manifest" href="manifest.webmanifest"')
     && html.includes('rel="apple-touch-icon"')
-    && html.includes('id="installBtn"') && html.includes('data-act="install"')
+    && html.includes('data-act="install"') && html.includes("act==='install'")
     && typeof SSDUX.promptInstall === 'function' && uxSrc.includes('beforeinstallprompt'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
