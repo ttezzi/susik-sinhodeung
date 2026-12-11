@@ -136,15 +136,20 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     { bn: 7, nb: 4, sh: 'sq', diff: 'easy', lim: 3 },
     { bn: 8, nb: -1, sh: 'oct', diff: 'normal', lim: 4 },
     { bn: 9, nb: -1, sh: 'rnd', diff: 'hard', lim: 5 },
+    { bn: 10, nb: -1, sh: 'hshape', diff: 'normal', lim: 3 },
     { bn: 7, nb: 0, sh: 'plus', diff: 'normal', lim: 3 },
     { bn: 8, nb: 6, sh: 'ring', diff: 'hard', lim: 3 },
     { bn: 9, nb: 8, sh: 'notch', diff: 'easy', lim: 3 },
+    { bn: 10, nb: 4, sh: 'ushape', diff: 'easy', lim: 3 },
+    { bn: 10, nb: 6, sh: 'lshape', diff: 'normal', lim: 3 },
+    { bn: 9, nb: 4, sh: 'stair', diff: 'hard', lim: 3 },
+    { bn: 10, nb: 4, sh: 'twin', diff: 'hard', lim: 3 },
   ]) {
     await SSDLink.startSolo('ai', cfg);
     const pk = SSDLink.peek();
     if (pk.phase !== 'place' || !lastPaint || !lastPaint.board.includes('lkGrid')) aiInitOk = false;
   }
-  ok('컬러링크 AI 대전: 7~9판 · 모든 맵 모양 · 모든 난이도 시작 및 화면 렌더링 정상', aiInitOk);
+  ok('컬러링크 AI 대전: 7~10판 · 11종 맵 모양 · 모든 난이도 시작 및 화면 렌더링 정상', aiInitOk);
 
   // AI 선공 시드에서 AI 자동 착수 후, 플레이어 화면에 짝 색 자동 선택 & 새 색 2개 차단 확인
   let aiMoved = false, pairLocked = false;
@@ -170,13 +175,24 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     { bn: 7, nb: 4, sh: 'sq', diff: 'easy' },
     { bn: 8, nb: -1, sh: 'plus', diff: 'normal' },
     { bn: 9, nb: -1, sh: 'ring', diff: 'hard' },
+    { bn: 10, nb: -1, sh: 'twin', diff: 'normal' },
   ]) {
     await SSDLink.startSolo('puzzle', cfg);
     const pk = SSDLink.peek();
     if (pk.phase !== 'puzzle' || !lastPaint || !lastPaint.ctrl.includes('pzsol')) pzInitOk = false;
   }
-  ok('컬러링크 퍼즐: 7~9판 · 다양한 맵 모양 · 난이도별 시작 및 UI 렌더링 정상', pzInitOk);
+  ok('컬러링크 퍼즐: 7~10판 · 다양한 맵 모양 · 난이도별 시작 및 UI 렌더링 정상', pzInitOk);
   const linkSrc = fs.readFileSync(path.join(root, 'link.js'), 'utf8');
+  ok('컬러링크 10×10 · 알파벳(A~N) · 맵 10종+랜덤 · 같은 자리 두 번 선택 확정 · 불가능 선언 팝업 확인 후 증명이 적용되어 있다',
+    SSDLink.rules.NAMES.join('') === 'ABCDEFGHIJKLMN'
+    && html.includes("[7,8,9,10]")
+    && Object.keys(SSDLink.rules.SHAPES).length >= 11
+    && !linkSrc.includes('data-lk="put"')
+    && linkSrc.includes('if (LK.draft && LK.draft[0] === c)')
+    && linkSrc.includes('id = \'lkCallPop\'')
+    && linkSrc.includes('불가능선언 하였습니다.') && linkSrc.includes('증명해주세요.')
+    && linkSrc.includes('data-lk="callack"')
+    && linkSrc.includes('!needCallAck(d)'));
   ok('컬러링크 증명 선 레이어(.lks z-index:2, .lkst z-index:3)가 모든 맵 모양에서 칸 배경 위에 표시된다', linkSrc.includes('.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2') && linkSrc.includes('.lkst{position:relative;z-index:3'));
   ok('컬러링크 판 고정: 2열 레이아웃 붕괴 방지(.lkright 상시 유지), 상단 높이 고정(body.link .who), 보드 터치 스크롤 차단(touch-action:none)이 적용되어 있다',
     !linkSrc.includes(':not(:has(.lkright))') && linkSrc.includes('body.link .who{min-height:') && linkSrc.includes('.lkwait{') && linkSrc.includes('overscroll-behavior:contain'));
@@ -638,6 +654,30 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && pokerSrc.includes('api.pauseInfo =') && pokerSrc.includes('api.shiftTime =')
     && wallSrc.includes('api.pauseInfo =') && wallSrc.includes('api.shiftTime =')
     && omokSrc.includes('api.pauseInfo =') && omokSrc.includes('api.shiftTime ='));
+
+  // 온라인 채팅·리액션(1분당 3회 제한 · 접힘 토글 · 아이디 유지 + 내용 강조 스타일) 검증
+  const emittedEvs = [];
+  let evListener = null;
+  SSDUX.resetChatQuota();
+  SSDUX.bindRoom({
+    emit: d => emittedEvs.push(d),
+    onEvent: cb => { evListener = cb; return () => { evListener = null; }; }
+  }, () => '검수자');
+  const ch1 = SSDUX.sendChat('안녕하세요!');
+  const ch2 = SSDUX.sendReact('🔥');
+  const ch3 = SSDUX.sendChat('한 수 배우겠습니다');
+  const ch4 = SSDUX.sendChat('4번째는 차단되어야 함');
+  const qNow = SSDUX.chatQuota();
+  const qLater = SSDUX.chatQuota(Date.now() + 61000);
+  SSDUX.unbindRoom();
+  SSDUX.resetChatQuota();
+  ok('온라인 채팅·리액션(접힘 토글 · 1분당 3회 제한 · 아이디 유지 + 큰 강조 스타일)이 적용되어 있다',
+    SSDUX.CHAT_LIMIT === 3 && SSDUX.CHAT_WINDOW_MS === 60000
+    && ch1 === true && ch2 === true && ch3 === true && ch4 === false
+    && emittedEvs.length === 3 && emittedEvs[0].t === 'chat' && emittedEvs[1].t === 'rx'
+    && qNow.left === 0 && qNow.waitSec > 0 && qLater.left === 3
+    && uxSrc.includes('ux-chat-card') && uxSrc.includes('ux-chat-id') && uxSrc.includes('ux-chat-body')
+    && uxSrc.includes('data-uxchat="toggle"') && uxSrc.includes('class="ux-cpop" hidden'));
 
   // 테두리 없는 새 로고 · 24종 데빌 캐릭터 아바타 선택 및 전 게임(6종) 표시 검증
   const avList = SSDUX.AVATARS || [];

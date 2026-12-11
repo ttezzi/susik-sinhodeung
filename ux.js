@@ -23,6 +23,9 @@
   var AVATAR_KEY = 'ssd-av';
   var PAUSE_KEY = 'ssd-pause-v1';
   var PAUSE_MAX_MS = 60000;
+  var CHAT_LIMIT = 3;
+  var CHAT_WINDOW_MS = 60000;
+  var CHAT_MAX_LEN = 30;
 
   /* ---------- 24종 데빌 캐릭터 아바타 (남/여 · 귀여운/무서운/웃긴/시크) ---------- */
   var AVATARS = [
@@ -537,8 +540,9 @@
     }
   }
 
-  /* ---------- 온라인 퀵 리액션 · 공용 잠시 멈춤(1회 · 최대 1분) ---------- */
-  var activeRoom = null, unsubEv = null, unsubPause = null, nameFn = function () { return '플레이어'; }, lastReactAt = 0;
+  /* ---------- 온라인 채팅·퀵 리액션(1분당 3회) · 공용 잠시 멈춤(1회 · 최대 1분) ---------- */
+  var activeRoom = null, unsubEv = null, unsubPause = null, nameFn = function () { return '플레이어'; };
+  var chatLog = [], chatOpen = false, chatTickIv = null;
   var pauseCtx = null, pauseState = null, pauseTickIv = null, onPauseShift = null, pendingRemotePause = null;
   var pauseUsed = {};
 
@@ -803,7 +807,49 @@
     }, 2400);
   }
 
-  function showReact(sender, emoji, avId) {
+  function pruneChatLog(now) {
+    now = typeof now === 'number' ? now : Date.now();
+    var cut = now - CHAT_WINDOW_MS;
+    while (chatLog.length && chatLog[0] <= cut) chatLog.shift();
+  }
+  function chatQuota(now) {
+    now = typeof now === 'number' ? now : Date.now();
+    pruneChatLog(now);
+    var left = Math.max(0, CHAT_LIMIT - chatLog.length);
+    var waitMs = left > 0 ? 0 : Math.max(0, CHAT_WINDOW_MS - (now - chatLog[0]));
+    return { limit: CHAT_LIMIT, used: chatLog.length, left: left, waitMs: waitMs, waitSec: Math.ceil(waitMs / 1000) };
+  }
+  function resetChatQuota() {
+    chatLog = [];
+    if (chatTickIv) { clearInterval(chatTickIv); chatTickIv = null; }
+    syncChatUi();
+  }
+  function ensureChatTicker() {
+    if (chatTickIv || !chatLog.length) return;
+    chatTickIv = setInterval(function () {
+      pruneChatLog();
+      syncChatUi();
+      if (!chatLog.length && chatTickIv) { clearInterval(chatTickIv); chatTickIv = null; }
+    }, 1000);
+  }
+  function consumeChatQuota() {
+    var now = Date.now();
+    var q = chatQuota(now);
+    if (q.left <= 0) {
+      showToast('채팅은 1분에 ' + CHAT_LIMIT + '번만 보낼 수 있어요 (' + q.waitSec + '초 후 가능)', 'bad');
+      syncChatUi();
+      return false;
+    }
+    chatLog.push(now);
+    ensureChatTicker();
+    syncChatUi();
+    return true;
+  }
+
+  function showChat(sender, text, avId, opts) {
+    opts = opts || {};
+    var msg = String(text || '').trim().slice(0, CHAT_MAX_LEN);
+    if (!msg) return;
     sfx('react');
     if (typeof document === 'undefined') return;
     var wrap = document.getElementById('uxToasts');
@@ -815,45 +861,153 @@
       document.body.appendChild(wrap);
     }
     if (!wrap.appendChild) return;
+    // 화면에 계속 쌓이지 않게 채팅 카드는 최대 2개까지만 동시 표시
+    if (wrap.querySelectorAll) {
+      var prev = wrap.querySelectorAll('.ux-chat-card');
+      for (var i = 0; i <= prev.length - 2; i++) {
+        if (prev[i] && prev[i].parentNode) prev[i].parentNode.removeChild(prev[i]);
+      }
+    }
+    var isRemote = opts.isRemote !== false;
+    var isEmoji = !!opts.isEmoji;
     var item = document.createElement('div');
-    item.className = 'ux-toast rx';
-    item.innerHTML = avatarHtml(avId, sender, 'sm') + '<span>' + (sender ? esc(sender) + ' 님 ' : '') + esc(emoji) + '</span>';
+    item.className = 'ux-toast ux-chat-card' + (isRemote ? ' remote' : ' mine') + (isEmoji ? ' emoji' : '');
+    item.innerHTML = '<div class="ux-chat-head">' + avatarHtml(avId, sender, 'sm')
+      + '<span class="ux-chat-id">' + esc(sender ? sender + ' 님' : '플레이어') + '</span>'
+      + (isRemote ? '<em class="ux-chat-tag">채팅</em>' : '<em class="ux-chat-tag mine">보냄</em>')
+      + '</div><div class="ux-chat-body">' + esc(msg) + '</div>';
     wrap.appendChild(item);
     setTimeout(function () {
       item.classList.add('out');
       setTimeout(function () { if (item.parentNode) item.parentNode.removeChild(item); }, 280);
-    }, 2400);
+    }, isRemote ? 3600 : 2400);
+  }
+
+  function showReact(sender, emoji, avId, isRemote) {
+    showChat(sender, String(emoji || '').slice(0, 6), avId, { isEmoji: true, isRemote: isRemote !== false });
+  }
+
+  function syncChatUi() {
+    if (typeof document === 'undefined') return;
+    var bar = document.getElementById('uxReactBar');
+    if (!bar) return;
+    var q = chatQuota();
+    var tg = bar.querySelector ? bar.querySelector('[data-uxchat="toggle"]') : null;
+    var pop = bar.querySelector ? bar.querySelector('.ux-cpop') : null;
+    var qEl = bar.querySelector ? bar.querySelector('.ux-cquota') : null;
+    var inp = document.getElementById('uxChatIn');
+    var snd = bar.querySelector ? bar.querySelector('[data-uxchat="send"]') : null;
+    var rbtns = bar.querySelectorAll ? bar.querySelectorAll('[data-uxrx]') : [];
+    if (tg) {
+      tg.classList.toggle('open', chatOpen);
+      tg.classList.toggle('cool', q.left <= 0);
+      tg.innerHTML = '<span class="ux-ctog-ic" aria-hidden="true">💬</span><span class="ux-ctog-txt">채팅</span><em class="ux-ctog-cnt">' + (q.left > 0 ? (q.left + '/' + CHAT_LIMIT) : (q.waitSec + '초')) + '</em>';
+    }
+    if (pop) pop.hidden = !chatOpen;
+    if (qEl) {
+      qEl.textContent = q.left > 0 ? ('1분당 ' + CHAT_LIMIT + '회 · 남음 ' + q.left + '/' + CHAT_LIMIT) : ('제한 도달 · ' + q.waitSec + '초 후 가능');
+      qEl.classList.toggle('cool', q.left <= 0);
+    }
+    if (inp) inp.disabled = q.left <= 0;
+    if (snd) snd.disabled = q.left <= 0;
+    for (var i = 0; i < rbtns.length; i++) rbtns[i].disabled = q.left <= 0;
+  }
+
+  function setChatOpen(flag) {
+    chatOpen = !!flag && !!activeRoom;
+    syncChatUi();
+    if (chatOpen && typeof document !== 'undefined') {
+      var inp = document.getElementById('uxChatIn');
+      if (inp && !inp.disabled && inp.focus) try { inp.focus({ preventScroll: true }); } catch (e) {}
+    }
   }
 
   function updateReactBar() {
     if (typeof document === 'undefined') return;
     var bar = document.getElementById('uxReactBar');
-    if (!activeRoom) { if (bar) bar.hidden = true; return; }
+    if (!activeRoom) {
+      chatOpen = false;
+      if (bar) bar.hidden = true;
+      return;
+    }
     if (!bar) {
       bar = document.createElement('div');
       bar.id = 'uxReactBar';
       bar.className = 'ux-rbar';
-      bar.innerHTML = '<span class="ux-rlbl">리액션</span>' + REACTS.map(function (r) {
-        return '<button type="button" class="ux-rbtn" data-uxrx="' + r + '" aria-label="리액션 ' + r + '">' + r + '</button>';
-      }).join('');
+      bar.innerHTML = '<div class="ux-cpop" hidden>'
+        + '<div class="ux-cpop-hd"><b>채팅 · 리액션</b><span class="ux-cquota"></span><button type="button" class="ux-cx" data-uxchat="close" aria-label="채팅 닫기">✕</button></div>'
+        + '<div class="ux-rxrow">' + REACTS.map(function (r) {
+          return '<button type="button" class="ux-rbtn" data-uxrx="' + r + '" aria-label="리액션 ' + r + '">' + r + '</button>';
+        }).join('') + '</div>'
+        + '<div class="ux-cform"><input id="uxChatIn" class="ux-cin" type="text" maxlength="' + CHAT_MAX_LEN + '" placeholder="짧은 메시지 (최대 ' + CHAT_MAX_LEN + '자)" autocomplete="off"><button type="button" class="ux-csend" data-uxchat="send">전송</button></div>'
+        + '</div>'
+        + '<button type="button" class="ux-ctog" data-uxchat="toggle" aria-label="채팅 열기"></button>';
       document.body.appendChild(bar);
       bar.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-uxrx]');
-        if (b) sendReact(b.dataset.uxrx);
+        if (!e.target || !e.target.closest) return;
+        var rx = e.target.closest('[data-uxrx]');
+        if (rx && !rx.disabled) { sendReact(rx.dataset.uxrx); return; }
+        var ac = e.target.closest('[data-uxchat]');
+        if (!ac) return;
+        var act = ac.dataset.uxchat;
+        if (act === 'toggle') setChatOpen(!chatOpen);
+        else if (act === 'close') setChatOpen(false);
+        else if (act === 'send') {
+          var inp = document.getElementById('uxChatIn');
+          if (inp && sendChat(inp.value)) inp.value = '';
+        }
       });
+      var inpEl = document.getElementById('uxChatIn');
+      if (inpEl && inpEl.addEventListener) {
+        inpEl.addEventListener('keydown', function (e) {
+          if (e.isComposing || e.keyCode === 229) return;
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            if (sendChat(inpEl.value)) inpEl.value = '';
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            setChatOpen(false);
+          }
+        });
+      }
+      if (document.addEventListener) {
+        document.addEventListener('click', function (e) {
+          if (!chatOpen) return;
+          if (e.target && e.target.closest && e.target.closest('#uxReactBar')) return;
+          setChatOpen(false);
+        });
+      }
     }
     bar.hidden = false;
+    syncChatUi();
   }
 
   function sendReact(emoji) {
-    if (!activeRoom || !activeRoom.emit) return;
-    var now = Date.now();
-    if (now - lastReactAt < 1100) return;
-    lastReactAt = now;
+    if (!activeRoom || !activeRoom.emit) return false;
+    var em = String(emoji || '').trim().slice(0, 6);
+    if (!em) return false;
+    if (!consumeChatQuota()) return false;
     var nm = String((nameFn && nameFn()) || '플레이어').slice(0, 8);
     var av = getAvatar();
-    activeRoom.emit({ t: 'rx', n: nm, e: String(emoji).slice(0, 4), a: av });
-    showReact(nm, emoji, av);
+    activeRoom.emit({ t: 'rx', n: nm, e: em, a: av });
+    showReact(nm, em, av, false);
+    setChatOpen(false);
+    return true;
+  }
+
+  function sendChat(text) {
+    if (!activeRoom || !activeRoom.emit) return false;
+    var msg = String(text || '').trim().slice(0, CHAT_MAX_LEN);
+    if (!msg) return false;
+    if (!consumeChatQuota()) return false;
+    var nm = String((nameFn && nameFn()) || '플레이어').slice(0, 8);
+    var av = getAvatar();
+    activeRoom.emit({ t: 'chat', n: nm, m: msg, a: av });
+    showChat(nm, msg, av, { isEmoji: false, isRemote: false });
+    setChatOpen(false);
+    return true;
   }
 
   function bindRoom(room, getName) {
@@ -862,8 +1016,12 @@
     activeRoom = room;
     if (typeof getName === 'function') nameFn = getName;
     unsubEv = room.onEvent(function (data, sameTab) {
-      if (sameTab || !data || data.t !== 'rx') return;
-      showReact(String(data.n || '').slice(0, 8), String(data.e || '').slice(0, 4), validAv(data.a));
+      if (sameTab || !data) return;
+      if (data.t === 'rx') {
+        showReact(String(data.n || '').slice(0, 8), String(data.e || '').slice(0, 6), validAv(data.a), true);
+      } else if (data.t === 'chat') {
+        showChat(String(data.n || '').slice(0, 8), String(data.m || '').slice(0, CHAT_MAX_LEN), validAv(data.a), { isEmoji: false, isRemote: true });
+      }
     });
     if (room.onPause) {
       unsubPause = room.onPause(function (p, sameTab, skew) {
@@ -876,6 +1034,7 @@
     if (unsubEv) { try { unsubEv(); } catch (e) {} unsubEv = null; }
     if (unsubPause) { try { unsubPause(); } catch (e) {} unsubPause = null; }
     activeRoom = null;
+    chatOpen = false;
     pendingRemotePause = null;
     if (pauseState) finishPause(false);
     updateReactBar();
@@ -1021,7 +1180,7 @@
     + '.hbtn.pause-btn{border-color:#5a4d2c;background:rgba(213,172,78,.1);color:#f3d284}.hbtn.pause-btn:hover:not(:disabled){background:rgba(213,172,78,.2);border-color:var(--gold);color:#fff}'
     + '.hbtn.pause-btn em{color:#f3d284;background:rgba(213,172,78,.18);padding:0 5px;border-radius:9px;font-size:11px;margin-left:2px}'
     + '.hbtn.pause-btn.used,.hbtn.pause-btn:disabled{opacity:.42;cursor:not-allowed;border-color:var(--line);background:transparent;color:var(--sub)}'
-    + 'body.ux-paused .wrap,body.ux-paused .topgauge,body.ux-paused .ux-rbar,body.ux-paused .pop{visibility:hidden!important;pointer-events:none!important}'
+    + 'body.ux-paused .wrap,body.ux-paused .topgauge,body.ux-paused .ux-rbar,body.ux-paused .ux-toasts,body.ux-paused .pop{visibility:hidden!important;pointer-events:none!important}'
     + '.ux-pmask{position:fixed;inset:0;z-index:9999;background:#0e1017;display:flex;align-items:center;justify-content:center;padding:20px;touch-action:none;user-select:none}'
     + '.ux-pmask[hidden]{display:none!important}'
     + '.ux-pcard{width:min(380px,100%);display:grid;gap:12px;justify-items:center;text-align:center;padding:28px 22px;border-radius:6px;background:#191c26;border:1px solid #383e52;box-shadow:0 18px 48px rgba(0,0,0,.65)}'
@@ -1037,9 +1196,19 @@
     + '.ux-presume{width:100%;min-height:44px;font-size:15px;font-weight:800}'
     + '.ux-pwait{width:100%;padding:10px 12px;border-radius:4px;background:#131620;border:1px solid #2b3042;color:#a5abbf;font-size:12.5px;font-weight:600}'
     + '.ux-dot{width:6px;height:6px;border-radius:50%;background:var(--gold);display:inline-block}'
-    + '.ux-toasts{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;display:grid;gap:6px;pointer-events:none;width:min(340px,92vw)}'
+    + '.ux-toasts{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;display:grid;gap:8px;justify-items:center;pointer-events:none;width:min(420px,94vw)}'
     + '.ux-toast{padding:9px 14px;border-radius:3px;background:#262421;border:1px solid var(--gold);color:#fff;font-size:13.5px;font-weight:700;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.45);animation:uxpop .2s ease-out}'
-    + '.ux-toast.rx{font-size:15px;border-color:var(--gold2);background:#2e2b26;display:inline-flex;align-items:center;justify-content:center;gap:7px}'
+    + '.ux-chat-card{width:min(390px,92vw);padding:11px 16px 13px;border-radius:12px;display:grid;gap:6px;text-align:left;animation:uxchatpop .26s cubic-bezier(.2,.9,.3,1.15)}'
+    + '.ux-chat-card.remote{background:linear-gradient(135deg,#3b1523 0%,#1f111c 100%);border:2px solid #f2c977;box-shadow:0 12px 32px rgba(0,0,0,.68),0 0 22px rgba(242,201,119,.26)}'
+    + '.ux-chat-card.mine{background:linear-gradient(135deg,#25221d 0%,#191714 100%);border:1.5px solid rgba(200,164,92,.65);box-shadow:0 8px 22px rgba(0,0,0,.5)}'
+    + '.ux-chat-head{display:flex;align-items:center;gap:7px}'
+    + '.ux-chat-id{font-size:13px;font-weight:700;color:#d6d0c4;line-height:1.2}'
+    + '.ux-chat-tag{margin-left:auto;font-style:normal;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(242,201,119,.2);color:#f7d992;letter-spacing:.03em}'
+    + '.ux-chat-tag.mine{background:rgba(255,255,255,.08);color:var(--sub)}'
+    + '.ux-chat-body{font:900 22px/1.3 var(--serif);color:#fff6d6;letter-spacing:-.01em;word-break:break-word;text-shadow:0 2px 10px rgba(0,0,0,.55);padding:4px 10px;border-left:3px solid #f2c977;background:rgba(255,246,214,.07);border-radius:0 6px 6px 0}'
+    + '.ux-chat-card.mine .ux-chat-body{font-size:19px;color:#f3ead2;border-left-color:var(--gold);background:rgba(255,255,255,.04)}'
+    + '.ux-chat-card.emoji .ux-chat-body{font-size:32px;line-height:1.15;text-align:center;border-left:0;border-radius:8px;padding:4px 10px}'
+    + '@keyframes uxchatpop{0%{opacity:0;transform:translateY(-14px) scale(.92)}70%{opacity:1;transform:translateY(2px) scale(1.02)}100%{opacity:1;transform:none}}'
     + '.ux-av{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;overflow:hidden;flex-shrink:0;vertical-align:middle;box-shadow:0 1px 4px rgba(0,0,0,.45)}'
     + '.ux-av svg{width:100%;height:100%;display:block}'
     + '.ux-av.xs{width:18px;height:18px}.ux-av.sm{width:22px;height:22px}.ux-av.md{width:38px;height:38px}.ux-av.lg{width:54px;height:54px}'
@@ -1058,10 +1227,25 @@
     + '.ux-toast.ok{border-color:var(--g);color:#a7de6b}.ux-toast.bad{border-color:var(--r);color:#ff9b93}'
     + '.ux-toast.out{opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .25s}'
     + '@keyframes uxpop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}'
-    + '.ux-rbar{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));right:12px;z-index:45;display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border-radius:4px;background:#1e1c1a;border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.45)}'
-    + '.ux-rlbl{font-size:11px;color:var(--sub);font-weight:700;padding:0 4px}'
-    + '.ux-rbtn{min-width:32px;min-height:32px;padding:0 6px;border:1px solid transparent;border-radius:3px;background:transparent;color:var(--ink);font-size:15px;font-weight:700;line-height:1}'
-    + '.ux-rbtn:hover{border-color:var(--gold);background:#302e2c}'
+    + '.ux-rbar{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));right:12px;z-index:48;display:flex;flex-direction:column;align-items:flex-end;gap:8px}'
+    + '.ux-ctog{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border-radius:99px;background:linear-gradient(180deg,#2c2720,#1c1916);border:1px solid var(--gold);color:#f3e7ca;font-size:13px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.5);cursor:pointer}'
+    + '.ux-ctog:hover,.ux-ctog.open{border-color:var(--gold2);color:#fff;background:linear-gradient(180deg,#3a3126,#241f1a)}'
+    + '.ux-ctog.cool{border-color:var(--line);color:var(--sub);opacity:.82}'
+    + '.ux-ctog-ic{font-size:15px;line-height:1}.ux-ctog-cnt{font-style:normal;font-size:11px;font-weight:800;padding:1px 6px;border-radius:99px;background:rgba(213,172,78,.2);color:var(--gold2)}'
+    + '.ux-ctog.cool .ux-ctog-cnt{background:rgba(255,255,255,.08);color:#ff9b93}'
+    + '.ux-cpop{width:min(310px,92vw);padding:10px;border-radius:8px;background:#1b1917;border:1px solid var(--gold);box-shadow:0 12px 32px rgba(0,0,0,.65);display:grid;gap:8px}'
+    + '.ux-cpop[hidden]{display:none!important}'
+    + '.ux-cpop-hd{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#fff}.ux-cpop-hd b{font-weight:800}'
+    + '.ux-cquota{margin-left:auto;font-size:11px;font-weight:700;color:var(--gold2)}.ux-cquota.cool{color:#ff9b93}'
+    + '.ux-cx{min-width:24px;min-height:24px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--sub);font-size:13px;font-weight:700;cursor:pointer}.ux-cx:hover{color:#fff;background:#2d2a26}'
+    + '.ux-rxrow{display:flex;align-items:center;justify-content:space-between;gap:4px}'
+    + '.ux-rbtn{flex:1;min-width:34px;min-height:34px;padding:0 4px;border:1px solid var(--line);border-radius:5px;background:#25221e;color:var(--ink);font-size:16px;font-weight:700;line-height:1;cursor:pointer}'
+    + '.ux-rbtn:hover:not(:disabled){border-color:var(--gold2);background:#332e27}.ux-rbtn:disabled{opacity:.35;cursor:not-allowed}'
+    + '.ux-cform{display:flex;gap:6px}'
+    + '.ux-cin{flex:1;min-width:0;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:5px;background:#121110;color:#fff;font-size:13.5px;outline:none}'
+    + '.ux-cin:focus{border-color:var(--gold2)}.ux-cin:disabled{opacity:.45;cursor:not-allowed}'
+    + '.ux-csend{min-height:36px;padding:0 12px;border:0;border-radius:5px;background:var(--gold);color:#17130a;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap}'
+    + '.ux-csend:hover:not(:disabled){background:var(--gold2)}.ux-csend:disabled{opacity:.4;cursor:not-allowed}'
     + 'body.home .ux-rbar{display:none!important}'
     + '.ux-pop{width:min(480px,100%);gap:10px}'
     + '.ux-sum{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:3px;background:#1e1c1a;font-size:13px;color:var(--sub)}'
@@ -1089,7 +1273,7 @@
     + '.ux-inst-prev b{display:block;font-size:15px;color:#fff}.ux-inst-prev small{font-size:12px;color:var(--sub)}'
     + '.ux-inst-steps{width:100%;margin:0;padding:12px 14px 12px 28px;border:1px solid var(--line);border-radius:4px;background:#1e1c1a;text-align:left;font-size:13px;line-height:1.65;color:#dad6cc;display:grid;gap:4px}'
     + '.ux-inst-steps b{color:var(--gold2)}'
-    + '@media (max-width:480px){.hdr-acts{gap:2px}.hbtn{padding:0 6px;min-height:32px;font-size:11.5px;gap:3px}.hbtn.ic{min-width:32px;padding:0 6px}.ux-rlbl{display:none}.ux-rbar{right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}}';
+    + '@media (max-width:480px){.hdr-acts{gap:2px}.hbtn{padding:0 6px;min-height:32px;font-size:11.5px;gap:3px}.hbtn.ic{min-width:32px;padding:0 6px}.ux-rbar{right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}.ux-chat-body{font-size:20px}.ux-chat-card.emoji .ux-chat-body{font-size:28px}}';
 
   /* ---------- 홈 화면 바로가기 아이콘 만들기 (PWA 설치 · 기기별 안내) ---------- */
   var deferredInstall = null, installBound = false;
@@ -1233,14 +1417,14 @@
   }
 
   var api = {
-    GAMES: GAMES, REACTS: REACTS, PAUSE_MAX_MS: PAUSE_MAX_MS, AVATARS: AVATARS,
+    GAMES: GAMES, REACTS: REACTS, PAUSE_MAX_MS: PAUSE_MAX_MS, CHAT_LIMIT: CHAT_LIMIT, CHAT_WINDOW_MS: CHAT_WINDOW_MS, AVATARS: AVATARS,
     todayKst: todayKst, dailySeed: dailySeed,
     getStats: getStats, recordResult: recordResult,
     getDaily: getDaily, markDaily: markDaily,
     getAvatar: getAvatar, setAvatar: setAvatar, validAv: validAv, aiAvatar: aiAvatar, avatarSvg: avatarSvg, avatarHtml: avatarHtml, avatarPickerHtml: avatarPickerHtml,
     sfx: sfx, muted: muted, toggleMute: toggleMute,
     setTurnAlert: setTurnAlert,
-    bindRoom: bindRoom, unbindRoom: unbindRoom, sendReact: sendReact, showReact: showReact, showToast: showToast,
+    bindRoom: bindRoom, unbindRoom: unbindRoom, sendReact: sendReact, showReact: showReact, sendChat: sendChat, showChat: showChat, chatQuota: chatQuota, resetChatQuota: resetChatQuota, showToast: showToast,
     isPaused: isPaused, syncPauseContext: syncPauseContext, requestPause: requestPause, resumePause: resumePause, setPauseHandler: setPauseHandler, resetPauseState: resetPauseState,
     isInstalled: isInstalled, canNativeInstall: canNativeInstall, promptInstall: promptInstall, syncInstallBtns: syncInstallBtns,
     copyShare: copyShare,

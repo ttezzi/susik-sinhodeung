@@ -485,10 +485,10 @@ body.watch.ctl:not(.noset) .set{display:grid}
   </div>
   <div class="rpan" data-rpan="link" hidden>
     <ul>
-      <li><b>둘이하기</b> · <b>혼자하기(AI 대전 · 퍼즐)</b>를 지원해요. 판 크기(7×7·8×8·9×9), 맵 모양(6종), 벽 개수(없음~10개·랜덤)를 고를 수 있어요.</li>
-      <li>라운드 첫 차례에는 새 색 1개, 그 뒤로는 <b>이전 차례에 1개만 놓인 색의 짝을 먼저 맞추고 새 색 1개</b>를 놓아요(새 색 2개 불가).</li>
-      <li>같은 색 말은 가로·세로 이웃 칸으로 <b>양 끝 말 포함 6칸 이상</b> 길로 겹치지 않게 이을 수 있어야 해요.</li>
-      <li>불가능하다고 보면 <b>불가능 선언</b> → 방금 놓은 사람이 5분 안에 모든 색을 이어 증명하면 증명자 1점, 실패하면 선언자 1점. <b>3점 선취</b>로 우승해요.</li>
+      <li><b>둘이하기</b> · <b>혼자하기(AI 대전 · 퍼즐)</b>를 지원해요. 판 크기(7×7·8×8·9×9·10×10), 맵 모양(10종·랜덤), 벽 개수(없음~10개·랜덤)를 고를 수 있어요.</li>
+      <li>라운드 첫 차례에는 새 색 1개, 그 뒤로는 <b>이전 차례에 1개만 놓인 색의 짝을 먼저 맞추고 새 색 1개</b>를 놓아요(새 색 2개 불가). 빈 칸을 한 번 눌러 미리 보고, <b>같은 칸을 한 번 더 누르면 즉시 확정</b>돼요.</li>
+      <li>같은 색 말(A~N)은 가로·세로 이웃 칸으로 <b>양 끝 말 포함 6칸 이상</b> 길로 겹치지 않게 이을 수 있어야 해요.</li>
+      <li>불가능하다고 보면 <b>불가능 선언</b> → 상대에게 안내 팝업이 뜨고 확인 후 5분 안에 모든 색을 이어 증명하면 증명자 1점, 실패하면 선언자 1점. <b>3점 선취</b>로 우승해요.</li>
     </ul>
   </div>
   <div class="rpan" data-rpan="word" hidden>
@@ -524,18 +524,18 @@ body.watch.ctl:not(.noset) .set{display:grid}
     </ul>
   </div>
 </section>
-<footer class="ver">최근 배포: 2026-12-11 13:56 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-11 16:45 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261211-1356"></script>
-<script src="ux.js?v=20261211-1356"></script>
-<script src="link.js?v=20261211-1356"></script>
-<script src="word.js?v=20261211-1356"></script>
-<script src="poker.js?v=20261211-1356"></script>
-<script src="wall.js?v=20261211-1356"></script>
-<script src="omok.js?v=20261211-1356"></script>
+<script src="net.js?v=20261211-1645"></script>
+<script src="ux.js?v=20261211-1645"></script>
+<script src="link.js?v=20261211-1645"></script>
+<script src="word.js?v=20261211-1645"></script>
+<script src="poker.js?v=20261211-1645"></script>
+<script src="wall.js?v=20261211-1645"></script>
+<script src="omok.js?v=20261211-1645"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -860,8 +860,8 @@ function renderList(){
   const fltBar=`<div class="lflt">${flts.map(([k,lab])=>`<button type="button" class="chip${listFilter===k?' on':''}" data-lflt="${k}">${lab}${cntBy[k]?`<em>${cntBy[k]}</em>`:''}</button>`).join('')}</div>`;
   const rows=rooms.map(r=>{
     const full=r.n>=r.max,can=r.st==='wait'&&!full,gk=kindOf(r),gm=GAME_META[gk]||GAME_META.math;
-    const shMap=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
-    const lkN=r.L===9?9:r.L===8?8:7,lkSh=shMap[r.sh]&&r.sh!=='sq'?' · '+shMap[r.sh]:'',lkW=r.lv===-1?'랜덤':(r.lv>0&&r.lv<=12?r.lv+'개':'없음');
+    const shMap=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',hshape:'H형',ushape:'U형',lshape:'L형',stair:'계단형',twin:'쌍기둥',rnd:'랜덤'};
+    const lkN=[8,9,10].includes(r.L)?r.L:7,lkSh=shMap[r.sh]&&r.sh!=='sq'?' · '+shMap[r.sh]:'',lkW=r.lv===-1?'랜덤':(r.lv>0&&r.lv<=12?r.lv+'개':'없음');
     const hostBadge=`${avHtml(r.av,r.host,'xs')} 방장 ${esc(r.host)}`;
     const desc=r.kind==='omok'?`15×15 · 단계 ${[1,2,3].includes(r.lim)?r.lim:2}분 · ${hostBadge}`
       :r.kind==='wall'?`7×7 · 차례 ${[1,2,3].includes(r.lim)?r.lim:2}분 · ${hostBadge}`
@@ -988,7 +988,7 @@ function syncMakeUi(){
   const go=$('mkGoBtn');if(go)go.textContent=isSolo?'게임 시작':'방 만들기';
   const sum=$('mkSumTxt');
   if(sum){
-    const shLab={sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
+    const shLab=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',hshape:'H형',ushape:'U형',lshape:'L형',stair:'계단형',twin:'쌍기둥',rnd:'랜덤'};
     const diffLab={easy:'쉬움',normal:'보통',hard:'어려움'};
     const modeTxt=isMath?({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기'})[mk.kind]
       :isLk?({online:'둘이하기',ai:'AI 대전',puzzle:'퍼즐'})[mk.lkMode]
@@ -1030,7 +1030,8 @@ function renderMake(){
   }
   const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
   const gm=GAME_META[mk.game]||GAME_META.math;
-  const shLab={sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',rnd:'랜덤'};
+  const shLab=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',hshape:'H형',ushape:'U형',lshape:'L형',stair:'계단형',twin:'쌍기둥',rnd:'랜덤'};
+  const shOrder=Object.keys(shLab);
   const lkModeLab={online:'둘이하기',ai:'혼자하기 · AI 대전',puzzle:'혼자하기 · 퍼즐'};
   const wdModeLab={online:'여러 명이 하기',ai:'혼자하기 · AI 대전'};
   const wlModeLab={online:'온라인 대전 (2~3명)',ai:'혼자하기 · AI 대전'};
@@ -1052,8 +1053,8 @@ function renderMake(){
         <div class="pick" id="mkOmMode" hidden><b>플레이 방식</b><span class="srow">${chips('omMode',['online','ai'],v=>omModeLab[v])}</span></div>
         <div class="pick" id="mkMax" hidden><b>최대 인원</b><span class="srow">${chips('max',[2,3,4,5,6,7,8],v=>v+'명')}</span></div>
         <div class="pick" id="mkDiff" hidden><b>AI 난이도</b><span class="srow">${chips('diff',['easy','normal','hard'],v=>diffLab[v])}</span></div>
-        <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8,9],v=>v+'×'+v)}</span></div>
-        <div class="pick" id="mkSh" hidden><b>맵 모양</b><span class="srow">${chips('sh',['sq','oct','plus','ring','notch','rnd'],v=>shLab[v])}</span></div>
+        <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8,9,10],v=>v+'×'+v)}</span></div>
+        <div class="pick" id="mkSh" hidden><b>맵 모양</b><span class="srow">${chips('sh',shOrder,v=>shLab[v])}</span></div>
         <div class="pick" id="mkNb" hidden><b>벽 개수</b><span class="srow">${chips('nb',[0,2,4,6,8,10,-1],v=>v===-1?'랜덤':v?v+'개':'없음')}</span></div>
         <div class="pick" id="mkPkR" hidden><b>라운드 수</b><span class="srow">${chips('pkR',[3,5,7],v=>v+'라운드')}</span></div>
         <div class="pick" id="mkPkMem" hidden><b>암기 시간</b><span class="srow">${chips('pkMem',[15,20,30],v=>v+'초')}</span></div>
@@ -2438,7 +2439,7 @@ $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDe
 document.addEventListener('keydown',e=>{
   if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
   if(e.key==='Escape'){const qp=$('qrPop');if(qp&&!qp.hidden){qp.hidden=true;return}const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const ip=$('uxInstallPop');if(ip&&!ip.hidden){ip.hidden=true;return}const sp=$('uxStatsPop');if(sp&&!sp.hidden){sp.hidden=true;return}const dp=$('uxDailyPop');if(dp&&!dp.hidden){dp.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
-  if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
+  if(e.target&&e.target.tagName==='INPUT'){if(e.target.id==='uxChatIn')return;if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
   if(e.ctrlKey||e.metaKey||e.altKey||!inputPhase())return;
   const map={'-':'−','*':'×','x':'×','X':'×','/':'÷','ArrowLeft':'left','ArrowRight':'right'};
   const k=map[e.key]||e.key;
