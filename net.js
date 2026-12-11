@@ -297,7 +297,7 @@
         if (closed) return;
         var ev = { id: me + '_' + Date.now() + '_' + Math.floor(Math.random() * 1000), from: me, d: data };
         var raw = JSON.stringify(ev);
-        clients.forEach(function (c) { if (c.connected) c.publish(base + EVENT, raw, { qos: 0, retain: false }); });
+        clients.forEach(function (c) { if (c.connected) c.publish(base + EVENT, raw, { qos: 1, retain: false }); });
       },
       onEvent: function (cb) {
         var l = { cb: cb };

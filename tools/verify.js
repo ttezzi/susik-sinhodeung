@@ -676,13 +676,17 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const qLater = SSDUX.chatQuota(Date.now() + 61000);
   SSDUX.unbindRoom();
   SSDUX.resetChatQuota();
-  ok('온라인 채팅·리액션(접힘 토글 · 1분당 3회 제한 · 아이디 유지 + 큰 강조 스타일)이 적용되어 있다',
+  ok('온라인 채팅·리액션(접힘 토글 · 1분당 3회 제한 · 아이디 유지 + 큰 강조 스타일 · 버블링/숨김 방어)이 적용되어 있다',
     SSDUX.CHAT_LIMIT === 3 && SSDUX.CHAT_WINDOW_MS === 60000
     && ch1 === true && ch2 === true && ch3 === true && ch4 === false
     && emittedEvs.length === 3 && emittedEvs[0].t === 'chat' && emittedEvs[1].t === 'rx'
     && qNow.left === 0 && qNow.waitSec > 0 && qLater.left === 3
     && uxSrc.includes('ux-chat-card') && uxSrc.includes('ux-chat-id') && uxSrc.includes('ux-chat-body')
-    && uxSrc.includes('data-uxchat="toggle"') && uxSrc.includes('class="ux-cpop" hidden'));
+    && uxSrc.includes('data-uxchat="toggle"') && uxSrc.includes('class="ux-cpop" hidden')
+    && uxSrc.includes('.ux-rbar[hidden]{display:none!important}')
+    && uxSrc.includes('.ux-ctog>*{pointer-events:none}')
+    && uxSrc.includes('if (e.stopPropagation) e.stopPropagation();')
+    && !uxSrc.includes('tg.innerHTML ='));
 
   // 테두리 없는 새 로고 · 24종 데빌 캐릭터 아바타 선택 및 전 게임(6종) 표시 검증
   const avList = SSDUX.AVATARS || [];

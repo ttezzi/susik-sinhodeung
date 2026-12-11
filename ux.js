@@ -901,7 +901,8 @@
     if (tg) {
       tg.classList.toggle('open', chatOpen);
       tg.classList.toggle('cool', q.left <= 0);
-      tg.innerHTML = '<span class="ux-ctog-ic" aria-hidden="true">💬</span><span class="ux-ctog-txt">채팅</span><em class="ux-ctog-cnt">' + (q.left > 0 ? (q.left + '/' + CHAT_LIMIT) : (q.waitSec + '초')) + '</em>';
+      var cntEl = tg.querySelector ? tg.querySelector('.ux-ctog-cnt') : null;
+      if (cntEl) cntEl.textContent = q.left > 0 ? (q.left + '/' + CHAT_LIMIT) : (q.waitSec + '초');
     }
     if (pop) pop.hidden = !chatOpen;
     if (qEl) {
@@ -941,9 +942,10 @@
         }).join('') + '</div>'
         + '<div class="ux-cform"><input id="uxChatIn" class="ux-cin" type="text" maxlength="' + CHAT_MAX_LEN + '" placeholder="짧은 메시지 (최대 ' + CHAT_MAX_LEN + '자)" autocomplete="off"><button type="button" class="ux-csend" data-uxchat="send">전송</button></div>'
         + '</div>'
-        + '<button type="button" class="ux-ctog" data-uxchat="toggle" aria-label="채팅 열기"></button>';
+        + '<button type="button" class="ux-ctog" data-uxchat="toggle" aria-label="채팅 열기"><span class="ux-ctog-ic" aria-hidden="true">💬</span><span class="ux-ctog-txt">채팅</span><em class="ux-ctog-cnt"></em></button>';
       document.body.appendChild(bar);
       bar.addEventListener('click', function (e) {
+        if (e.stopPropagation) e.stopPropagation();
         if (!e.target || !e.target.closest) return;
         var rx = e.target.closest('[data-uxrx]');
         if (rx && !rx.disabled) { sendReact(rx.dataset.uxrx); return; }
@@ -975,7 +977,7 @@
       if (document.addEventListener) {
         document.addEventListener('click', function (e) {
           if (!chatOpen) return;
-          if (e.target && e.target.closest && e.target.closest('#uxReactBar')) return;
+          if (e.target && ((bar.contains && bar.contains(e.target)) || (e.target.closest && e.target.closest('#uxReactBar')))) return;
           setChatOpen(false);
         });
       }
@@ -1030,7 +1032,8 @@
     }
     updateReactBar();
   }
-  function unbindRoom() {
+  function unbindRoom(room) {
+    if (room && activeRoom && activeRoom !== room) return;
     if (unsubEv) { try { unsubEv(); } catch (e) {} unsubEv = null; }
     if (unsubPause) { try { unsubPause(); } catch (e) {} unsubPause = null; }
     activeRoom = null;
@@ -1228,7 +1231,9 @@
     + '.ux-toast.out{opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .25s}'
     + '@keyframes uxpop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}'
     + '.ux-rbar{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));right:12px;z-index:48;display:flex;flex-direction:column;align-items:flex-end;gap:8px}'
+    + '.ux-rbar[hidden]{display:none!important}'
     + '.ux-ctog{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border-radius:99px;background:linear-gradient(180deg,#2c2720,#1c1916);border:1px solid var(--gold);color:#f3e7ca;font-size:13px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.5);cursor:pointer}'
+    + '.ux-ctog>*{pointer-events:none}'
     + '.ux-ctog:hover,.ux-ctog.open{border-color:var(--gold2);color:#fff;background:linear-gradient(180deg,#3a3126,#241f1a)}'
     + '.ux-ctog.cool{border-color:var(--line);color:var(--sub);opacity:.82}'
     + '.ux-ctog-ic{font-size:15px;line-height:1}.ux-ctog-cnt{font-style:normal;font-size:11px;font-weight:800;padding:1px 6px;border-radius:99px;background:rgba(213,172,78,.2);color:var(--gold2)}'
