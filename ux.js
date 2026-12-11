@@ -19,6 +19,7 @@
   var REACTS = ['👏', '🤔', '😱', '🔥', '😎', 'GG'];
   var STATS_KEY = 'ssd-stats-v1';
   var DAILY_KEY = 'ssd-daily-v1';
+  var PREFS_KEY = 'ssd-prefs-v1';
   var MUTE_KEY = 'ssd-mute';
   var AVATAR_KEY = 'ssd-av';
   var PAUSE_KEY = 'ssd-pause-v1';
@@ -26,6 +27,8 @@
   var CHAT_LIMIT = 3;
   var CHAT_WINDOW_MS = 60000;
   var CHAT_MAX_LEN = 30;
+  var LINK_SHAPES = { sq: '사각형', oct: '팔각형', plus: '십자형', ring: '도넛형', notch: '모래시계', hshape: 'H형', ushape: 'U형', lshape: 'L형', stair: '계단형', twin: '쌍기둥', rnd: '랜덤' };
+  var DIFF_LAB = { easy: '쉬움', normal: '보통', hard: '어려움' };
 
   /* ---------- 24종 데빌 캐릭터 아바타 (남/여 · 귀여운/무서운/웃긴/시크) ---------- */
   var AVATARS = [
@@ -384,8 +387,11 @@
     return { today: today, done: done, streak: streak, best: +d.best || 0, lastDate: d.lastDate || '' };
   }
 
-  function markDaily(game, note) {
+  function markDaily(game, note, dateStr) {
     var today = todayKst();
+    if (dateStr !== undefined && dateStr !== null && String(dateStr) !== today) {
+      return getDaily();
+    }
     var cur = getDaily();
     var firstToday = Object.keys(cur.done).length === 0;
     cur.done[game] = note || '완료';
@@ -398,6 +404,149 @@
     lsSet(DAILY_KEY, { date: today, done: cur.done, streak: streak, best: best, lastDate: cur.lastDate });
     syncHeaderBadges();
     return getDaily();
+  }
+
+  /* ---------- 6종 솔로·AI 마지막 사용 설정 & 최근 게임 기억 (온라인·비밀·데일리 제외) ---------- */
+  function pickIn(val, list, def) {
+    return list.indexOf(val) >= 0 ? val : def;
+  }
+  function sanitizeSoloEntry(game, mode, cfg, opts) {
+    if (opts && (opts.online || opts.daily || opts.secret || opts.pw || opts.ph)) return null;
+    var c = cfg && typeof cfg === 'object' ? cfg : {};
+    if (c.online || c.daily || c.dailyDate || c.dailySeed || c.secret || c.pw || c.ph || c.pwOn) return null;
+    if (game === 'math') {
+      if (mode !== 'solo') return null;
+      var L = pickIn(+c.L, [5, 6, 7, 8, 9], 6);
+      var lv = pickIn(+c.lv, [1, 2, 3, 4], 1);
+      if (lv === 4 && L < 7) lv = 3;
+      var soloLim = pickIn(+c.soloLim, [0, 1, 2, 3, 4, 5], 3);
+      return { game: 'math', mode: 'solo', cfg: { L: L, lv: lv, soloLim: soloLim } };
+    }
+    if (game === 'link') {
+      if (mode !== 'ai' && mode !== 'puzzle') return null;
+      var bn = pickIn(+c.bn, [7, 8, 9, 10], 7);
+      var sh = LINK_SHAPES[c.sh] ? c.sh : 'sq';
+      var nb = pickIn(+c.nb, [0, 2, 4, 6, 8, 10, -1], 4);
+      var diffLk = DIFF_LAB[c.diff] ? c.diff : 'normal';
+      var limLk = pickIn(+c.lim, [3, 4, 5], 3);
+      return { game: 'link', mode: mode, cfg: { bn: bn, sh: sh, nb: nb, diff: diffLk, lim: limLk } };
+    }
+    if (game === 'word') {
+      if (mode !== 'ai') return null;
+      var maxW = pickIn(+c.max, [2, 3, 4], 3);
+      var diffW = DIFF_LAB[c.diff] ? c.diff : 'normal';
+      var limW = pickIn(+c.lim, [3, 4, 5], 3);
+      return { game: 'word', mode: 'ai', cfg: { max: maxW, diff: diffW, lim: limW } };
+    }
+    if (game === 'poker') {
+      if (mode !== 'ai') return null;
+      var maxP = pickIn(+c.max, [2, 3, 4], 2);
+      var diffP = DIFF_LAB[c.diff] ? c.diff : 'normal';
+      var rounds = pickIn(+(c.rounds !== undefined ? c.rounds : c.pkR), [3, 5, 7], 5);
+      var memSec = pickIn(+(c.memSec !== undefined ? c.memSec : c.pkMem), [15, 20, 30], 20);
+      return { game: 'poker', mode: 'ai', cfg: { max: maxP, diff: diffP, rounds: rounds, memSec: memSec } };
+    }
+    if (game === 'wall') {
+      if (mode !== 'ai') return null;
+      var maxWl = pickIn(+c.max, [2, 3], 2);
+      var diffWl = DIFF_LAB[c.diff] ? c.diff : 'normal';
+      var limWl = pickIn(+(c.lim !== undefined ? c.lim : c.wlLim), [1, 2, 3], 2);
+      return { game: 'wall', mode: 'ai', cfg: { max: maxWl, diff: diffWl, lim: limWl } };
+    }
+    if (game === 'omok') {
+      if (mode !== 'ai') return null;
+      var diffOm = DIFF_LAB[c.diff] ? c.diff : 'normal';
+      var limOm = pickIn(+(c.lim !== undefined ? c.lim : c.omLim), [1, 2, 3], 2);
+      return { game: 'omok', mode: 'ai', cfg: { diff: diffOm, lim: limOm } };
+    }
+    return null;
+  }
+  function loadPrefsStore() {
+    var raw = lsGet(PREFS_KEY, null);
+    var out = { games: {}, recent: null };
+    if (!raw || typeof raw !== 'object') return out;
+    if (raw.games && typeof raw.games === 'object') {
+      GAMES.forEach(function (gm) {
+        var g = raw.games[gm.id];
+        if (!g || typeof g !== 'object') return;
+        var clean = sanitizeSoloEntry(gm.id, g.mode, g.cfg || g);
+        if (clean) out.games[gm.id] = clean;
+      });
+    }
+    if (raw.recent && typeof raw.recent === 'object') {
+      var rec = sanitizeSoloEntry(raw.recent.game, raw.recent.mode, raw.recent.cfg || raw.recent);
+      if (rec) {
+        rec.at = +raw.recent.at || 0;
+        out.recent = rec;
+      }
+    }
+    return out;
+  }
+  function saveGamePrefs(game, mode, cfg, opts) {
+    var clean = sanitizeSoloEntry(game, mode, cfg, opts);
+    if (!clean) return null;
+    var st = loadPrefsStore();
+    st.games[game] = clean;
+    st.recent = { game: clean.game, mode: clean.mode, cfg: clean.cfg, at: Date.now() };
+    lsSet(PREFS_KEY, st);
+    return st.recent;
+  }
+  function getGamePrefs(game) {
+    var st = loadPrefsStore();
+    return st.games[game] || null;
+  }
+  function getRecentSolo() {
+    return loadPrefsStore().recent;
+  }
+  function describeSolo(entry) {
+    if (!entry || !entry.cfg) return null;
+    var c = entry.cfg, g = entry.game, m = entry.mode;
+    if (g === 'math') {
+      var limT = c.soloLim ? (c.soloLim + '분') : '제한 없음';
+      return {
+        name: '수식신호등', modeLabel: '혼자하기',
+        summary: c.L + '칸 · ' + c.lv + '단계 · ' + limT,
+        short: '솔로 · ' + c.L + '칸 · ' + c.lv + '단계'
+      };
+    }
+    if (g === 'link') {
+      var shT = c.sh !== 'sq' && LINK_SHAPES[c.sh] ? (' ' + LINK_SHAPES[c.sh]) : '';
+      var nbT = c.nb === -1 ? '랜덤' : (c.nb ? (c.nb + '개') : '없음');
+      return {
+        name: '컬러링크', modeLabel: m === 'puzzle' ? '퍼즐' : 'AI 대전',
+        summary: c.bn + '×' + c.bn + shT + ' · 벽 ' + nbT + ' · ' + DIFF_LAB[c.diff] + (m === 'ai' ? (' · ' + c.lim + '분') : ''),
+        short: (m === 'puzzle' ? '퍼즐' : 'AI') + ' · ' + c.bn + '×' + c.bn + ' · ' + DIFF_LAB[c.diff]
+      };
+    }
+    if (g === 'word') {
+      return {
+        name: '숨은낱말', modeLabel: 'AI 대전',
+        summary: c.max + '명 · ' + DIFF_LAB[c.diff] + ' · 힌트 ' + c.lim + '분',
+        short: 'AI · ' + c.max + '명 · ' + DIFF_LAB[c.diff]
+      };
+    }
+    if (g === 'poker') {
+      return {
+        name: '기억포커', modeLabel: 'AI 대전',
+        summary: c.max + '명 · ' + c.rounds + '라운드 · 암기 ' + c.memSec + '초 · ' + DIFF_LAB[c.diff],
+        short: 'AI · ' + c.max + '명 · ' + c.rounds + 'R · ' + DIFF_LAB[c.diff]
+      };
+    }
+    if (g === 'wall') {
+      return {
+        name: '벽바둑', modeLabel: 'AI 대전',
+        summary: c.max + '명 · ' + DIFF_LAB[c.diff] + ' · 차례 ' + c.lim + '분',
+        short: 'AI · ' + c.max + '명 · ' + DIFF_LAB[c.diff]
+      };
+    }
+    if (g === 'omok') {
+      return {
+        name: '포인트 오목', modeLabel: 'AI 대전',
+        summary: DIFF_LAB[c.diff] + ' · 단계 ' + c.lim + '분',
+        short: 'AI · ' + DIFF_LAB[c.diff] + ' · ' + c.lim + '분'
+      };
+    }
+    return null;
   }
 
   /* ---------- Web Audio 합성 효과음 ---------- */
@@ -1105,7 +1254,31 @@
     return el;
   }
 
-  function openStats() {
+  function openResetConfirm(onConfirm) {
+    if (typeof document === 'undefined') return;
+    var cf = ensureModal('uxConfirmPop');
+    cf.className = 'pop ux-cfpop';
+    cf.innerHTML = '<div class="popin ux-pop" role="dialog" aria-modal="true" aria-label="전적 초기화 확인">'
+      + '<p class="rttl">전적을 초기화할까요?</p>'
+      + '<small style="text-align:center;line-height:1.5">저장된 6개 게임의 승·무·패, 연승, AI 격파 기록이 모두 삭제되며 되돌릴 수 없어요.</small>'
+      + '<div class="popacts">'
+      + '<button type="button" class="go ux-danger" data-uxcf="yes">초기화하기</button>'
+      + '<button type="button" class="ghost" data-uxcf="no">취소</button>'
+      + '</div></div>';
+    cf.onclick = function (e) {
+      if (e.target === cf || (e.target.closest && e.target.closest('[data-uxcf="no"]'))) {
+        cf.hidden = true;
+        return;
+      }
+      if (e.target.closest && e.target.closest('[data-uxcf="yes"]')) {
+        cf.hidden = true;
+        if (typeof onConfirm === 'function') onConfirm();
+      }
+    };
+    cf.hidden = false;
+  }
+
+  function openStats(onReset) {
     if (typeof document === 'undefined') return;
     sfx('tap');
     var st = getStats(), dl = getDaily();
@@ -1134,9 +1307,12 @@
     el.onclick = function (e) {
       if (e.target === el || e.target.closest('[data-uxst="close"]')) { el.hidden = true; return; }
       if (e.target.closest('[data-uxst="reset"]')) {
-        lsSet(STATS_KEY, defaultStats());
-        showToast('전적이 초기화됐어요');
-        openStats();
+        openResetConfirm(function () {
+          lsSet(STATS_KEY, defaultStats());
+          showToast('전적이 초기화됐어요');
+          if (onReset) onReset();
+          openStats(onReset);
+        });
       }
     };
     el.hidden = false;
@@ -1147,7 +1323,7 @@
     sfx('tap');
     var dl = getDaily();
     var items = [
-      { id: 'math', name: '오늘의 수식신호등', desc: '6칸 · 4단계 · 전 세계 오늘의 동일 수식 맞히기' },
+      { id: 'math', name: '오늘의 수식신호등', desc: '7칸 · 4단계 · 전 세계 오늘의 동일 수식 맞히기' },
       { id: 'link', name: '오늘의 컬러링크 퍼즐', desc: '7×7 · 벽 4개 · 오늘의 동일 길잇기 퍼즐 완성' },
       { id: 'poker', name: '오늘의 기억포커', desc: '3라운드 · AI 보통 · 오늘의 동일 카드 배치 대결' }
     ];
@@ -1253,6 +1429,7 @@
     + '.ux-csend:hover:not(:disabled){background:var(--gold2)}.ux-csend:disabled{opacity:.4;cursor:not-allowed}'
     + 'body.home .ux-rbar{display:none!important}'
     + '.ux-pop{width:min(480px,100%);gap:10px}'
+    + '.ux-cfpop{z-index:60}.ux-danger{background:var(--r);color:#fff}.ux-danger:hover:not(:disabled){background:#dc4444}'
     + '.ux-sum{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:3px;background:#1e1c1a;font-size:13px;color:var(--sub)}'
     + '.ux-sum b{color:#fff;margin-left:4px}'
     + '.ux-slist{width:100%;display:grid;gap:6px}'
@@ -1426,6 +1603,7 @@
     todayKst: todayKst, dailySeed: dailySeed,
     getStats: getStats, recordResult: recordResult,
     getDaily: getDaily, markDaily: markDaily,
+    saveGamePrefs: saveGamePrefs, getGamePrefs: getGamePrefs, getRecentSolo: getRecentSolo, describeSolo: describeSolo,
     getAvatar: getAvatar, setAvatar: setAvatar, validAv: validAv, aiAvatar: aiAvatar, avatarSvg: avatarSvg, avatarHtml: avatarHtml, avatarPickerHtml: avatarPickerHtml,
     sfx: sfx, muted: muted, toggleMute: toggleMute,
     setTurnAlert: setTurnAlert,

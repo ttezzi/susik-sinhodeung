@@ -218,6 +218,12 @@ body.watch.ctl:not(.noset) .set{display:grid}
 .lc-link:hover{color:#fff}
 .lc-cta{width:100%;min-height:46px;font-size:15px}
 .lc-side-btn{width:100%;min-height:40px;justify-content:center;display:inline-flex;align-items:center}
+.lc-recent{width:100%;display:grid;gap:3px;text-align:left;padding:10px 12px;border:1px solid var(--gold);border-radius:3px;background:linear-gradient(180deg,#2d271c,#211d16);color:var(--ink)}
+.lc-recent:hover{border-color:var(--gold2);background:linear-gradient(180deg,#383022,#272219)}
+.lc-recent-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.lc-recent-top b{font-size:13.5px;color:#fff}
+.lc-recent-top em{font-style:normal;font-size:11px;font-weight:700;color:#17130a;background:var(--gold2);padding:1px 6px;border-radius:2px;flex-shrink:0}
+.lc-recent small{font-size:11.5px;color:var(--gold2);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lc-daily-box{background:#1e1c1a;border:1px solid var(--line);border-radius:3px;padding:10px 12px;display:grid;gap:6px}
 .lc-daily-hd{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;color:var(--ink)}
 .lc-daily-hd small{color:var(--sub);font-weight:400}
@@ -354,6 +360,31 @@ body.watch.ctl:not(.noset) .set{display:grid}
 }
 .math-stage{display:block}
 .math-main{min-width:0}
+@media (max-width:767px){
+  body.mathplay .topgauge{padding:calc(4px + env(safe-area-inset-top)) 10px 5px}
+  body.mathplay .tg-in{gap:3px}
+  body.mathplay .tg-meta{font-size:11px}
+  body.mathplay .tg-tm{font-size:12.5px}
+  body.mathplay .topgauge .gauge{height:6px}
+  body.mathplay .wrap{padding:6px 8px calc(10px + env(safe-area-inset-bottom))}
+  body.mathplay header{min-height:34px;margin-bottom:6px;padding-bottom:5px}
+  body.mathplay .mini{width:30px;height:30px}
+  body.mathplay .mini svg{width:30px;height:30px}
+  body.mathplay .box{padding:7px 8px 6px}
+  body.mathplay .who{font-size:14.5px;line-height:1.25;margin-bottom:5px}
+  body.mathplay .who small{font-size:11px;line-height:1.25;margin-top:1px}
+  body.mathplay .board{gap:4px}
+  body.mathplay .row{gap:4px;max-width:calc(var(--L) * 46px)}
+  body.mathplay .t{font-size:clamp(13px,calc(54vw / var(--L,6)),22px)}
+  body.mathplay .ctrl:empty{display:none}
+  body.mathplay .ctrl{margin-top:6px;gap:6px}
+  body.mathplay .bar{margin-top:6px;padding-top:5px;font-size:11.5px}
+  body.mathplay .msg{min-height:18px;margin:4px 0 3px;font-size:12.5px;line-height:1.3}
+  body.mathplay .pad{gap:5px;margin-top:2px}
+  body.mathplay .pad .k{min-height:44px;font-size:19px}
+  body.mathplay .pad .k.w1{font-size:13.5px}
+  body.mathplay .pad .k.w3{font-size:16.5px}
+}
 /* 태블릿(768px~1079px): 상하 여백을 슬림화해 한 화면에 게임판이 들어오도록 최적화 */
 @media (min-width:768px){
   .topgauge{padding:6px 18px 7px}
@@ -397,6 +428,34 @@ body.watch.ctl:not(.noset) .set{display:grid}
   .list{width:100%}
   .rm{padding:12px 14px}
 }
+@media (max-width:767px){
+  .lc-layout{gap:8px;grid-template-columns:minmax(0,1fr)}
+  .lc-side{display:contents}
+  .lc-user{padding:6px 10px}
+  .lc-side-btn[data-act="ldaily"]{display:none}
+  .lc-daily-box,.lc-side-btn[data-act="install"]{order:1}
+  .lc-tiles{gap:6px;padding:8px}
+  .lc-tile{padding:8px 5px;gap:4px;min-height:94px}
+  .lc-tab{padding:11px 9px}
+  .lc-recent{padding:7px 10px}
+  .mk-phdr .mk-acts{flex-direction:column;align-items:stretch;flex-shrink:0}
+  .mk-phdr .mkstep{display:none}
+  body:has([data-act="sstart"]) .pad{display:none}
+}
+.lesson{width:min(376px,92vw);margin:auto;padding:20px 16px;background:var(--panel);color:var(--ink);border:1px solid var(--gold);border-radius:10px;text-align:center;max-height:90dvh}
+.lesson::backdrop{background:#000b}
+.lesson form{display:grid;gap:9px}
+.lesson strong{font-size:18px;color:var(--gold2)}
+.lesson small{font-size:12px;color:var(--sub)}
+.lessonEx{padding:16px 4px;background:#161515;border-radius:5px;font-size:19px;font-weight:700;color:#f6dfae}
+.lesson p{margin:3px 0;font-size:14px;line-height:1.55}
+.lesson [role=status]:empty{display:none}
+.lesson [role=status]{color:var(--gold2)}
+.lesson button{min-height:43px}
+.mk-acts [data-practice]{white-space:nowrap;min-height:32px}
+.t:is(.g,.y,.r){position:relative}
+.t:is(.g,.y,.r)::after{position:absolute;right:2px;bottom:1px;font:900 clamp(8px,1.9vw,11px)/1 sans-serif}
+.t.g::after{content:"✓"}.t.y::after{content:"↔"}.t.r::after{content:"×"}
 </style>
 </head>
 <body class="home">
@@ -476,7 +535,7 @@ body.watch.ctl:not(.noset) .set{display:grid}
   </div>
   <div class="rpan" data-rpan="math" hidden>
     <ul>
-      <li>숨은 <b>참인 수식</b>을 6번 안에 맞히면 성공이에요. (<span class="dot" style="background:var(--g)"></span><b>초록</b> 자리·기호 일치 / <span class="dot" style="background:var(--y)"></span><b>노랑</b> 다른 자리 / <span class="dot" style="background:var(--r)"></span><b>빨강</b> 없음)</li>
+      <li>숨은 <b>참인 수식</b>을 6번 안에 맞히면 성공이에요. (<span class="dot" style="background:var(--g)"></span><b>초록 ✓</b> 자리·기호 일치 / <span class="dot" style="background:var(--y)"></span><b>노랑 ↔</b> 다른 자리 / <span class="dot" style="background:var(--r)"></span><b>빨강 ×</b> 없음)</li>
       <li><b>=</b>는 한 번만, 수식은 = 의 한쪽에만 쓰고 반대쪽은 숫자 하나예요. (7+5=12 ○, 12=7+5 ○, 3+4=6+1 ✕)</li>
       <li>추측은 식이 성립하지 않아도 채점되며, 초록으로 맞힌 칸은 다음 줄에 자동 입력돼요. 4단계 설정 시 1~4단계 문제가 모두 출제돼요.</li>
       <li><b>둘이하기</b>는 한 단계 결과가 두 사람이 모두 마쳤을 때 함께 열려요. <b>여러 명이 하기</b>는 적은 횟수 → 짧은 시간 순으로 우승해요.</li>
@@ -524,18 +583,18 @@ body.watch.ctl:not(.noset) .set{display:grid}
     </ul>
   </div>
 </section>
-<footer class="ver">최근 배포: 2026-12-11 19:08 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-12 08:22 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261211-1908"></script>
-<script src="ux.js?v=20261211-1908"></script>
-<script src="link.js?v=20261211-1908"></script>
-<script src="word.js?v=20261211-1908"></script>
-<script src="poker.js?v=20261211-1908"></script>
-<script src="wall.js?v=20261211-1908"></script>
-<script src="omok.js?v=20261211-1908"></script>
+<script src="net.js?v=20261212-0822"></script>
+<script src="ux.js?v=20261212-0822"></script>
+<script src="link.js?v=20261212-0822"></script>
+<script src="word.js?v=20261212-0822"></script>
+<script src="poker.js?v=20261212-0822"></script>
+<script src="wall.js?v=20261212-0822"></script>
+<script src="omok.js?v=20261212-0822"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -549,14 +608,41 @@ const LENS=[5,6,7,8,9],LIMS=[3,4,5],SOLO_LIMS=[0,1,2,3,4,5],TRIES=6,NAMES=['A','
 const KEYS=['1','2','3','4','5','6','7','8','9','0','+','−','×','÷','='];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let L=6,lv=1,soloLim=3,soloStepAt=0,soloGid=0,localGid=0,mode='home',streak=0,cur=[],sel=0;
+let L=6,lv=1,soloLim=3,soloStepAt=0,soloKey='',localGid=0,mode='home',streak=0,cur=[],sel=0,dailyMathDate='',dailyMathSaved=null;
 let P=[],turn=0,phase='play',setIdx=0,passTo='play';
 const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1,joinAt:0,shownR:0};
 let myName='',afterName=null,avFilter='all';try{myName=(localStorage.getItem('ssd-name')||'').slice(0,8)}catch(e){}
 const myAv=()=>window.SSDUX&&SSDUX.getAvatar?SSDUX.getAvatar():'d01';
 const avHtml=(id,seed,cls)=>window.SSDUX&&SSDUX.avatarHtml?SSDUX.avatarHtml(id,seed,cls):'';
 try{const t=JSON.parse(localStorage.getItem('ssd-set')||'{}');if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;if(LV[lv].min&&L<LV[lv].min)lv=3;if(SOLO_LIMS.includes(t.soloLim))soloLim=t.soloLim;streak=t.streak||0}catch(e){}
-function save(){try{localStorage.setItem('ssd-set',JSON.stringify({L,lv,soloLim,streak}))}catch(e){}}
+function makeSoloKey(){
+  const id=window.crypto?.randomUUID?.() || Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+  return 'solo-'+id;
+}
+function loadNormalMathSet(){
+  let sL=L,sLv=lv,sLim=soloLim;
+  try{
+    const t=JSON.parse(localStorage.getItem('ssd-set')||'null');
+    if(t&&typeof t==='object'){
+      if(LENS.includes(t.L))sL=t.L;
+      if(LV[t.lv])sLv=t.lv;
+      if(LV[sLv].min&&sL<LV[sLv].min)sLv=3;
+      if(SOLO_LIMS.includes(t.soloLim))sLim=t.soloLim;
+    }
+  }catch(e){}
+  return {L:sL,lv:sLv,soloLim:sLim};
+}
+function restoreDailyMathSet(){
+  if(dailyMathSaved){
+    if(LENS.includes(dailyMathSaved.L))L=dailyMathSaved.L;
+    if(LV[dailyMathSaved.lv])lv=dailyMathSaved.lv;
+    if(LV[lv].min&&L<LV[lv].min)lv=3;
+    if(SOLO_LIMS.includes(dailyMathSaved.soloLim))soloLim=dailyMathSaved.soloLim;
+    dailyMathSaved=null;
+  }
+  dailyMathDate='';
+}
+function save(){try{const base=dailyMathDate&&dailyMathSaved?dailyMathSaved:{L,lv,soloLim};localStorage.setItem('ssd-set',JSON.stringify({L:base.L,lv:base.lv,soloLim:base.soloLim,streak}))}catch(e){}}
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 
 function calc(nums,ops){
@@ -682,7 +768,8 @@ function renderSettings(){
   const c=LV[lv];
   $('lvDesc').textContent=`${L}칸 · ${lv}단계 ${c.name} · 기호 ${c.ops.join(' ')} · 예) ${c.ex}`+(lv>1?` · 1~${lv}단계 출제`:'')+(lv===4?' (7칸 이상)':'')+(mode==='race'||mode==='online'?` · 단계마다 ${curLim}분`:mode==='solo'?(curLim?` · 단계마다 ${curLim}분`:' · 시간 제한 없음'):'')+(guest?' · 방장이 정한 설정':'');
 }
-function tilesDone(g,res,lit){let h='';for(let i=0;i<L;i++){const r=res?res[i]:'';h+=`<div class="t ${r||'f wait'}${lit&&r?' lit':''}" style="animation-delay:${i*170}ms">${esc(g[i]||'')}</div>`}return h}
+const SCORE_LABELS={g:'자리 일치',y:'다른 자리',r:'없음'};
+function tilesDone(g,res,lit){let h='';for(let i=0;i<L;i++){const r=res?res[i]:'';h+=`<div class="t ${r||'f wait'}${lit&&r?' lit':''}" ${r?'role="img" aria-label="'+esc(g[i]||'')+' '+SCORE_LABELS[r]+'"':''} style="animation-delay:${i*170}ms">${esc(g[i]||'')}</div>`}return h}
 function tilesInput(){let h='';const k=greens();for(let i=0;i<L;i++){const ch=cur[i]||'';h+=`<button type="button" class="t${ch?' f':''}${ch&&k[i]===ch?' pre':''}${i===sel?' sel':''}" data-cell="${i}" aria-label="${i+1}번 칸">${esc(ch)}</button>`}return h}
 function tilesEmpty(){return '<div class="t"></div>'.repeat(L)}
 function boardRows(gs,rs,inputOn,lastRow){
@@ -711,6 +798,7 @@ async function keepAwake(){
   wlBusy=false;
 }
 document.addEventListener('visibilitychange',keepAwake);
+let prevMode='home',needTopScroll=false;
 function syncChrome(){
   keepAwake();
   const b=document.body.classList;let set='no';
@@ -731,6 +819,8 @@ function syncChrome(){
     ||(mode==='race'&&!RC.view&&!!rv&&!RC.wait&&rv.inMe&&!RC.pausedAt&&['run','end'].includes(rv.phase));
   b.toggle('mathplay',inMathPlay);
   const inPlay=!['home','name','list'].includes(mode);
+  if(inPlay&&prevMode!==mode)needTopScroll=true;
+  prevMode=mode;
   b.toggle('inplay',inPlay);
   b.toggle('home',mode==='home');if(document.documentElement.classList)document.documentElement.classList.toggle('home-ptr',mode==='home');b.toggle('naming',mode==='name'||mode==='list');b.toggle('noset',set==='no');b.toggle('roset',set==='ro');
   if(mode==='home')renderHomeQr();
@@ -792,6 +882,62 @@ function bdRooms(){
   return Object.keys(m).map(c=>{const q=m[c].q;return {code:c,kind:q.kind==='race'?'race':q.kind==='link'?'link':q.kind==='word'?'word':q.kind==='poker'?'poker':q.kind==='wall'?'wall':q.kind==='omok'?'omok':'online',rn:String(q.rn||'게임방').slice(0,14),host:String(q.host||'').slice(0,8),av:typeof q.av==='string'?q.av.slice(0,6):'',n:Math.max(0,Math.min(8,+q.n||0)),max:Math.max(2,Math.min(8,+q.max||2)),L:+q.L,lv:+q.lv,sh:typeof q.sh==='string'?q.sh.slice(0,8):'sq',lim:+q.lim,ph:typeof q.ph==='string'?q.ph.slice(0,12):'',st:q.st==='play'?'play':'wait'}})
     .sort((a,b)=>(a.st===b.st?0:a.st==='wait'?-1:1)||(a.rn<b.rn?-1:a.rn>b.rn?1:0)||(a.code<b.code?-1:1));
 }
+/* 게임 설정에서 전적과 타이머 없이 핵심 규칙 한 가지씩 체험한다. */
+const practice={
+  math:['7 + 5 = 1 2','첫 추측에서 숫자 5가 노란색이에요. 다음에는 어떻게 할까요?',
+    ['5를 같은 칸에 넣어요','5를 다른 칸에 넣어요','5를 빼고 만들어요'],1,
+    '노랑은 다른 자리에 있다는 뜻이에요. 초록이면 그 자리를 유지하고, 빨강이면 그 기호가 더 필요하지 않아요.'],
+  link:['A　·　·　·　·　A','두 A 사이에 빈칸이 네 개예요. 직선으로 이으면 길이는 몇 칸일까요?',
+    ['6칸','4칸','5칸'],0,
+    '양 끝의 말도 길이에 포함해요. 같은 색끼리 6칸 이상, 상하좌우로만 잇고 다른 길과 겹치지 않게 해요.'],
+  word:['힌트 1개　·　96점','첫 힌트가 96점을 받았어요. 이제 어떤 일이 일어날까요?',
+    ['숨은 낱말이 공개돼요','다음 힌트를 적어요','이 힌트가 공개돼요'],2,
+    '95점 이상이면 힌트가 바로 공개돼요. 공격자는 공개된 힌트를 보고 숨은 낱말을 맞혀요.'],
+  poker:['공유 카드　♠7　♥7　♣K','어떤 두 장을 골라야 가장 강한 족보가 될까요?',
+    ['♠A　♦A','♦7　♣7','♠K　♥K'],1,
+    '7 네 장을 모으면 포카드예요. K 두 장으로 만드는 풀하우스와 A 두 장으로 만드는 투페어를 모두 이겨요.'],
+  wall:['○ 원형 말　　□ 사각 말','벽이나 다른 말이 없는 중앙에서 오른쪽 한 칸, 위로 한 칸 꺾어 이동할 수 있는 말은?',
+    ['○ 원형 말','□ 사각 말','두 말 모두'],0,
+    '원형 말은 한 칸 이동한 뒤 직각으로 한 번 더 갈 수 있어요. 사각 말은 직선으로만 1~2칸 이동해요. 이동 후에는 말 옆에 벽을 세워요.'],
+  omok:['나　4 pt　　상대　4 pt','내가 세 점을 고른 라운드예요. 한 점에 똑같이 4점을 걸면 누구 돌이 놓일까요?',
+    ['내 돌','빈칸으로 유지','상대 돌'],2,
+    '동점이면 점을 고르지 않은 쪽이 가져가요. 내가 출제했다면 상대보다 1점 이상 더 걸어야 해요.']
+};
+function practiceButton(game){
+  return `<button type="button" class="ghost sm" data-practice="${game}">한 문제로 배우기</button>`;
+}
+function openPractice(game){
+  const [example,question,answers,correct,why]=practice[game];
+  const dialog=document.createElement('dialog');
+  dialog.className='lesson';
+  dialog.setAttribute('aria-labelledby','lessonTitle');
+  dialog.innerHTML=`<form method="dialog"><strong id="lessonTitle">${GAME_META[game].name} 연습</strong>
+    <small>시간 제한 없음 · 전적에 미반영</small>
+    <div class="lessonEx">${example}</div>
+    <p>${question}</p>
+    ${answers.map((a,i)=>`<button type="button" class="ghost" data-answer="${i}">${a}</button>`).join('')}
+    <p role="status"></p><button class="new">설정으로 돌아가기</button></form>`;
+  document.body.appendChild(dialog);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.addEventListener('click',e=>{
+    const choice=e.target.closest('[data-answer]');
+    if(!choice)return;
+    const good=+choice.dataset.answer===correct;
+    const result=dialog.querySelector('[role="status"]');
+    if(good){
+      choice.className='go';
+      dialog.querySelectorAll('[data-answer]').forEach(b=>b.disabled=b!==choice);
+      result.textContent='정답이에요! '+why;
+    }else{
+      choice.disabled=true;
+      result.textContent='아쉬워요. 다른 답을 골라 보세요.';
+    }
+    result.scrollIntoView({block:'nearest'});
+  });
+  dialog.showModal();
+}
+
+
 const GAME_META={
   math:{name:'수식신호등',short:'숨은 참 수식을 6번 안에 추리',cap:'1~8인 · 솔로/온라인',quick:'솔로 연습'},
   link:{name:'컬러링크',short:'같은 색 두 말을 6칸 이상 길로 연결',cap:'2인 · AI · 퍼즐',quick:'AI 대전'},
@@ -842,6 +988,7 @@ function refreshLobby(){
   if(window.SSDUX&&SSDUX.showToast)SSDUX.showToast('열린 방 목록을 새로고침했어요','ok');
 }
 function showList(){
+  restoreDailyMathSet();
   clearReveal();showResult(null);rcRankPop(null);
   const qp=$('qrPop');if(qp)qp.hidden=true;
   if(window.SSDUX)SSDUX.setTurnAlert(false);
@@ -875,7 +1022,9 @@ function renderList(){
   const order=['math','link','word','poker','wall','omok'];
   const quickTiles=`<div class="lc-tiles">${order.map(id=>{
     const gm=GAME_META[id];
-    return `<button type="button" class="lc-tile" data-qai="${id}"><b>${gm.name}</b><span>${gm.short}</span><small>${gm.quick}</small></button>`;
+    const gp=window.SSDUX&&SSDUX.getGamePrefs?SSDUX.getGamePrefs(id):null;
+    const gd=gp&&window.SSDUX&&SSDUX.describeSolo?SSDUX.describeSolo(gp):null;
+    return `<button type="button" class="lc-tile" data-qai="${id}"><b>${gm.name}</b><span>${gm.short}</span><small>${esc(gd?gd.short:gm.quick)}</small></button>`;
   }).join('')}</div>`;
   const roomBody=!BD.R?'<div class="lc-empty">방 목록을 불러오는 중…</div>'
     :(rows?`<div class="lc-tbl"><div class="lc-tbl-hd"><span>게임</span><span>방 이름 · 설정</span><span>인원</span><span style="text-align:right">참여</span></div>${rows}</div>`
@@ -886,6 +1035,9 @@ function renderList(){
   let totW=0,totG=0;
   if(st)Object.keys(st.g).forEach(k=>{totW+=st.g[k].w;totG+=st.g[k].w+st.g[k].l+st.g[k].d});
   const statSub=totG?`전적 ${totW}승 / ${totG}전`:'기록 없음';
+  const recentRec=window.SSDUX&&SSDUX.getRecentSolo?SSDUX.getRecentSolo():null;
+  const recentMeta=recentRec&&window.SSDUX&&SSDUX.describeSolo?SSDUX.describeSolo(recentRec):null;
+  const recentBtn=recentMeta?`<button type="button" class="lc-recent" id="recentSoloBtn" data-act="lrecent"><span class="lc-recent-top"><b>최근 설정으로 한 판 더</b><em>${esc(recentMeta.modeLabel)}</em></span><small>${esc(recentMeta.name)} · ${esc(recentMeta.summary)}</small></button>`:'';
   const mainBody=listTab==='quick'?quickTiles:`<div class="lc-subbar">${fltBar}</div>${roomBody}`;
   paint('',`<div class="curtain list lc-lobby">
     <div class="lc-layout">
@@ -895,6 +1047,7 @@ function renderList(){
           <button type="button" class="lc-link" data-act="chname">변경</button>
         </div>
         <button type="button" class="go lc-cta" data-act="lmake">방 만들기</button>
+        ${recentBtn}
         <button type="button" class="ghost lc-side-btn" data-act="ldaily">오늘의 문제</button>
         ${window.SSDUX&&SSDUX.isInstalled&&SSDUX.isInstalled()?'':'<button type="button" class="ghost lc-side-btn" data-act="install">📲 바로가기 아이콘 만들기</button>'}
         <div class="lc-daily-box">
@@ -1042,7 +1195,7 @@ function renderMake(){
     <div class="mk-panel">
       <div class="mk-phdr">
         <div><p class="invite">${gm.name}</p><small>${gm.short}</small></div>
-        <div class="mk-acts"><span class="mkstep">STEP 2 / 2</span><button type="button" class="ghost" style="min-height:32px;padding:0 10px;font-size:12.5px" data-act="mkstep1">게임 변경</button></div>
+        <div class="mk-acts"><span class="mkstep">STEP 2 / 2</span>${practiceButton(mk.game)}<button type="button" class="ghost" style="min-height:32px;padding:0 10px;font-size:12.5px" data-act="mkstep1">게임 변경</button></div>
       </div>
       <div class="mk-rows">
         <div class="pick" id="mkMathMode"><b>플레이 방식</b><span class="srow">${chips('kind',['solo','online','race'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기'})[v])}</span></div>
@@ -1075,12 +1228,34 @@ function renderMake(){
   </div>`,'','',false,{});
   syncMakeUi();
 }
+function applySavedMk(g){
+  const pref=window.SSDUX&&SSDUX.getGamePrefs?SSDUX.getGamePrefs(g):null;
+  if(!pref||!pref.cfg)return;
+  const c=pref.cfg;
+  if(g==='link'){
+    mk.lkMode=pref.mode;
+    mk.bn=c.bn;mk.sh=c.sh;mk.nb=c.nb;mk.diff=c.diff;mk.lim=c.lim;
+  }else if(g==='word'){
+    mk.max=c.max;mk.diff=c.diff;mk.lim=c.lim;
+  }else if(g==='poker'){
+    mk.max=c.max;mk.diff=c.diff;mk.pkR=c.rounds;mk.pkMem=c.memSec;
+  }else if(g==='wall'){
+    mk.max=c.max;mk.diff=c.diff;mk.wlLim=c.lim;
+  }else if(g==='omok'){
+    mk.diff=c.diff;mk.omLim=c.lim;
+  }
+}
 function askMake(preset){
+  restoreDailyMathSet();
   showResult(null);rcRankPop(null);
   mk={step:1,game:'math',kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',wdMode:'online',pkMode:'online',pkR:5,pkMem:20,wlMode:'online',wlLim:2,omMode:'online',omLim:2,diff:'normal',pwOn:0};
   if(preset){
+    const fromQuick=!!preset._fromQuick;
     Object.assign(mk,preset);
+    delete mk._fromQuick;
     mk.game=mk.kind==='link'?'link':mk.kind==='word'?'word':mk.kind==='poker'?'poker':mk.kind==='wall'?'wall':mk.kind==='omok'?'omok':'math';
+    if(fromQuick)applySavedMk(mk.game);
+    mk.pwOn=0;
     mk.step=2;
   }
   renderMake();
@@ -1107,37 +1282,13 @@ function mkPick(b){
   syncMakeUi();
 }
 function mkGo(){
-  if(mk.kind==='solo'){mode='solo';newGame();return}
-  if(mk.kind==='link'&&mk.lkMode!=='online'){
-    say('');
-    if(typeof SSDLink.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
-    SSDLink.startSolo(mk.lkMode,{bn:mk.bn,nb:mk.nb,sh:mk.sh,diff:mk.diff,lim:mk.lim}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
-    return;
-  }
-  if(mk.kind==='word'&&mk.wdMode==='ai'){
-    say('');
-    if(typeof SSDWord.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
-    SSDWord.startSolo({max:mk.max,diff:mk.diff,lim:mk.lim}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
-    return;
-  }
-  if(mk.kind==='poker'&&mk.pkMode==='ai'){
-    say('');
-    if(typeof SSDPoker.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
-    SSDPoker.startSolo({max:mk.max,diff:mk.diff,rounds:mk.pkR,memSec:mk.pkMem}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
-    return;
-  }
-  if(mk.kind==='wall'&&mk.wlMode==='ai'){
-    say('');
-    if(typeof SSDWall.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
-    SSDWall.startSolo({max:mk.max,diff:mk.diff,lim:mk.wlLim}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
-    return;
-  }
-  if(mk.kind==='omok'&&mk.omMode==='ai'){
-    say('');
-    if(typeof SSDOmok.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
-    SSDOmok.startSolo({diff:mk.diff,lim:mk.omLim}).catch(e=>say('시작하지 못했어요: '+(e&&e.message||e),'bad'));
-    return;
-  }
+  if(mk.kind==='solo'){restoreDailyMathSet();mode='solo';newGame();return}
+  const {bn,nb,sh,diff,lim,max}=mk;
+  if(mk.kind==='link'&&mk.lkMode!=='online')return launchSolo('link',mk.lkMode,{bn,nb,sh,diff,lim});
+  if(mk.kind==='word'&&mk.wdMode==='ai')return launchSolo('word','ai',{max,diff,lim});
+  if(mk.kind==='poker'&&mk.pkMode==='ai')return launchSolo('poker','ai',{max,diff,rounds:mk.pkR,memSec:mk.pkMem});
+  if(mk.kind==='wall'&&mk.wlMode==='ai')return launchSolo('wall','ai',{max,diff,lim:mk.wlLim});
+  if(mk.kind==='omok'&&mk.omMode==='ai')return launchSolo('omok','ai',{diff,lim:mk.omLim});
   const el=$('pwIn'),pw=mk.pwOn&&el?el.value.trim():'';
   if(mk.pwOn&&!/^\d{4}$/.test(pw)){say('비밀번호는 숫자 4자리로 적어 주세요','bad');return}
   say('');
@@ -1149,6 +1300,31 @@ function mkGo(){
   else if(mk.kind==='link')SSDLink.start('A',code,{made:true,lim:mk.lim,rn,ph,bn:mk.bn,nb:mk.nb,sh:mk.sh});
   else if(mk.kind==='online')startOnline('A',code,{made:true,lim:mk.lim,rn,ph});
   else{rcReset();RC.limit=mk.lim;RC.max=mk.max;RC.rn=rn;RC.ph=ph;startRace(code,false,true)}
+}
+function restartRecentSolo(){
+  const rec=window.SSDUX&&SSDUX.getRecentSolo?SSDUX.getRecentSolo():null;
+  if(!rec||!rec.cfg)return;
+  if(window.SSDUX)SSDUX.sfx('tap');
+  say('');
+  const c=rec.cfg;
+  if(rec.game==='math'&&rec.mode==='solo'){
+    restoreDailyMathSet();
+    L=c.L;lv=c.lv;soloLim=c.soloLim;
+    mode='solo';
+    soloStart();
+    return;
+  }
+  launchSolo(rec.game,rec.mode,c);
+}
+async function launchSolo(game,kind,cfg){
+  say('');
+  const mod={link:SSDLink,word:SSDWord,poker:SSDPoker,wall:SSDWall,omok:SSDOmok}[game];
+  if(!mod||typeof mod.startSolo!=='function'){say('최신 파일을 불러오는 중이에요…');location.reload();return}
+  try{
+    if(game==='link')await mod.startSolo(kind,cfg);
+    else await mod.startSolo(cfg);
+    if(window.SSDUX)SSDUX.saveGamePrefs(game,kind,cfg);
+  }catch(e){say('시작하지 못했어요. '+(e&&e.message||e),'bad')}
 }
 /* 입장하기 전에 이름과 데빌 캐릭터를 정한다 */
 function askName(next){
@@ -1182,7 +1358,7 @@ function isPlayingNow(){
 }
 function getPauseCtx(){
   if(mode==='solo'){
-    if(phase==='play')return {gk:'math:solo:'+soloGid+':'+hashPw('s',P[0]?P[0].secret:''),canPause:true,isSpec:false,pid:'local',name:myName||'나'};
+    if(phase==='play')return {gk:'math:'+soloKey+':'+hashPw('s',P[0]?P[0].secret:''),canPause:true,isSpec:false,pid:'local',name:myName||'나'};
     return null;
   }
   if(mode==='local'){
@@ -1249,7 +1425,7 @@ function reqHome(){
   goHome();
 }
 async function goHome(){const np=$('navPop');if(np)np.hidden=true;const qp=$('qrPop');if(qp)qp.hidden=true;clearReveal();showResult(null);rcRankPop(null);await leaveAll();mode='home';clearInput();say('');setTopGauge(null);const hn=$('homeName');if(hn)hn.value=myName;syncChrome();bdSync()}
-let resShut='',resActs=[],resShareText='',resAudKey='',dailyMathDate='';
+let resShut='',resActs=[],resShareText='',resAudKey='';
 let revT=null,revSfx=[],revHoldKey='',revDoneKey='';
 function clearReveal(){
   if(revT){clearTimeout(revT);revT=null}
@@ -1281,7 +1457,7 @@ function showResult(cfg){
     SSDUX.setTurnAlert(false);
     if(cfg.stat){
       SSDUX.recordResult(Object.assign({key:cfg.key},cfg.stat));
-      if(cfg.stat.daily&&cfg.stat.outcome==='win')SSDUX.markDaily(cfg.stat.game,cfg.stat.dailyNote||'완료');
+      if(cfg.stat.daily&&cfg.stat.outcome==='win')SSDUX.markDaily(cfg.stat.game,cfg.stat.dailyNote||'완료',cfg.stat.dailyDate);
     }
     if(resAudKey!==cfg.key){
       resAudKey=cfg.key;
@@ -1317,6 +1493,7 @@ function paint(who,board,ctrl,info,inputOn,ks,topG){
   const ops=LV[lv].ops;ks=ks||{};
   $('pad').innerHTML=KEYS.map(k=>{const dis=OPS.includes(k)&&!ops.includes(k);return `<button type="button" class="k ${ks[k]||''}" data-k="${k}"${dis||!inputOn?' disabled':''} aria-label="${k}">${k}</button>`}).join('')
    +`<button type="button" class="k w1" data-k="del"${!inputOn?' disabled':''}>지우기</button><button type="button" class="k w1" data-k="clr"${!inputOn?' disabled':''}>전체</button><button type="button" class="k w3" data-k="ok"${!inputOn?' disabled':''}>${inputPhase()==='set'?'수식 정하기':'확인'}</button>`;
+  if(needTopScroll){needTopScroll=false;window.scrollTo(0,0)}
 }
 function say(t,cls){const m=$('msg');m.textContent=t;m.className='msg'+(cls?' '+cls:'')}
 function render(lastRow){
@@ -1332,7 +1509,7 @@ function render(lastRow){
   if(mode==='online')return renderOnline(lastRow);
   let who='',board='',ctrl='',info='',inputOn=false,ks={};
   if(mode==='solo'&&phase==='setup'){
-    board=`<div class="curtain"><p>칸수·레벨·시간을 고르세요</p><small>${L}칸 · ${lv}단계 ${LV[lv].name} · ${soloLim?`단계마다 ${soloLim}분`:'시간 제한 없음'} · 컴퓨터가 낸 수식을 ${TRIES}번 안에 맞혀요</small><button type="button" class="go" data-act="sstart">게임 시작</button></div>`;
+    board=`<div class="curtain"><p>칸수·레벨·시간을 고르세요</p><small>${L}칸 · ${lv}단계 ${LV[lv].name} · ${soloLim?`단계마다 ${soloLim}분`:'시간 제한 없음'} · 컴퓨터가 낸 수식을 ${TRIES}번 안에 맞혀요</small><button type="button" class="go" data-act="sstart">게임 시작</button>${practiceButton("math")}<button type="button" class="ghost" data-act="lback">대기실로</button></div>`;
     paint('',board,'',`혼자하기 · 연속 성공 ${streak}`,false,{});return;
   }
   if(phase==='set'){
@@ -1342,7 +1519,7 @@ function render(lastRow){
     board=`<div class="curtain">${avHtml(turn===0?myAv():'d07',NAMES[turn],'lg')}<p>${NAMES[turn]}에게 기기를 넘겨주세요</p><button type="button" class="go" data-act="start">${NAMES[turn]} 시작</button></div>`;
   }else{
     const p=P[turn];inputOn=phase==='play';
-    const holdSolo=mode==='solo'&&phase==='end'&&isRevealHolding('solo-'+soloGid);
+    const holdSolo=mode==='solo'&&phase==='end'&&isRevealHolding(soloKey);
     const holdLocEnd=mode==='local'&&phase==='end'&&isRevealHolding('local-'+localGid);
     const holdLocT0=mode==='local'&&phase==='review'&&isRevealHolding('local-t0-'+localGid+'-'+(P[0].g.length-1));
     const holdAny=holdSolo||holdLocEnd||holdLocT0;
@@ -1358,19 +1535,19 @@ function render(lastRow){
   const topG=mode==='solo'&&phase==='play'&&soloLim?{id:'sGauge',f:soloLeft(),ms:soloRem(),label:'단계 남은 시간'}:null;
   paint(who,board,ctrl,info,inputOn,ks,topG);
   if(phase==='end'&&mode==='solo'){
-    const sKey='solo-'+soloGid;
+    const sKey=soloKey;
     if(isRevealHolding(sKey)){showResult(null);return}
-    const p=P[0],won=p.r.some(allG);
+    const p=P[0],won=p.r.some(allG),isDaily=!!dailyMathDate;
     const emoGrid=p.r.map(row=>row.split('').map(c=>c==='g'?'🟩':c==='y'?'🟨':'🟥').join('')).join('\n');
-    const tag=dailyMathDate?`오늘의 수식신호등 (${dailyMathDate})`:`수식신호등 (${L}칸·${lv}단계)`;
+    const tag=isDaily?`오늘의 수식신호등 (${dailyMathDate})`:`수식신호등 (${L}칸·${lv}단계)`;
     const share=`악마들의 계획 · ${tag}\n${won?p.g.length+'/'+TRIES:'X/'+TRIES}\n${emoGrid}`;
-    showResult({key:sKey,title:won?(dailyMathDate?'오늘의 수식신호등 정답입니다!':'정답입니다!'):'아쉬워요! 못 맞혔어요',sub:`정답 ${p.secret} · ${p.g.length}/${TRIES}번 · 연속 성공 ${streak}`,
-      stat:{game:'math',outcome:won?'win':'lose',daily:!!dailyMathDate,dailyNote:p.g.length+'/'+TRIES},
+    showResult({key:sKey,title:won?(isDaily?'오늘의 수식신호등 정답입니다!':'정답입니다!'):'아쉬워요! 못 맞혔어요',sub:`정답 ${p.secret} · ${p.g.length}/${TRIES}번 · 연속 성공 ${streak}`,
+      stat:{game:'math',outcome:won?'win':'lose',daily:isDaily,dailyDate:dailyMathDate,dailyNote:p.g.length+'/'+TRIES},
       shareText:share,
       actions:[
-        {label:'다음 게임 진행 (같은 설정)',cls:'go',onClick:()=>{dailyMathDate='';soloStart()}},
-        {label:'레벨 · 옵션 변경',cls:'new',onClick:()=>{dailyMathDate='';newGame()}},
-        {label:'대기실로 이동',cls:'ghost',onClick:()=>{dailyMathDate='';showList()}}
+        {label:isDaily?'일반 혼자하기 시작':'다음 게임 진행 (같은 설정)',cls:'go',onClick:()=>{restoreDailyMathSet();soloStart()}},
+        {label:'레벨 · 옵션 변경',cls:'new',onClick:()=>{restoreDailyMathSet();newGame()}},
+        {label:'대기실로 이동',cls:'ghost',onClick:()=>{restoreDailyMathSet();showList()}}
       ]});
   }else if(phase==='end'&&mode==='local'){
     const lKey='local-'+localGid;
@@ -1393,6 +1570,7 @@ function inputPhase(){
 /* ---------- 혼자 / 한 기기 ---------- */
 const player=()=>({secret:'',g:[],r:[]});
 function newGame(){
+  restoreDailyMathSet();
   clearReveal();
   if(LV[lv].min&&L<LV[lv].min)lv=3;
   clearInput();turn=0;
@@ -1407,7 +1585,7 @@ function newGame(){
 function saveSolo(){
   try{
     if(mode==='solo'&&phase==='play'&&P[0]&&P[0].secret){
-      sessionStorage.setItem('ssd-solo',JSON.stringify({L,lv,soloLim,soloGid,soloStepAt,secret:P[0].secret,g:P[0].g,r:P[0].r}));
+      sessionStorage.setItem('ssd-solo',JSON.stringify({L,lv,soloLim,soloKey,soloStepAt,dailyDate:dailyMathDate,prevSet:dailyMathSaved,secret:P[0].secret,g:P[0].g,r:P[0].r}));
     }else sessionStorage.removeItem('ssd-solo');
   }catch(e){}
 }
@@ -1416,39 +1594,61 @@ function bootSolo(){
     const s=JSON.parse(sessionStorage.getItem('ssd-solo')||'null');
     if(!s||!s.secret||!LENS.includes(s.L)||!LV[s.lv])return false;
     L=s.L;lv=s.lv;if(SOLO_LIMS.includes(s.soloLim))soloLim=s.soloLim;
-    soloGid=+s.soloGid||1;soloStepAt=soloLim?(+s.soloStepAt||Date.now()):0;
+    soloKey=(typeof s.soloKey==='string'&&s.soloKey)?s.soloKey:makeSoloKey();
+    soloStepAt=soloLim?(+s.soloStepAt||Date.now()):0;
+    dailyMathDate=typeof s.dailyDate==='string'?s.dailyDate:'';
+    dailyMathSaved=dailyMathDate&&(s.prevSet&&typeof s.prevSet==='object'?s.prevSet:loadNormalMathSet())||null;
     mode='solo';phase='play';turn=0;
     P=[{secret:String(s.secret).slice(0,9),g:strs(s.g,TRIES),r:strs(s.r,TRIES)}];
     document.body.classList.remove('home');
     clearInput();if(P[0].g.length)fillGreens();
-    renderSettings();render();say('이전 혼자하기 판으로 돌아왔어요');
+    renderSettings();render();
+    say(dailyMathDate?`${dailyMathDate} 수식신호등을 이어서 풀어요`:'이전 혼자하기 판으로 돌아왔어요');
     return true;
   }catch(e){return false}
 }
 function soloStart(){
   if(mode!=='solo')return;
-  clearReveal();showResult(null);resShut='';soloGid++;dailyMathDate='';
+  turn=0;
+  restoreDailyMathSet();
+  clearReveal();showResult(null);resShut='';soloKey=makeSoloKey();needTopScroll=true;
   P=[player()];P[0].secret=gen();clearInput();
   if(!P[0].secret){say('이 설정으로는 문제를 만들 수 없어요','bad');return}
-  phase='play';soloStepAt=soloLim?Date.now():0;say(`${L}칸 · ${lv}단계 문제를 냈어요`);save();saveSolo();render();
+  phase='play';soloStepAt=soloLim?Date.now():0;say(`${L}칸 · ${lv}단계 문제를 냈어요`);
+  save();
+  if(window.SSDUX&&SSDUX.saveGamePrefs)SSDUX.saveGamePrefs('math','solo',{L,lv,soloLim});
+  saveSolo();render();
 }
-async function startDailyMath(seed,dateStr){
-  await leaveAll();
+function startDailyMath(seed,dateStr){
   clearReveal();
-  L=6;lv=4;soloLim=0;mode='solo';dailyMathDate=dateStr;
-  showResult(null);resShut='';soloGid++;
+  dailyMathSaved=loadNormalMathSet();
+  L=7;lv=4;soloLim=0;turn=0;mode='solo';dailyMathDate=dateStr;
+  showResult(null);resShut='';soloKey=makeSoloKey();needTopScroll=true;
   P=[player()];P[0].secret=gen(seeded(seed));clearInput();
   document.body.classList.remove('home','watch','race','ctl','link','word','poker','wall','omok');
-  phase='play';soloStepAt=0;renderSettings();save();saveSolo();
-  say(`📅 ${dateStr} 오늘의 수식신호등 (6칸 · 4단계)!`);
+  phase='play';soloStepAt=0;renderSettings();saveSolo();
+  say(`📅 ${dateStr} 오늘의 수식신호등 (7칸 · 4단계)!`);
   render();
 }
 function openDailyPop(){
   if(!window.SSDUX)return;
+  const runDaily=(label,start)=>{
+    const fn=async()=>{
+      // 다른 게임 모듈로 넘어가도 수식 복구본이 남지 않도록 먼저 정리한다.
+      await leaveAll();
+      needTopScroll=true;
+      await start();
+    };
+    if(isPlayingNow()){
+      confirmNav('게임에서 나갈까요?',`지금 "${label}"에 도전하면 진행 중인 게임이 종료되거나 기권 처리될 수 있어요.`,label+' 시작',fn);
+      return;
+    }
+    fn();
+  };
   SSDUX.openDaily({
-    math:(seed,dt)=>{startDailyMath(seed,dt)},
-    link:(seed,dt)=>{SSDLink.startSolo('puzzle',{bn:7,nb:4,sh:'sq',diff:'normal',dailySeed:seed,dailyDate:dt})},
-    poker:(seed,dt)=>{SSDPoker.startSolo({max:2,diff:'normal',rounds:3,memSec:20,dailySeed:seed,dailyDate:dt})}
+    math:(seed,dt)=>runDaily('오늘의 수식신호등',()=>startDailyMath(seed,dt)),
+    link:(seed,dt)=>runDaily('오늘의 컬러링크 퍼즐',()=>SSDLink.startSolo('puzzle',{bn:7,nb:4,sh:'sq',diff:'normal',dailySeed:seed,dailyDate:dt})),
+    poker:(seed,dt)=>runDaily('오늘의 기억포커',()=>SSDPoker.startSolo({max:2,diff:'normal',rounds:3,memSec:20,dailySeed:seed,dailyDate:dt}))
   });
 }
 function shake(){const row=$('row'+(inputPhase()==='set'?0:(mode==='race'?RC.guesses.length:mode==='online'?ON.guesses.length:P[turn].g.length)));if(row){row.classList.remove('shake');void row.offsetWidth;row.classList.add('shake')}}
@@ -1463,15 +1663,16 @@ function submitLocal(str){
   const rowIdx=p.g.length-1;
   playRowFlip(L);
   if(mode==='solo'){
+    const sKey=soloKey;
     if(allG(res)){
       phase='end';soloStepAt=0;streak++;
       const tries=p.g.length;
-      holdMathReveal('solo-'+soloGid,()=>{say(`정답입니다! ${tries}번 만에 맞혔어요`,'win');render()});
+      holdMathReveal(sKey,()=>{say(`정답입니다! ${tries}번 만에 맞혔어요`,'win');render()});
       say('신호 확인 중…');
     }else if(p.g.length>=TRIES){
       phase='end';soloStepAt=0;streak=0;
       const ans=p.secret;
-      holdMathReveal('solo-'+soloGid,()=>{say(`아쉬워요. 정답은 ${ans}`,'bad');render()});
+      holdMathReveal(sKey,()=>{say(`아쉬워요. 정답은 ${ans}`,'bad');render()});
       say('신호 확인 중…');
     }else{soloStepAt=soloLim?Date.now():0;say('')}
   }else{
@@ -2236,6 +2437,7 @@ async function leaveRace(keep){
   if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}
 }
 async function leaveAll(){
+  restoreDailyMathSet();
   clearReveal();
   try{sessionStorage.removeItem('ssd-solo')}catch(e){}
   if(SSDLink.active())await SSDLink.leave();
@@ -2376,7 +2578,14 @@ if($('homeQrBox'))$('homeQrBox').addEventListener('click',()=>{showQrPop('악마
 $('homeBtn').addEventListener('click',reqHome);
 if($('pauseBtn'))$('pauseBtn').addEventListener('click',()=>{if(window.SSDUX&&SSDUX.requestPause)SSDUX.requestPause()});
 if($('dailyBtn'))$('dailyBtn').addEventListener('click',openDailyPop);
-if($('statsBtn'))$('statsBtn').addEventListener('click',()=>{if(window.SSDUX)SSDUX.openStats()});
+if($('statsBtn'))$('statsBtn').addEventListener('click',()=>{
+  if(window.SSDUX)SSDUX.openStats(()=>{
+    streak=0;
+    save();
+    if(mode==='list')renderList();
+    if(mode==='solo')$('info').textContent=$('info').textContent.replace(/연속 성공 \d+/,'연속 성공 0');
+  });
+});
 if($('muteBtn'))$('muteBtn').addEventListener('click',()=>{if(window.SSDUX)SSDUX.toggleMute()});
 $('lenChips').addEventListener('click',e=>{const b=e.target.closest('[data-len]');if(!b||b.disabled)return;L=+b.dataset.len;if(LV[lv].min&&L<LV[lv].min)lv=3;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
 $('lvChips').addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b||b.disabled)return;lv=+b.dataset.lv;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
@@ -2389,6 +2598,8 @@ $('rulesBox').addEventListener('click',e=>{
   document.querySelectorAll('[data-rpan]').forEach(p=>{p.hidden=was||p.dataset.rpan!==k});
 });
 $('board').addEventListener('click',e=>{
+  const lesson=e.target.closest('[data-practice]');
+  if(lesson){openPractice(lesson.dataset.practice);return}
   const avf=e.target.closest('[data-avflt]');
   if(avf){avFilter=avf.dataset.avflt;if(window.SSDUX)SSDUX.sfx('tap');const box=$('avPickBox');if(box&&window.SSDUX&&SSDUX.avatarPickerHtml)box.innerHTML=SSDUX.avatarPickerHtml(myAv(),avFilter);return}
   const avp=e.target.closest('[data-avpick]');
@@ -2398,18 +2609,25 @@ $('board').addEventListener('click',e=>{
   const qa=e.target.closest('[data-qai]');if(qa){
     if(window.SSDUX)SSDUX.sfx('tap');
     const g=qa.dataset.qai;
-    if(g==='math')askMake({kind:'solo'});
-    else if(g==='link')askMake({kind:'link',lkMode:'ai'});
-    else if(g==='word')askMake({kind:'word',wdMode:'ai',max:3});
-    else if(g==='poker')askMake({kind:'poker',pkMode:'ai',max:2});
-    else if(g==='wall')askMake({kind:'wall',wlMode:'ai',max:2});
-    else if(g==='omok')askMake({kind:'omok',omMode:'ai'});
+    if(g==='math'){
+      restoreDailyMathSet();
+      const mp=window.SSDUX&&SSDUX.getGamePrefs?SSDUX.getGamePrefs('math'):null;
+      if(mp&&mp.cfg){L=mp.cfg.L;lv=mp.cfg.lv;soloLim=mp.cfg.soloLim}
+      mode='solo';newGame();
+      return;
+    }
+    if(g==='link')askMake({kind:'link',lkMode:'ai',_fromQuick:true});
+    else if(g==='word')askMake({kind:'word',wdMode:'ai',max:3,_fromQuick:true});
+    else if(g==='poker')askMake({kind:'poker',pkMode:'ai',max:2,_fromQuick:true});
+    else if(g==='wall')askMake({kind:'wall',wlMode:'ai',max:2,_fromQuick:true});
+    else if(g==='omok')askMake({kind:'omok',omMode:'ai',_fromQuick:true});
     return;
   }
   const mkg=e.target.closest('[data-mkgame]');if(mkg){if(window.SSDUX)SSDUX.sfx('tap');mkPickGame(mkg.dataset.mkgame);return}
   const mkb=e.target.closest('[data-mk]');if(mkb){if(window.SSDUX)SSDUX.sfx('tap');mkPick(mkb);return}
   const c=e.target.closest('[data-cell]');if(c){sel=+c.dataset.cell;render();return}
   const a=e.target.closest('[data-act]');if(!a)return;
+  if(a.dataset.act==='lrecent'){restartRecentSolo();return}
   if(a.dataset.act==='ldaily'){openDailyPop();return}
   if(a.dataset.act==='install'){if(window.SSDUX&&SSDUX.promptInstall)SSDUX.promptInstall();return}
   if(a.dataset.act==='chname'){askName(showList);return}
@@ -2438,7 +2656,7 @@ $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDe
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{const v=$('peekv');if(v)v.textContent=''}));
 document.addEventListener('keydown',e=>{
   if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
-  if(e.key==='Escape'){const qp=$('qrPop');if(qp&&!qp.hidden){qp.hidden=true;return}const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const ip=$('uxInstallPop');if(ip&&!ip.hidden){ip.hidden=true;return}const sp=$('uxStatsPop');if(sp&&!sp.hidden){sp.hidden=true;return}const dp=$('uxDailyPop');if(dp&&!dp.hidden){dp.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
+  if(e.key==='Escape'){const qp=$('qrPop');if(qp&&!qp.hidden){qp.hidden=true;return}const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const cp=$('uxConfirmPop');if(cp&&!cp.hidden){cp.hidden=true;return}const ip=$('uxInstallPop');if(ip&&!ip.hidden){ip.hidden=true;return}const sp=$('uxStatsPop');if(sp&&!sp.hidden){sp.hidden=true;return}const dp=$('uxDailyPop');if(dp&&!dp.hidden){dp.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
   if(e.target&&e.target.tagName==='INPUT'){if(e.target.id==='uxChatIn')return;if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
   if(e.ctrlKey||e.metaKey||e.altKey||!inputPhase())return;
   const map={'-':'−','*':'×','x':'×','X':'×','/':'÷','ArrowLeft':'left','ArrowRight':'right'};

@@ -723,7 +723,7 @@
     if (!LK.solo) return;
     try {
       var data = LK.solo === 'puzzle'
-        ? { solo: 'puzzle', bn: LK.bn, nb: LK.nb, sh: LK.sh, diff: LK.diff, name: LK.name, seed: LK.seed, pz: LK.pz, pf: LK.pf, pzId: LK.pzId, pzStreak: LK.pzStreak }
+        ? { solo: 'puzzle', bn: LK.bn, nb: LK.nb, sh: LK.sh, diff: LK.diff, name: LK.name, seed: LK.seed, pz: LK.pz, pf: LK.pf, pzId: LK.pzId, pzStreak: LK.pzStreak, dailyDate: LK.dailyDate }
         : { solo: 'ai', bn: LK.bn, nb: LK.nb, sh: LK.sh, diff: LK.diff, lim: LK.lim, name: LK.name, epoch: LK.epoch, seed: LK.seed, rec: LK.rec, aiRec: LK.aiRec, gKey: LK.gKey, gAt: LK.gAt, callAck: LK.callAck };
       sessionStorage.setItem('ssd-lk-solo', JSON.stringify(data));
     } catch (e) { /* 저장 못 해도 게임은 된다 */ }
@@ -1048,7 +1048,7 @@
             key: 'lkpz-' + LK.pzId + '-' + (pz.revealed ? 'r' : 's') + '-' + LK.seed,
             title: pz.revealed ? '정답을 확인했어요' : (LK.dailyDate ? '📅 오늘의 컬러링크 퍼즐 완성!' : '퍼즐 완성! 승리했어요'),
             sub: LK.bn + '×' + LK.bn + mapTagP + ' · ' + DIFF[LK.diff] + ' · 걸린 시간 ' + elap + ' · 연속 성공 ' + LK.pzStreak,
-            stat: !pz.revealed ? { game: 'link', outcome: 'win', diff: LK.diff, daily: !!LK.dailyDate, dailyNote: elap } : null,
+            stat: !pz.revealed ? { game: 'link', outcome: 'win', diff: LK.diff, daily: !!LK.dailyDate, dailyDate: LK.dailyDate, dailyNote: elap } : null,
             shareText: pzShare,
             actions: [
               { label: '다음 게임 진행 (새 퍼즐)', cls: 'go', onClick: function () { newPuzzle(); } },
@@ -1509,7 +1509,8 @@
     if (ss.solo === 'puzzle' && ss.pz && ss.pz.st && Array.isArray(ss.pz.st.at)) {
       setBoard(LK.bn, LK.nb, LK.sh);
       LK.pz = ss.pz; LK.pf = sanePf(ss.pf); LK.pzId = +ss.pzId || 1; LK.pzStreak = +ss.pzStreak || 0;
-      render(); A.say('이전 퍼즐 판으로 돌아왔어요');
+      LK.dailyDate = typeof ss.dailyDate === 'string' ? ss.dailyDate : '';
+      render(); A.say(LK.dailyDate ? (LK.dailyDate + ' 컬러링크 퍼즐을 이어서 플레이해요') : '이전 퍼즐 판으로 돌아왔어요');
       return true;
     }
     if (ss.solo === 'ai') {

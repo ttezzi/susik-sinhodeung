@@ -373,7 +373,7 @@
   function saveSolo() {
     if (P.solo !== 'ai') return;
     try {
-      sessionStorage.setItem('ssd-pk-solo', JSON.stringify({ solo: 'ai', max: P.max, diff: P.diff, rounds: P.rounds, memSec: P.memSec, seed: P.seed, name: P.name, epoch: P.epoch, seats: P.seats, rec: P.rec, ai: P.ai, gKey: P.gKey, gAt: P.gAt }));
+      sessionStorage.setItem('ssd-pk-solo', JSON.stringify({ solo: 'ai', max: P.max, diff: P.diff, rounds: P.rounds, memSec: P.memSec, seed: P.seed, name: P.name, epoch: P.epoch, seats: P.seats, rec: P.rec, ai: P.ai, gKey: P.gKey, gAt: P.gAt, dailyDate: P.dailyDate }));
     } catch (e) {}
   }
   function restore(s) {
@@ -885,7 +885,7 @@
           title: d.alone ? '게임 끝 (다른 사람이 모두 나감)' : (P.dailyDate && outcome === 'win' ? '📅 오늘의 기억포커 우승!' : (topRaw.join(', ') + ' 님 우승!')),
           sub: '기억포커 최종 순위 (' + P.rounds + '라운드)',
           list: listHtml,
-          stat: outcome ? { game: 'poker', outcome: outcome, diff: P.solo === 'ai' ? P.diff : '', daily: !!P.dailyDate, dailyNote: (me >= 0 ? d.score[me] + '승' : '완료') } : null,
+          stat: outcome ? { game: 'poker', outcome: outcome, diff: P.solo === 'ai' ? P.diff : '', daily: !!P.dailyDate, dailyDate: P.dailyDate, dailyNote: (me >= 0 ? d.score[me] + '승' : '완료') } : null,
           shareText: pkShare,
           actions: acts
         });
@@ -1111,6 +1111,7 @@
     P = fresh();
     P.solo = 'ai'; P.role = 'A'; P.name = typeof ss.name === 'string' ? ss.name.slice(0, 8) : (A.myName() || '나');
     P.max = Math.max(2, Math.min(4, +ss.max || ss.seats.length)); P.rounds = okRounds(ss.rounds); P.memSec = okMem(ss.memSec); P.diff = okDiff(ss.diff); P.seed = +ss.seed || 1;
+    P.dailyDate = typeof ss.dailyDate === 'string' ? ss.dailyDate : '';
     P.epoch = +ss.epoch || 0; P.seats = seatList(ss.seats); P.seatsEp = P.epoch; P.go = P.epoch;
     var r = obj(ss.rec), c = cleanRec(r); P.rec = { v: +r.v || 0, m: c.m, p: c.p, n: c.n };
     P.ai = Array.isArray(ss.ai) ? ss.ai : [];
@@ -1118,7 +1119,7 @@
     A.setMode('poker');
     var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'word', 'watch'); b.add('poker');
     commit();
-    A.say('이전 기억포커 AI 대전으로 돌아왔어요');
+    A.say(P.dailyDate ? (P.dailyDate + ' 기억포커를 이어서 플레이해요') : '이전 기억포커 AI 대전으로 돌아왔어요');
     return true;
   };
   api.peek = function () {

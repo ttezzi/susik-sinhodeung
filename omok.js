@@ -27,6 +27,14 @@
   function inBounds(r, c) { return r >= 0 && r < N && c >= 0 && c < N; }
   function cellKey(r, c) { return r * N + c; }
   function coordLabel(r, c) { return COLS[c] + (r + 1); }
+  // 확대창 가장자리에서도 반대편 행의 돌이 섞이지 않게 빈 자리를 유지한다.
+  function nearbyCells(r, c) {
+    var keys = [];
+    for (var i = r - 1; i <= r + 1; i++) {
+      for (var j = c - 1; j <= c + 1; j++) keys.push(inBounds(i, j) ? cellKey(i, j) : -1);
+    }
+    return keys;
+  }
 
   /* 결정론적 첫 출제자(흑돌, 0 또는 1) */
   function firstSelector(seed) {
@@ -543,7 +551,7 @@
 
   var rules = {
     N: N, BASE_PT: BASE_PT, MAXP: MAXP, COLS: COLS, DIRS: DIRS, STARS: STARS,
-    inBounds: inBounds, cellKey: cellKey, coordLabel: coordLabel,
+    inBounds: inBounds, cellKey: cellKey, coordLabel: coordLabel, nearbyCells: nearbyCells,
     firstSelector: firstSelector, commitHash: commitHash,
     lineCells: lineCells, isValidPick: isValidPick, pickFromTwo: pickFromTwo,
     picksThrough: picksThrough, hasAnyValidPick: hasAnyValidPick,
@@ -908,6 +916,7 @@
   }
 
   async function leave() {
+    closeLens();
     if (A && A.showResult) A.showResult(null);
     if (O.aiT) { clearTimeout(O.aiT); O.aiT = null; }
     if (O.R && O.role !== 'S') { O.left = true; push(); await new Promise(function (r) { setTimeout(r, 300); }); }
@@ -1160,7 +1169,7 @@
         if (O.anchor) {
           return '<div class="omrole my"><span class="omrb">ROUND ' + rNum + ' · ① 세 점 출제 (1/2)</span><strong>' + coordLabel(O.anchor.r, O.anchor.c) + '에서 뻗어 나갈 방향의 점을 누르세요</strong><small>초록 가이드 점 중 하나를 누르면 한 줄 3칸이 자동 선택돼요.</small></div>';
         }
-        return '<div class="omrole my"><span class="omrb">ROUND ' + rNum + ' · ① 세 점 출제 차례</span><strong>빈 교차점을 눌러 한 줄로 이어진 3점을 고르세요</strong><small>가로·세로·대각선 3칸 직선. 출제자는 이번 라운드 동점 시 지므로 위치를 전략적으로 고르세요!</small></div>';
+        return '<div class="omrole my"><span class="omrb">ROUND ' + rNum + ' · ① 세 점 출제 차례</span><strong>가로·세로·대각선으로 이어진 빈 3점을 고르세요</strong><small>출제자는 동점이면 져요.<span class="omtouch"> 꾹 누른 뒤 손가락을 움직여 확대하고, 떼면 선택해요.</span></small></div>';
       }
       return '<div class="omrole wait"><span class="omrb">ROUND ' + rNum + ' · ① 세 점 출제 대기</span><strong>' + A.esc(selName) + ' 님이 세 점을 고르는 중이에요</strong><small>이번 라운드는 내가 비출제자이므로 같은 포인트를 걸면 내 돌이 놓여요!</small></div>';
     }
@@ -1243,8 +1252,77 @@
     else render();
   }
 
+  // 짧은 탭과 스크롤은 그대로 둔다. 길게 누른 경우에만 손을 뗀 위치를 한 번 선택한다.
+  var lens = null;
+  function closeLens() {
+    if (!lens) return;
+    clearTimeout(lens.timer);
+    if (lens.box) lens.box.remove();
+    lens = null;
+  }
+  function moveLens(touch) {
+    var x = touch.clientX, y = touch.clientY, box = lens.box;
+    var hit = document.elementFromPoint(x, y);
+    var cell = hit && hit.closest('.omcell');
+    if (!cell || cell.parentNode !== lens.grid) cell = null;
+    box.style.left = Math.max(60, Math.min(innerWidth - 60, x)) + 'px';
+    box.style.top = (y > 210 ? y - 157 : y + 42) + 'px';
+    if (lens.cell === cell) return;
+    lens.cell = cell;
+    if (!cell) { box.textContent = '선택 취소'; return; }
+    var key = Array.prototype.indexOf.call(lens.grid.children, cell);
+    var r = Math.floor(key / N), c = key % N;
+    box.textContent = coordLabel(r, c) + (cell.dataset.om ? '' : ' · 선택 불가');
+    var mini = document.createElement('div');
+    nearbyCells(r, c).forEach(function (k) {
+      var tile = k < 0 ? document.createElement('span') : lens.grid.children[k].cloneNode(true);
+      tile.removeAttribute('data-om');
+      mini.appendChild(tile);
+    });
+    box.appendChild(mini);
+  }
+  function bindLens(grid) {
+    grid.addEventListener('touchstart', function (e) {
+      closeLens();
+      if (e.touches.length !== 1) return;
+      var t = e.touches[0];
+      lens = { grid: grid, x: t.clientX, y: t.clientY };
+      lens.timer = setTimeout(function () {
+        if (!grid.isConnected || !on()) return closeLens();
+        var box = lens.box = document.createElement('div');
+        box.className = 'omlens';
+        box.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(box);
+        moveLens(t);
+      }, 280);
+    }, { passive: true });
+    grid.addEventListener('touchmove', function (e) {
+      if (!lens) return;
+      if (e.touches.length !== 1 || !e.cancelable) return closeLens();
+      var t = e.touches[0];
+      if (!lens.box) {
+        if (Math.hypot(t.clientX - lens.x, t.clientY - lens.y) > 7) closeLens();
+        return;
+      }
+      e.preventDefault();
+      moveLens(t);
+    }, { passive: false });
+    grid.addEventListener('touchend', function (e) {
+      if (!lens || !lens.box) return closeLens();
+      e.preventDefault();
+      moveLens(e.changedTouches[0]);
+      var cell = lens.cell;
+      closeLens();
+      if (cell && cell.dataset.om === 'cell' && grid.isConnected) act('cell', cell);
+    }, { passive: false });
+    grid.addEventListener('touchcancel', closeLens);
+    grid.addEventListener('contextmenu', function (e) { if (lens) e.preventDefault(); });
+  }
+  document.addEventListener('visibilitychange', closeLens);
+
   function render() {
     if (!on()) return;
+    closeLens();
     var d = view(), who = '', board = '', ctrl = '', info = '';
     if (d.phase === 'connecting' || d.phase === 'noroom' || d.phase === 'wait' || d.phase === 'full') {
       var msg = d.phase === 'connecting' ? '포인트 오목 방에 연결하는 중…'
@@ -1316,6 +1394,8 @@
     }
     info = '';
     A.paint(who, board, ctrl, info, false, {}, topG);
+    var grid = $('omGrid');
+    if (grid && d.phase === 'pick' && d.me >= 0 && d.selector === d.me) bindLens(grid);
     if (topG) A.setGauge('omGauge', leftFrac(), msLeft());
   }
 
@@ -1508,6 +1588,9 @@
     + '.omrows{display:grid;grid-template-rows:repeat(15,1fr);padding:5px 0;font-size:10.5px;color:var(--sub);align-items:center;justify-items:center;font-weight:700}'
     + '.omgrid{display:grid;grid-template-columns:repeat(15,1fr);grid-template-rows:repeat(15,1fr);aspect-ratio:1/1;padding:5px;border:2px solid var(--gold);border-radius:8px;background:linear-gradient(145deg,#3a2d1b,#261d11);box-shadow:0 8px 26px rgba(0,0,0,.5);touch-action:manipulation}'
     + '.omcell{position:relative;display:flex;align-items:center;justify-content:center}'
+    + '.omtouch{display:none}@media (any-pointer:coarse){.omtouch{display:inline}.omgrid{-webkit-touch-callout:none;user-select:none}}'
+    + '.omlens{position:fixed;transform:translateX(-50%);z-index:90;pointer-events:none;width:112px;padding:5px;color:#fff3cd;background:#241c12;border:2px solid var(--gold);border-radius:12px;text-align:center;font:700 13px/18px sans-serif;box-shadow:0 4px 16px #0009}'
+    + '.omlens>div{display:grid;grid-template:repeat(3,32px)/repeat(3,32px);justify-content:center}.omlens .omcell:nth-child(5){outline:2px solid #ffe58a;border-radius:50%;background:#806329}.omlens .omst{animation:none}'
     + '.omcell::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(218,186,120,.38);pointer-events:none}'
     + '.omcell::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:rgba(218,186,120,.38);pointer-events:none}'
     + '.omcell.l::before{left:50%}.omcell.r::before{right:50%}.omcell.t::after{top:50%}.omcell.b::after{bottom:50%}'

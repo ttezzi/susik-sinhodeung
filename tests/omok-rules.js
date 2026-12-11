@@ -23,6 +23,11 @@ ok('commitHash: 동일 솔트·배팅 일치 및 배팅/솔트 변경 시 해시
 
 // 2. 3연속 직선 출제 검증
 const empty = new Uint8Array(R.N * R.N);
+ok('확대창 H8 중앙과 주변 8개 교차점이 올바른 순서로 배치된다',
+  R.nearbyCells(7, 7).join() === '96,97,98,111,112,113,126,127,128');
+ok('확대창 A1, O15에서 판 밖을 비워 반대편 돌이 나타나지 않는다',
+  R.nearbyCells(0, 0).join() === '-1,-1,-1,-1,0,1,-1,15,16'
+  && R.nearbyCells(14, 14).join() === '208,209,-1,223,224,-1,-1,-1,-1');
 ok('isValidPick: 가로·세로·↘대각선·↗대각선 3칸 직선 모두 유효',
   R.isValidPick(empty, [7, 6, 0, 1])
   && R.isValidPick(empty, [6, 7, 1, 0])

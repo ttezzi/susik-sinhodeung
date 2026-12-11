@@ -90,7 +90,8 @@ console.log('\n=== 3단계: 수식신호등 출제 로직 검수 ===');
 console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통합 동작 검수 ===');
 (async () => {
   const els = {};
-  const mkEl = (id) => ({ id, innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, hidden: false });
+  const mkEl = (id) => ({ id, innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, hidden: false,
+    events: {}, addEventListener(ev, fn) { this.events[ev] = fn; } });
   global.document = {
     getElementById: (id) => (els[id] = els[id] || mkEl(id)),
     createElement: () => mkEl('x'),
@@ -207,6 +208,11 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const savedLk = store['ssd-lk-solo'];
   const bootedLk = !!savedLk && SSDLink.boot() && SSDLink.peek().phase === 'place';
   ok('컬러링크 혼자하기(AI 대전) 새로고침 시 이전 게임판으로 자동 복구된다', bootedLk);
+  const dailyDate = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  await SSDLink.startSolo('puzzle', {bn:7, nb:4, sh:'sq', diff:'normal', dailySeed:12459, dailyDate});
+  const todayLk = JSON.parse(store['ssd-lk-solo']);
+  ok('오늘의 컬러링크 날짜와 퍼즐 시드가 복구된다',
+    todayLk.dailyDate === dailyDate && SSDLink.boot() && SSDLink.peek().seed === 12459);
 
   await SSDLink.leave();
 
@@ -349,6 +355,11 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const savedPk = store['ssd-pk-solo'];
   const bootedPk = !!savedPk && SSDPoker.boot() && SSDPoker.peek().phase === 'reveal';
   ok('기억포커 혼자하기(AI 대전) 새로고침 시 이전 라운드 상태로 자동 복구된다', bootedPk);
+  await SSDPoker.startSolo({max:2, diff:'normal', rounds:3, memSec:20, dailySeed:41725, dailyDate});
+  const todayPk = JSON.parse(store['ssd-pk-solo']);
+  ok('오늘의 기억포커 날짜와 카드 시드가 복구된다',
+    todayPk.dailyDate === dailyDate && todayPk.seed === 41725 && SSDPoker.boot()
+    && JSON.parse(store['ssd-pk-solo']).dailyDate === dailyDate);
   await SSDPoker.leave();
 
   // 벽바둑 AI 대전 모듈 로드 및 실전 진행(2인 배치 → AI 자동 배치 → 본 게임 이동·벽 설치 → 3인 벽 부수기 UI → 새로고침 복구) 검증
@@ -519,6 +530,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   await SSDOmok.startSolo({ diff: 'normal', lim: 2 });
   delete window.__omSeed;
   const omS1 = SSDOmok.peek();
+  ok('포인트 오목 출제 시 확대창 조작과 취소가 연결된다',
+    ['touchstart','touchmove','touchend','touchcancel'].every(k => typeof els.omGrid.events[k] === 'function'));
   ok('포인트 오목 AI 대전: 1라운드 출제 단계(15×15 오목판 · 상대 포인트 비공개 ?)가 정상 렌더링된다',
     omS1.phase === 'pick' && omS1.selector === 0 && omPaint && omPaint.board.includes('id="omGrid"') && omPaint.board.includes('? pt'));
 
@@ -584,6 +597,18 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     dSeed1 === dSeed2 && dSeed1 !== dSeed3
     && uxSt.g.omok.w === 1 && uxSt.g.omok.ai.hard === 1
     && uxDl.done.math === '3/6' && uxDl.streak >= 1);
+  SSDUX.markDaily('link', '완료', '2000-01-01');
+  ok('이전 날짜의 판으로 오늘의 문제를 완료할 수 없다', !SSDUX.getDaily().done.link);
+  SSDUX.saveGamePrefs('link', 'puzzle', {bn:9, sh:'oct', nb:2, diff:'hard'});
+  SSDUX.saveGamePrefs('math', 'solo', {L:8, lv:4, soloLim:0});
+  SSDUX.saveGamePrefs('poker', 'ai', {dailyDate, dailySeed:41725});
+  SSDUX.saveGamePrefs('link', 'online', {bn:7});
+  SSDUX.saveGamePrefs('math', 'solo', {secret:'secret-sentinel'});
+  const recent = SSDUX.getRecentSolo();
+  ok('빠른 시작 설정은 게임별로 복원하고 온라인·데일리·비밀 수식을 저장하지 않는다',
+    recent.game === 'math' && recent.cfg.soloLim === 0 && recent.cfg.L === 8
+    && SSDUX.getGamePrefs('link').cfg.bn === 9 && !SSDUX.getGamePrefs('poker')
+    && !JSON.stringify(lstore).includes('secret-sentinel'));
 
   const netSrc = fs.readFileSync(path.join(root, 'net.js'), 'utf8');
   ok('효과음·데일리·전적 헤더 버튼 · Lichess 스타일 대기방/탭/필터/빠른시작 · 옵션 패널/실시간 요약 · 온라인 리액션 · 결과 공유가 구현되어 있다',

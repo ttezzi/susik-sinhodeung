@@ -15,7 +15,8 @@ function ok(name, cond, detail) {
 }
 
 (async () => {
-  let base = process.argv[2], srv = null;
+  const soloOnly = process.argv[2] === '--solo';
+  let base = soloOnly ? null : process.argv[2], srv = null;
   if (!base) {
     srv = http.createServer((q, r) => {
       let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/index.html';
@@ -96,6 +97,13 @@ function ok(name, cond, detail) {
     await click(pg, '[data-act="enter"]');
   };
 
+  await require('./solo-ux.js')({br, base, ok, errs});
+  if (soloOnly) {
+    ok('브라우저 오류가 없다', errs.length === 0, errs.join(' | '));
+    await br.close();
+    srv.close();
+    process.exit(results.every(r => r.pass) ? 0 : 1);
+  }
   console.log('\n[처음 화면 · 혼자하기 · 규칙]');
   const S = await mk('혼자', phone); await S.goto(base);
   ok('첫 화면에 악마 이미지, 대화명과 입장 버튼만 보인다', await shown(S, '.intro-hero') && await shown(S, '#homeName') && /대기실 입장하기/.test(await txt(S, '#enterBtn')) && !(await shown(S, 'header')) && !(await shown(S, '.box')) && !(await shown(S, '.set')) && !(await shown(S, '.rbox')));

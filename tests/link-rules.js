@@ -344,5 +344,10 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
   R.setBoard(7, 4, 'sq');
 }
 
+const daySeed = require('../ux.js').dailySeed('link', '2026-12-12');
+const daily = R.genPuzzle(daySeed, 'normal');
+const restored = R.genPuzzle(JSON.parse(JSON.stringify({ seed: daySeed })).seed, 'normal');
+ok('오늘의 퍼즐을 동일 시드로 열면 같은 판과 유효한 해답이 나온다',
+  JSON.stringify(daily.st) === JSON.stringify(restored.st) && R.checkProof(restored.st, daily.sol).ok);
 console.log(`\n컬러링크 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

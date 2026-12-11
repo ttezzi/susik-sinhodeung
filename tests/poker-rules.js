@@ -14,6 +14,10 @@ function ok(name, cond, detail) {
 const C = (s, r) => s * 13 + (r - 2);
 
 // 1. 배분 결정론 & 중복 없음
+const dailySeed = require('../ux.js').dailySeed('poker', '2026-12-12');
+const restoredSeed = JSON.parse(JSON.stringify({ seed: dailySeed })).seed;
+ok('오늘의 기억포커 3개 라운드 모두 복구 시드에서 같은 카드가 나온다',
+  [0, 1, 2].every(r => JSON.stringify(R.dealRound(dailySeed, r)) === JSON.stringify(R.dealRound(restoredSeed, r))));
 let dealOk = true;
 for (let seed = 1; seed <= 80; seed++) {
   const a = R.dealRound(seed, 0), b = R.dealRound(seed, 0), r1 = R.dealRound(seed, 1);
