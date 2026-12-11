@@ -1084,7 +1084,125 @@
     + '.ux-rpl-bar{display:flex;align-items:center;gap:6px}.ux-rpl-bar input[type="range"]{flex:1;accent-color:var(--gold)}'
     + '.ux-rpl-btn{min-width:32px;min-height:30px;padding:0 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel2);color:var(--ink);font-size:13px;font-weight:700}'
     + '.ux-rpl-btn:hover:not(:disabled){border-color:var(--gold);color:#fff}.ux-rpl-btn:disabled{opacity:.35;cursor:not-allowed}'
+    + '.ux-inst-prev{display:flex;align-items:center;gap:12px;width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:6px;background:#1a1815;text-align:left}'
+    + '.ux-inst-prev img{width:52px;height:52px;border-radius:12px;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,.5)}'
+    + '.ux-inst-prev b{display:block;font-size:15px;color:#fff}.ux-inst-prev small{font-size:12px;color:var(--sub)}'
+    + '.ux-inst-steps{width:100%;margin:0;padding:12px 14px 12px 28px;border:1px solid var(--line);border-radius:4px;background:#1e1c1a;text-align:left;font-size:13px;line-height:1.65;color:#dad6cc;display:grid;gap:4px}'
+    + '.ux-inst-steps b{color:var(--gold2)}'
     + '@media (max-width:480px){.hdr-acts{gap:2px}.hbtn{padding:0 6px;min-height:32px;font-size:11.5px;gap:3px}.hbtn.ic{min-width:32px;padding:0 6px}.ux-rlbl{display:none}.ux-rbar{right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}}';
+
+  /* ---------- 홈 화면 바로가기 아이콘 만들기 (PWA 설치 · 기기별 안내) ---------- */
+  var deferredInstall = null, installBound = false;
+  function isInstalled() {
+    if (typeof window === 'undefined') return false;
+    try {
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (typeof navigator !== 'undefined' && navigator.standalone === true) return true;
+    } catch (e) {}
+    return false;
+  }
+  function canNativeInstall() { return !!deferredInstall; }
+  function syncInstallBtns() {
+    if (typeof document === 'undefined') return;
+    var hide = isInstalled();
+    var hb = document.getElementById('installBtn');
+    if (hb) hb.hidden = hide;
+    if (document.querySelectorAll) {
+      document.querySelectorAll('[data-act="install"]').forEach(function (el) { el.hidden = hide; });
+    }
+  }
+  function openInstallGuide() {
+    if (typeof document === 'undefined') return;
+    var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    var isInApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\/|BAND/i.test(ua);
+    var isIos = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1);
+    var isAndroid = /Android/i.test(ua);
+    var stepsHtml = '';
+    if (isInApp) {
+      stepsHtml = '<li>지금 사용 중인 <b>인앱 브라우저(카카오톡·네이버 등)</b>에서는 바로가기 아이콘을 만들 수 없어요.</li>'
+        + '<li>화면 오른쪽 메뉴(<b>⋮</b> 또는 <b>⋯</b>)에서 <b>「다른 브라우저로 열기 (Chrome / Safari)」</b>를 눌러 주세요.</li>'
+        + '<li>외부 브라우저에서 다시 <b>「바로가기 아이콘 만들기」</b>를 누르면 바탕화면에 설치됩니다.</li>';
+    } else if (isIos) {
+      stepsHtml = '<li>Safari 하단(또는 상단)의 <b>공유 버튼 (⎋)</b>을 눌러 주세요.</li>'
+        + '<li>메뉴를 아래로 내려 <b>「홈 화면에 추가」</b>를 선택하세요.</li>'
+        + '<li>오른쪽 위 <b>「추가」</b>를 누르면 바탕화면에 <b>악마들의 계획</b> 아이콘이 생깁니다.</li>';
+    } else if (isAndroid) {
+      stepsHtml = '<li>Chrome/삼성 인터넷 오른쪽 위 <b>메뉴 (⋮)</b>를 눌러 주세요.</li>'
+        + '<li><b>「홈 화면에 추가」</b> 또는 <b>「앱 설치」</b>를 선택하세요.</li>'
+        + '<li><b>「추가」</b>를 누르면 바탕화면에 <b>악마들의 계획</b> 아이콘이 생깁니다.</li>';
+    } else {
+      stepsHtml = '<li>브라우저 주소창 오른쪽 끝의 <b>설치 아이콘 (⊕ / 🖥)</b>을 클릭하세요.</li>'
+        + '<li>또는 브라우저 메뉴(⋮) → <b>「전송, 저장 및 공유」 → 「바로가기 만들기」</b>를 선택하세요.</li>'
+        + '<li><b>「설치 / 만들기」</b>를 누르면 PC 바탕화면에 게임 아이콘이 생깁니다.</li>';
+    }
+    var url = (typeof location !== 'undefined' && location.href) ? location.href.split('#')[0] : '';
+    var el = ensureModal('uxInstallPop');
+    el.innerHTML = '<div class="popin ux-pop" role="dialog" aria-label="바로가기 아이콘 만들기">'
+      + '<p class="rttl">게임 바로가기 아이콘 만들기</p>'
+      + '<div class="ux-inst-prev"><img src="icons/icon.svg" alt="악마들의 계획 아이콘"><div><b>악마들의 계획</b><small>바탕화면 · 홈 화면에서 앱처럼 바로 실행</small></div></div>'
+      + '<ol class="ux-inst-steps">' + stepsHtml + '</ol>'
+      + '<div class="popacts">'
+      + (url ? '<button type="button" class="new" data-uxinst="copy">주소 복사</button>' : '')
+      + '<button type="button" class="go" data-uxinst="close">확인</button>'
+      + '</div></div>';
+    el.onclick = function (e) {
+      if (e.target === el || (e.target.closest && e.target.closest('[data-uxinst="close"]'))) { el.hidden = true; return; }
+      if (e.target.closest && e.target.closest('[data-uxinst="copy"]')) { copyShare(url); }
+    };
+    el.hidden = false;
+  }
+  function promptInstall() {
+    sfx('tap');
+    if (isInstalled()) {
+      showToast('이미 바로가기 앱으로 실행 중이에요!', 'ok');
+      syncInstallBtns();
+      return Promise.resolve('installed');
+    }
+    if (deferredInstall) {
+      var ev = deferredInstall;
+      deferredInstall = null;
+      try {
+        ev.prompt();
+        return Promise.resolve(ev.userChoice).then(function (res) {
+          if (res && res.outcome === 'accepted') {
+            showToast('바로가기 아이콘이 추가되었어요!', 'ok');
+            syncInstallBtns();
+            return 'accepted';
+          }
+          return 'dismissed';
+        }, function () {
+          openInstallGuide();
+          return 'guide';
+        });
+      } catch (e) {
+        openInstallGuide();
+        return Promise.resolve('guide');
+      }
+    }
+    openInstallGuide();
+    return Promise.resolve('guide');
+  }
+  function bindInstall() {
+    if (installBound || typeof window === 'undefined') return;
+    installBound = true;
+    if (window.addEventListener) {
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredInstall = e;
+        syncInstallBtns();
+      });
+      window.addEventListener('appinstalled', function () {
+        deferredInstall = null;
+        showToast('악마들의 계획 바로가기가 설치됐어요!', 'ok');
+        syncInstallBtns();
+      });
+    }
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof location !== 'undefined' && /^https?:/.test(location.protocol || '')) {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      }
+    } catch (e) {}
+  }
 
   var keyBound = false;
   function blockPausedKey(e) {
@@ -1105,11 +1223,13 @@
       window.addEventListener('keypress', blockPausedKey, true);
       window.addEventListener('keyup', blockPausedKey, true);
     }
+    bindInstall();
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && turnTimer) stopTitleBlink();
     });
     syncHeaderBadges();
     syncPauseBtn();
+    syncInstallBtns();
   }
 
   var api = {
@@ -1122,6 +1242,7 @@
     setTurnAlert: setTurnAlert,
     bindRoom: bindRoom, unbindRoom: unbindRoom, sendReact: sendReact, showReact: showReact, showToast: showToast,
     isPaused: isPaused, syncPauseContext: syncPauseContext, requestPause: requestPause, resumePause: resumePause, setPauseHandler: setPauseHandler, resetPauseState: resetPauseState,
+    isInstalled: isInstalled, canNativeInstall: canNativeInstall, promptInstall: promptInstall, syncInstallBtns: syncInstallBtns,
     copyShare: copyShare,
     openStats: openStats, openDaily: openDaily, syncHeaderBadges: syncHeaderBadges,
     init: init

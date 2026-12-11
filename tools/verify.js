@@ -642,6 +642,25 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && linkSrc.includes('avTag(') && wordSrc.includes('avTag(')
     && pokerSrc.includes('avTag(') && wallSrc.includes('avTag(') && omokSrc.includes('avTag('));
 
+  // PWA 바로가기 아이콘 만들기(manifest · sw · PNG/SVG 앱 아이콘 · 설치 버튼/가이드) 검증
+  let mfOk = false;
+  try {
+    const mf = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
+    mfOk = mf.name === '악마들의 계획' && mf.display === 'standalone' && Array.isArray(mf.icons) && mf.icons.length >= 3;
+  } catch (e) {}
+  const pngSig = buf => buf && buf.length > 100 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  const ic192 = fs.existsSync(path.join(root, 'icons/icon-192.png')) && pngSig(fs.readFileSync(path.join(root, 'icons/icon-192.png')));
+  const ic512 = fs.existsSync(path.join(root, 'icons/icon-512.png')) && pngSig(fs.readFileSync(path.join(root, 'icons/icon-512.png')));
+  const icIos = fs.existsSync(path.join(root, 'icons/apple-touch-icon.png')) && pngSig(fs.readFileSync(path.join(root, 'icons/apple-touch-icon.png')));
+  const icSvg = fs.existsSync(path.join(root, 'icons/icon.svg')) && fs.readFileSync(path.join(root, 'icons/icon.svg'), 'utf8').includes('<svg');
+  const swOk = fs.existsSync(path.join(root, 'sw.js')) && fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes('fetch');
+  ok('PWA 게임 바로가기 아이콘 만들기(manifest.webmanifest · sw.js · 192/512/iOS PNG+SVG 앱 아이콘 · 설치 버튼 및 기기별 안내)가 적용되어 있다',
+    mfOk && ic192 && ic512 && icIos && icSvg && swOk
+    && html.includes('rel="manifest" href="manifest.webmanifest"')
+    && html.includes('rel="apple-touch-icon"')
+    && html.includes('id="installBtn"') && html.includes('data-act="install"')
+    && typeof SSDUX.promptInstall === 'function' && uxSrc.includes('beforeinstallprompt'));
+
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);
 })();

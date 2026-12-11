@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#161512">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="악마들의 계획">
+<meta name="mobile-web-app-capable" content="yes">
 <title>악마들의 계획</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;900&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -406,6 +414,7 @@ body.watch.ctl:not(.noset) .set{display:grid}
 <section class="hm" id="home" aria-label="시작">
   <p class="lead">수식신호등 · 컬러링크 · 숨은낱말 · 기억포커 · 벽바둑 · 포인트 오목<small>게임 아이디를 적고 대기방에 들어가거나 방을 만들어요</small></p>
   <button type="button" class="go big" id="enterBtn">게임방 입장</button>
+  <button type="button" class="ghost" id="installBtn" style="justify-self:center;min-height:42px;padding:0 20px;font-size:14px">📲 바로가기 아이콘 만들기</button>
 </section>
 
 <section class="set" aria-label="설정">
@@ -487,18 +496,18 @@ body.watch.ctl:not(.noset) .set{display:grid}
     </ul>
   </div>
 </section>
-<footer class="ver">최근 배포: 2026-12-11 08:40 (KST)</footer>
+<footer class="ver">최근 배포: 2026-12-11 09:57 (KST)</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261211-0840"></script>
-<script src="ux.js?v=20261211-0840"></script>
-<script src="link.js?v=20261211-0840"></script>
-<script src="word.js?v=20261211-0840"></script>
-<script src="poker.js?v=20261211-0840"></script>
-<script src="wall.js?v=20261211-0840"></script>
-<script src="omok.js?v=20261211-0840"></script>
+<script src="net.js?v=20261211-0957"></script>
+<script src="ux.js?v=20261211-0957"></script>
+<script src="link.js?v=20261211-0957"></script>
+<script src="word.js?v=20261211-0957"></script>
+<script src="poker.js?v=20261211-0957"></script>
+<script src="wall.js?v=20261211-0957"></script>
+<script src="omok.js?v=20261211-0957"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -843,6 +852,7 @@ function renderList(){
         </div>
         <button type="button" class="go lc-cta" data-act="lmake">방 만들기</button>
         <button type="button" class="ghost lc-side-btn" data-act="ldaily">오늘의 문제</button>
+        ${window.SSDUX&&SSDUX.isInstalled&&SSDUX.isInstalled()?'':'<button type="button" class="ghost lc-side-btn" data-act="install">📲 바로가기 아이콘 만들기</button>'}
         <div class="lc-daily-box">
           <div class="lc-daily-hd"><span>오늘의 챌린지</span><small>${dCnt}/3 완료${dl.streak?` · ${dl.streak}일 연속`:''}</small></div>
           <div class="lc-drow${dl.done.math?' done':''}"><span>수식신호등</span><span>${dl.done.math?'완료':'미완료'}</span></div>
@@ -2308,6 +2318,7 @@ const n=v.all.length;
 
 /* ---------- 이벤트 ---------- */
 $('enterBtn').addEventListener('click',async()=>{await leaveAll();clearInput();say('');askName(showList)});
+if($('installBtn'))$('installBtn').addEventListener('click',()=>{if(window.SSDUX&&SSDUX.promptInstall)SSDUX.promptInstall()});
 $('homeBtn').addEventListener('click',reqHome);
 if($('pauseBtn'))$('pauseBtn').addEventListener('click',()=>{if(window.SSDUX&&SSDUX.requestPause)SSDUX.requestPause()});
 if($('dailyBtn'))$('dailyBtn').addEventListener('click',openDailyPop);
@@ -2346,6 +2357,7 @@ $('board').addEventListener('click',e=>{
   const c=e.target.closest('[data-cell]');if(c){sel=+c.dataset.cell;render();return}
   const a=e.target.closest('[data-act]');if(!a)return;
   if(a.dataset.act==='ldaily'){openDailyPop();return}
+  if(a.dataset.act==='install'){if(window.SSDUX&&SSDUX.promptInstall)SSDUX.promptInstall();return}
   if(a.dataset.act==='chname'){askName(showList);return}
   if(rcAct(a.dataset.act))return;
   if(a.dataset.act==='enter'){enterName();return}
@@ -2372,7 +2384,7 @@ $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDe
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{const v=$('peekv');if(v)v.textContent=''}));
 document.addEventListener('keydown',e=>{
   if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
-  if(e.key==='Escape'){const qp=$('qrPop');if(qp&&!qp.hidden){qp.hidden=true;return}const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const sp=$('uxStatsPop');if(sp&&!sp.hidden){sp.hidden=true;return}const dp=$('uxDailyPop');if(dp&&!dp.hidden){dp.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
+  if(e.key==='Escape'){const qp=$('qrPop');if(qp&&!qp.hidden){qp.hidden=true;return}const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const ip=$('uxInstallPop');if(ip&&!ip.hidden){ip.hidden=true;return}const sp=$('uxStatsPop');if(sp&&!sp.hidden){sp.hidden=true;return}const dp=$('uxDailyPop');if(dp&&!dp.hidden){dp.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
   if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
   if(e.ctrlKey||e.metaKey||e.altKey||!inputPhase())return;
   const map={'-':'−','*':'×','x':'×','X':'×','/':'÷','ArrowLeft':'left','ArrowRight':'right'};
