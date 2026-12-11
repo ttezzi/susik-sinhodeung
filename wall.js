@@ -1098,7 +1098,7 @@
   setInterval(function () {
     if (!on()) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
-    A.setGauge('wlGauge', leftFrac());
+    A.setGauge('wlGauge', leftFrac(), msLeft());
     var el = $('wlLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (W.role === 'S' || (!W.R && !W.solo) || (!W.solo && !inGame()) || !W.gAt) return;
     if (!W.solo && W.role === 'A' && W.go !== W.epoch) return;
@@ -1496,10 +1496,13 @@
     var moverName = d.mover >= 0 && d.seats[d.mover] ? d.seats[d.mover].n : '';
     var topBadge = W.solo === 'ai' ? ('벽바둑 · AI 대전 (' + DIFF[W.diff] + ')') : (A.esc(W.rn || '벽바둑') + (W.role === 'S' ? ' · 관전' : ''));
 
+    var topG = null;
     if (d.phase === 'setup') {
-      who = topBadge + ' · 말 배치 (' + (d.setupStep + 1) + '/' + d.setupTotal + ') · ' + A.gauge('wlGauge') + ' <span class="wltm" id="wlLeft">' + A.dclock(msLeft()) + '</span>';
+      who = topBadge + ' · 말 배치 (' + (d.setupStep + 1) + '/' + d.setupTotal + ')';
+      topG = { id: 'wlGauge', f: leftFrac(), ms: msLeft(), label: '말 배치 남은 시간' };
     } else if (d.phase === 'play') {
-      who = topBadge + ' · ' + (d.turn + 1) + '수째 · ' + A.gauge('wlGauge') + ' <span class="wltm" id="wlLeft">' + A.dclock(msLeft()) + '</span>';
+      who = topBadge + ' · ' + (d.turn + 1) + '수째';
+      topG = { id: 'wlGauge', f: leftFrac(), ms: msLeft(), label: myTurn ? '내 차례 남은 시간' : '차례 남은 시간' };
     } else {
       who = topBadge + ' · 게임 종료';
     }
@@ -1588,8 +1591,8 @@
     cbtns.push('<button type="button" class="ghost" data-wl="home">' + (W.solo ? '대기실로' : '방 나가기') + '</button>');
     ctrl = cbtns.join('');
 
-    A.paint(who, board, ctrl, info, false, {});
-    A.setGauge('wlGauge', leftFrac());
+    A.paint(who, board, ctrl, info, false, {}, topG);
+    if (topG) A.setGauge('wlGauge', leftFrac(), msLeft());
 
     if (A.showResult) {
       if (W.role !== 'S' && d.phase === 'end' && W.popReady) {
@@ -1863,15 +1866,15 @@
     + '.wlnote{text-align:center;color:var(--sub);font-size:13.5px;margin:6px 0}'
     + '.wlguide{display:grid;gap:5px;text-align:left;max-width:460px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45;margin:6px auto}'
     + '.wlguide b{color:var(--gold2)}.wlguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
-    + '@media (max-width:480px){body.wall .wrap{padding-left:6px;padding-right:6px}body.wall .box{padding:10px 6px}.wlgrid{grid-template-columns:repeat(6,1fr 11px) 1fr;grid-template-rows:repeat(6,1fr 11px) 1fr;padding:5px}}'
-    + '@media (min-width:768px){body.wall .wrap{max-width:960px}body.wall .box{padding:12px 14px 10px}'
+    + '@media (max-width:480px){.wlgrid{grid-template-columns:repeat(6,1fr 11px) 1fr;grid-template-rows:repeat(6,1fr 11px) 1fr;padding:5px}}'
+    + '@media (min-width:768px){body.wall .wrap{max-width:980px}body.wall .box{padding:12px 14px 10px}'
     + '.wllayout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px;align-items:start}'
     + '.wlleft,.wlright{display:grid;gap:8px;align-content:start}'
     + '.wlsc,.wlrole,.wlwrap,.wlacts,.wlcmp,.wlleg,.wllayout .ux-rpl{order:initial;max-width:none;width:100%;margin:0}'
     + '.wlwrap{max-width:min(640px,calc(100dvh - 205px));margin:0 auto}'
     + '.wlsc{justify-content:flex-start}.wlp{flex:1;justify-content:center;padding:5px 8px;font-size:13px}'
     + '.wlrole{min-height:auto;padding:9px 11px}.wlacts{min-height:40px}.wlcmp{padding:10px 11px}.wlleg{margin-top:4px}}'
-    + '@media (min-width:1080px){body.wall .wrap{max-width:1160px}body.wall .box{padding:14px 18px 12px}'
+    + '@media (min-width:1080px){body.wall .wrap{max-width:1180px}body.wall .box{padding:14px 18px 12px}'
     + '.wllayout{grid-template-columns:minmax(0,1fr) 375px;gap:20px}'
     + '.wlwrap{max-width:min(640px,calc(100dvh - 190px))}'
     + '.wlright{gap:10px}.wlrole{padding:11px 13px}}';

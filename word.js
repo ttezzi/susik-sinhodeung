@@ -512,7 +512,7 @@
   setInterval(function () {
     if (!on()) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
-    A.setGauge('wdGauge', leftFrac());
+    A.setGauge('wdGauge', leftFrac(), msLeft());
     var el = $('wdLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (W.role === 'S' || (!W.R && !W.solo) || (!W.solo && !inGame()) || !W.gAt) return;
     if (!W.solo && W.role === 'A' && W.go !== W.epoch) return;
@@ -608,10 +608,14 @@
 
   /* ---------- 그리기 ---------- */
   function put(id, html) { var el = $(id); if (el && el.__h !== html) { el.innerHTML = html; el.__h = html; } }
-  function frame(who, board, ctrl, info, sig) {
+  function frame(who, board, ctrl, info, sig, topG) {
     // 같은 화면이면 다시 그리지 않는다(글자를 적는 중인 입력 칸이 지워지지 않게)
-    if (W.sig === sig && $('board') && $('board').__wd === sig) { A.sync(); return false; }
-    A.paint(who, board, ctrl, info, false, {});
+    if (W.sig === sig && $('board') && $('board').__wd === sig) {
+      A.sync();
+      if (A.setTopGauge) A.setTopGauge(topG || null);
+      return false;
+    }
+    A.paint(who, board, ctrl, info, false, {}, topG || null);
     W.sig = sig; $('board').__wd = sig; $('who').__h = who; $('ctrl').__h = ctrl;
     return true;
   }
@@ -805,17 +809,18 @@
         + '<span>④ 맞히면 추리자 <b>+1점</b> · 못 맞히면 출제자 <b>+1/2/3점</b> (2R 2배!)</span></div>'
         + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + (S ? '' : copy) + '<small class="wdsrc">낱말 자료: fastText (CC BY-SA 3.0) · open-korean-text (Apache 2.0)</small></div>';
     }
-    if (board) { frame('', board, back, info, 'c|' + board + back + info); return; }
+    if (board) { frame('', board, back, info, 'c|' + board + back + info, null); return; }
 
     // 게임 화면: 단계바 · 점수판 · 역할 안내 · 직전 채점 · 지금 차례 · 입력 · 지난 기록
     var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranks(d.score);
     var sc = seats.map(function (s, i) { return '<span class="wdp' + (i === me ? ' me' : '') + (i === d.setter && d.phase !== 'end' ? ' set' : '') + (d.left[i] ? ' left' : isAway(s.p) ? ' away' : '') + '" data-i="' + i + '">' + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + d.score[i] + '</b><em class="wdpc" title="남은 피스(추가 정답권)">◆' + (d.pieces ? d.pieces[i] : 0) + '</em>' + (d.left[i] ? ' <small>나감</small>' : isAway(s.p) ? ' <small>끊김</small>' : '') + '</span>'; }).join('');
-    var clock = ' · 남은 시간 <span id="wdLeft"></span>', bar = A.gauge('wdGauge', 1), sub = (d.round + 1) + '라운드', turn = d.turns[d.turns.length - 1], st = cur(d), form = '', live = '';
+    var topG = null, sub = (d.round + 1) + '라운드', turn = d.turns[d.turns.length - 1], st = cur(d), form = '', live = '';
     var steps = stepsHtml(d), roleHtml = roleBannerHtml(d, turn, st, e, S), lastHtml = lastResultHtml(d, e);
     if (data === 'fail' && !S) form = '<p class="wdnote bad">낱말 사전을 불러오지 못했어요. 인터넷을 확인해 주세요.</p><button type="button" class="go sm" data-wd="reload">사전 다시 불러오기</button>';
     if (d.phase === 'pick') {
       var needMe = d.need.indexOf(me) >= 0;
-      who = (needMe ? '숨은 낱말을 고르세요' : S ? '모두 숨은 낱말을 고르는 중' : '다른 사람이 고르는 중 · 기다려 주세요') + '<small>' + sub + (d.round ? ' · 점수 두 배' : '') + clock + '</small>' + bar;
+      who = (needMe ? '숨은 낱말을 고르세요' : S ? '모두 숨은 낱말을 고르는 중' : '다른 사람이 고르는 중 · 기다려 주세요') + '<small>' + sub + (d.round ? ' · 점수 두 배' : '') + '</small>';
+      topG = { id: 'wdGauge', f: leftFrac(), ms: msLeft(), label: '낱말 선택 남은 시간' };
       if (needMe && !form) {
         if (!W.deal.length) form = '<p class="wdnote">낱말 사전을 불러오는 중…</p>';
         else {
@@ -828,7 +833,8 @@
       var setMe = d.setter === me, stg = (d.stage + 1) + '차', gain = (d.round ? 2 : 1), win = (d.stage + 1) * gain;
       sub += ' · ' + nm(d.setter) + ' 님 출제 · ' + stg + ' (맞히면 ' + gain + '점 · 못 맞히면 출제자 ' + win + '점)';
       if (d.phase === 'hint') {
-        who = (setMe ? '힌트를 내세요 (' + st.s.length + '/' + HMAX + ')' : nm(d.setter) + ' 님이 힌트를 내는 중') + '<small>' + sub + clock + '</small>' + bar;
+        who = (setMe ? '힌트를 내세요 (' + st.s.length + '/' + HMAX + ')' : nm(d.setter) + ' 님이 힌트를 내는 중') + '<small>' + sub + '</small>';
+        topG = { id: 'wdGauge', f: leftFrac(), ms: msLeft(), label: '힌트 남은 시간' };
         if (setMe && !form) {
           var hWords = W.hw[d.round + '.' + d.stage] || [], bIdx = bestHintIdx(st.s);
           var endLbl = bIdx >= 0 ? ('힌트 그만 내기 · \'' + e(hWords[bIdx] || '') + '\' ' + st.s[bIdx] + '점 공개') : '힌트 그만 내기';
@@ -837,7 +843,8 @@
       } else {
         var needG = d.need.indexOf(me) >= 0;
         var canPiece = needG && d.pieces && d.pieces[me] > 0 && turn && !turn.usedPiece[me];
-        who = (setMe ? '다른 사람들이 답을 적는 중' : needG ? '숨은 낱말을 맞혀 보세요' : S ? '답을 적는 중' : '답을 냈어요 · 기다려 주세요') + '<small>' + sub + clock + '</small>' + bar;
+        who = (setMe ? '다른 사람들이 답을 적는 중' : needG ? '숨은 낱말을 맞혀 보세요' : S ? '답을 적는 중' : '답을 냈어요 · 기다려 주세요') + '<small>' + sub + '</small>';
+        topG = { id: 'wdGauge', f: leftFrac(), ms: msLeft(), label: '추리 남은 시간' };
         if (needG && !form) {
           form = '<div class="wdform"><input id="wdIn" class="namein" data-wdin="guess" maxlength="8" placeholder="숨은 낱말은?" autocomplete="off" autocapitalize="off" enterkeyhint="send">'
             + (canPiece && W.usePiece ? '<input id="wdIn2" class="namein" data-wdin="guess" maxlength="8" placeholder="추가 답 (피스 1개)" autocomplete="off" autocapitalize="off" enterkeyhint="send">' : '')
@@ -859,12 +866,12 @@
     if (!S && !W.solo && d.phase !== 'end') ctrl += copy;
     if (W.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-wd="tolist">나가기</button>';
     ctrl += back;
-    var fresh1 = frame(who, '<div class="wdsteps" id="wdSteps"></div><div class="wdsc" id="wdSc"></div><div class="wdlayout"><div class="wdleft"><div id="wdRole"></div><div id="wdForm"></div><div id="wdLast"></div></div><div class="wdright"><div id="wdLive"></div><div id="wdLog"></div></div></div>', ctrl, info, 'g');
+    var fresh1 = frame(who, '<div class="wdsteps" id="wdSteps"></div><div class="wdsc" id="wdSc"></div><div class="wdlayout"><div class="wdleft"><div id="wdRole"></div><div id="wdForm"></div><div id="wdLast"></div></div><div class="wdright"><div id="wdLive"></div><div id="wdLog"></div></div></div>', ctrl, info, 'g', topG);
     if (!fresh1) { put('who', who); put('ctrl', ctrl); if ($('info').textContent !== info) $('info').textContent = info; }
     put('wdSteps', steps); put('wdSc', sc); put('wdRole', roleHtml); put('wdLast', lastHtml); put('wdLive', live);
     var had = $('wdForm').__h; put('wdForm', form); put('wdLog', log);
     if (had !== form) { var inp = $('wdIn'); if (inp) try { inp.focus({ preventScroll: true }); } catch (x) { /* 못 잡아도 된다 */ } }
-    A.setGauge('wdGauge', leftFrac());
+    A.setGauge('wdGauge', leftFrac(), msLeft());
     var el = $('wdLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (root.SSDUX && !S) {
       var myTurnWd = (d.phase === 'pick' && d.need.indexOf(me) >= 0) || (d.phase === 'hint' && d.setter === me) || (d.phase === 'guess' && d.need.indexOf(me) >= 0);
@@ -1067,7 +1074,7 @@
     + '@media (max-width:480px){.wdpick .chip{min-height:46px;font-size:16px;padding:0 13px}.wdform .namein{width:100%}.wdstp-pill{margin-left:0}.wdclue{grid-template-columns:auto 1fr auto;row-gap:4px}.wdc-bar{grid-column:1 / -1}}'
     + '@media (min-width:640px){.wdt{padding:12px 16px}}'
     + '@media (min-width:768px){body.word .wrap{max-width:980px}.wdsteps{max-width:none}.wdlayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}.wdleft,.wdright{display:grid;gap:8px;align-content:start}#wdRole,#wdLast,#wdLive,#wdForm,#wdLog{order:initial}.wdrole,.wdlast,.wdclues,.wdt,.wdhist{max-width:none;width:100%;margin:0}#wdForm{margin:4px 0}.wdright{max-height:calc(100dvh - 255px);overflow-y:auto;padding-right:2px}}'
-    + '@media (min-width:1080px){body.word .wrap{max-width:1160px}.wdlayout{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px}.wdright{max-height:calc(100dvh - 240px)}}';
+    + '@media (min-width:1080px){body.word .wrap{max-width:1180px}.wdlayout{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px}.wdright{max-height:calc(100dvh - 240px)}}';
 
   api.init = function (h) {
     A = h;

@@ -831,7 +831,7 @@
   setInterval(function () {
     if (!on()) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
-    A.setGauge('omGauge', leftFrac());
+    A.setGauge('omGauge', leftFrac(), msLeft());
     var el = $('omLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (O.role === 'S' || (!O.R && !O.solo) || (!O.solo && !inGame()) || !O.gAt) return;
     if (!O.solo && O.role === 'A' && O.go !== O.epoch) return;
@@ -1278,8 +1278,10 @@
     }
 
     var modeTag = O.solo === 'ai' ? ('AI 대전 (' + DIFF[O.diff] + ')') : (O.role === 'S' ? '관전 중' : A.esc(O.rn || '온라인 대전'));
-    var gaugeHtml = (d.phase === 'pick' || d.phase === 'bid') ? (' · ' + A.gauge('omGauge') + ' <span id="omLeft">' + A.dclock(msLeft()) + '</span>') : '';
-    who = '포인트 오목 · ' + modeTag + ' · ' + (d.round + 1) + 'R' + gaugeHtml;
+    var topG = (d.phase === 'pick' || d.phase === 'bid')
+      ? { id: 'omGauge', f: leftFrac(), ms: msLeft(), label: d.phase === 'pick' ? '3점 출제 남은 시간' : '비밀 배팅 남은 시간' }
+      : null;
+    who = '포인트 오목 · ' + modeTag + ' · ' + (d.round + 1) + 'R';
 
     var pickActs = '';
     if (d.phase === 'pick' && d.me >= 0 && d.selector === d.me) {
@@ -1313,8 +1315,8 @@
       ctrl = '<button type="button" class="ghost" data-om="leave">' + (O.role === 'S' ? '관전 끝내기' : '방 나가기') + '</button>';
     }
     info = '';
-    A.paint(who, board, ctrl, info);
-    A.setGauge('omGauge', leftFrac());
+    A.paint(who, board, ctrl, info, false, {}, topG);
+    if (topG) A.setGauge('omGauge', leftFrac(), msLeft());
   }
 
   function act(a, el) {
@@ -1554,7 +1556,7 @@
     + '.omnote{text-align:center;color:var(--sub);font-size:13.5px;margin:6px 0}'
     + '.omguide{display:grid;gap:5px;text-align:left;max-width:460px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45;margin:6px auto}'
     + '.omguide b{color:var(--gold2)}.omguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
-    + '@media (max-width:480px){body.omok .wrap{padding-left:4px;padding-right:4px}body.omok .box{padding:10px 5px}.omcols{font-size:9px}.omrows{font-size:9px}.omgrid{padding:3px}.omslots{gap:5px}.omslot{padding:7px 4px}.omstep{gap:4px}.ombtn{min-width:28px;min-height:28px;font-size:16px}.omval{font-size:17px}}'
+    + '@media (max-width:480px){.omcols{font-size:9px}.omrows{font-size:9px}.omgrid{padding:3px}.omslots{gap:5px}.omslot{padding:7px 4px}.omstep{gap:4px}.ombtn{min-width:28px;min-height:28px;font-size:16px}.omval{font-size:17px}}'
     + '@media (min-width:768px){body.omok .wrap{max-width:980px}body.omok .box{padding:12px 14px 10px}'
     + '.omlayout{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:14px;align-items:start}'
     + '.omleft,.omright{display:grid;gap:8px;align-content:start}'

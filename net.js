@@ -278,6 +278,12 @@
         mine = null;
         clients.forEach(function (c) { if (c.connected) c.publish(myTopic, '', { qos: 1, retain: true }); });
       },
+      // 방 목록 등 수동 새로고침: 연결을 점검하고 HELLO를 다시 보내 최신 상태를 받는다
+      refresh: function () {
+        if (closed) return;
+        sweep();
+        wake();
+      },
       onPeers: function (cb) {
         var l = { cb: cb };
         listeners.push(l);

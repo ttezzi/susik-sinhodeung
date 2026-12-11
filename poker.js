@@ -552,8 +552,7 @@
   setInterval(function () {
     if (!on()) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
-    A.setGauge('pkGauge', leftFrac());
-    var el = $('pkLeft'); if (el) el.textContent = A.dclock(msLeft());
+    A.setGauge('pkGauge', leftFrac(), msLeft());
     if (P.role === 'S' || (!P.R && !P.solo) || (!P.solo && !inGame()) || !P.gAt) return;
     if (!P.solo && P.role === 'A' && P.go !== P.epoch) return;
     var d = view(), me = d.me, t = elapsed(), key = String(d.round);
@@ -699,7 +698,7 @@
         + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + dispSc + '</b>' + stTag + '</span>';
     }).join('') + '</div>';
 
-    var clock = ' · 남은 시간 <span id="pkLeft"></span>', bar = A.gauge('pkGauge', 1);
+    var topG = null;
     var roleBox = '', commHtml = '', gridHtml = '', resHtml = '', actHtml = '';
     var showBoard = d.phase === 'pick' || d.phase === 'reveal' || d.phase === 'end';
     var mAnimKey = 'm' + P.epoch + '-' + d.round;
@@ -720,7 +719,8 @@
 
     if (d.phase === 'memorize') {
       var readyMe = me >= 0 && !P.rec.m[String(d.round)];
-      who = '카드 16장을 기억하세요!' + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 암기 시간 ' + P.memSec + '초' + clock + '</small>' + bar;
+      who = '카드 16장을 기억하세요!' + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 암기 시간 ' + P.memSec + '초</small>';
+      topG = { id: 'pkGauge', f: leftFrac(), ms: msLeft(), label: '암기 남은 시간' };
       roleBox = '<div class="pkrole mem"><span class="pkrb">🧠 STEP 1 · 암기 단계</span><strong>16장의 숫자·무늬·위치를 외우세요!</strong><small>시간이 끝나면 카드가 모두 뒤집히고 공유 카드 3장이 공개됩니다.</small></div>';
       gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
         return '<div class="pkslot">' + cardFaceHtml(cid, doDeal ? ' pkdeal' : '', '', doDeal ? ('--di:' + i) : '') + '</div>';
@@ -730,7 +730,8 @@
     } else if (d.phase === 'pick') {
       var needMe = d.need.indexOf(me) >= 0;
       who = (needMe ? '기억으로 카드 2장을 고르세요 (' + P.sel.length + '/2)' : S ? '참가자들이 2장을 고르는 중' : '선택 완료 · 다른 사람을 기다리는 중')
-        + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 공유 카드 3장 + 내 2장 = 5장 족보' + clock + '</small>' + bar;
+        + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 공유 카드 3장 + 내 2장 = 5장 족보</small>';
+      topG = { id: 'pkGauge', f: leftFrac(), ms: msLeft(), label: '카드 선택 남은 시간' };
       roleBox = needMe
         ? '<div class="pkrole pick"><span class="pkrb">🎯 STEP 2 · 2장 선택</span><strong>위 공유 카드 3장과 가장 강한 족보를 만들 2장을 고르세요!</strong><small>엎어진 카드 중 2장을 눌러 선택한 뒤 [선택 확정]을 누르세요.</small></div>'
         : '<div class="pkrole wait"><span class="pkrb">✓ 선택 완료</span><strong>2장을 확정했어요! 모두 고르면 족보가 공개됩니다.</strong></div>';
@@ -862,9 +863,8 @@
       + '<div class="pkleft">' + gridHtml + '</div>'
       + '<div class="pkright">' + stepsHtml(d) + sc + roleBox + commHtml + actHtml + resHtml + guideHtml + '</div>'
       + '</div>';
-    A.paint(who, fullBoard, ctrl, info, false, {});
-    A.setGauge('pkGauge', leftFrac());
-    var el = $('pkLeft'); if (el) el.textContent = A.dclock(msLeft());
+    A.paint(who, fullBoard, ctrl, info, false, {}, topG);
+    if (topG) A.setGauge('pkGauge', leftFrac(), msLeft());
 
     if (A.showResult) {
       if (!S && d.phase === 'end') {
@@ -1047,9 +1047,6 @@
     + '.pkrank li{color:var(--ink)}.pkrank li b{color:var(--gold2);margin-right:6px}.pkrank li span{color:var(--sub)}'
     + '.pksuitnote{margin:6px 0 0;font-size:12px;color:var(--sub);text-align:center}.pksuitnote b{color:var(--gold2)}'
     + '@media (max-width:767px){'
-    + 'body.poker .wrap{padding:8px 8px calc(18px + env(safe-area-inset-bottom))}'
-    + 'body.poker header{margin-bottom:6px;padding-bottom:6px}'
-    + 'body.poker .box{padding:8px 8px 8px}'
     + 'body.poker .who{min-height:44px;font-size:15px;margin-bottom:5px}body.poker .who small{font-size:11px;margin-top:1px}'
     + '.pksteps{margin:0 auto 5px;padding:4px 6px;gap:3px;flex-wrap:nowrap;overflow-x:auto}.pkstp{font-size:10.5px;padding:2px 6px;white-space:nowrap}.pkstp-pill{font-size:10px;padding:2px 6px;white-space:nowrap}'
     + '.pksc{gap:4px;margin-bottom:5px}.pkp{padding:3px 8px;font-size:12px;gap:4px}.pkp b{font-size:13.5px}'

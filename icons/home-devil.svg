@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="hdGold" x1="80" y1="48" x2="432" y2="464" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fff0bc"/>
+      <stop offset="50%" stop-color="#d89b2b"/>
+      <stop offset="100%" stop-color="#7c4b0c"/>
+    </linearGradient>
+    <linearGradient id="hdMask" x1="256" y1="64" x2="256" y2="472" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#24151c"/>
+      <stop offset="100%" stop-color="#10090e"/>
+    </linearGradient>
+    <linearGradient id="hdGem" x1="256" y1="350" x2="256" y2="424" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff4d5a"/>
+      <stop offset="100%" stop-color="#a81422"/>
+    </linearGradient>
+  </defs>
+  <g transform="scale(8)">
+    <path d="M12 20L8 5L24 15L32 10L40 15L56 5L52 20L55 34L32 59L9 34L12 20Z" fill="url(#hdMask)" stroke="url(#hdGold)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M32 10V59" stroke="url(#hdGold)" stroke-width="1.3" opacity=".52"/>
+    <path d="M15 27L29 33L19 36L15 27Z" fill="url(#hdGold)"/>
+    <path d="M49 27L35 33L45 36L49 27Z" fill="url(#hdGold)"/>
+    <path d="M22 44L32 48L42 44L32 53L22 44Z" fill="url(#hdGem)"/>
+  </g>
+</svg>

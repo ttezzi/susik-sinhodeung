@@ -827,7 +827,7 @@
       if (LK.arm && Date.now() - LK.armAt > 4000) { LK.arm = ''; render(); }
       return;
     }
-    A.setGauge('lkGauge', leftFrac());
+    A.setGauge('lkGauge', leftFrac(), msLeft());
     var el = $('lkLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (LK.arm && Date.now() - LK.armAt > 4000) { LK.arm = ''; render(); }
     if (LK.role === 'S' || (!LK.R && LK.solo !== 'ai')) return;
@@ -1017,6 +1017,7 @@
       if (S) { var p = r === 'A' ? d.a : d.b; return avTag(p && p.av, name(r), cls || 'xs'); }
       return avTag(r === me ? myAv() : (d.o && d.o.av), name(r), cls || 'xs');
     };
+    var topG = null;
     if (d.phase === 'noroom') {
       board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
     } else if (d.phase === 'full') {
@@ -1037,7 +1038,6 @@
       var mapTag = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + (LK.nb === -1 && typeof d.walls === 'number' ? ' · 벽 ' + (d.walls ? d.walls + '개' : '없음') : '');
       var sc = d.score, first = S ? 'A' : me, sub = (d.round + 1) + '라운드' + mapTag + ' · ' + avOf(first, 'xs') + ' ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + avOf(other(first), 'xs') + ' ' + name(other(first)) + ' · 3점 먼저';
       var away = S ? (d.awayA ? ' · ' + name('A') + ' 님 연결 끊김' : '') + (d.awayB ? ' · ' + name('B') + ' 님 연결 끊김' : '') : '';
-      var clock = ' · 남은 시간 <span id="lkLeft">' + A.dclock(msLeft()) + '</span>', bar = A.gauge('lkGauge', leftFrac());
       var pf = d.pf, act = -1, draw = false, pend = [], below = '';
       if (d.phase === 'place') {
         var my = mine(d.mover), single = unpairedOf(d.st);
@@ -1048,7 +1048,8 @@
           : single >= 0 && !pairedDone ? '내 차례 · 먼저 ‘' + NAMES[single] + '’ 짝을 놓으세요' + (d.need === 2 ? ' (이후 새 색 1개)' : '')
           : single >= 0 ? '내 차례 · 이제 새 색 말 1개를 놓으세요'
           : '내 차례 · 말 ' + d.need + '개를 놓으세요';
-        who = (my ? myTitle : name(d.mover) + ' 님 차례' + (S ? ' · 말 ' + d.need + '개' : ' · 기다려 주세요')) + '<small>' + sub + clock + away + '</small>' + bar;
+        who = (my ? myTitle : name(d.mover) + ' 님 차례' + (S ? ' · 말 ' + d.need + '개' : ' · 기다려 주세요')) + '<small>' + sub + away + '</small>';
+        topG = { id: 'lkGauge', f: leftFrac(), ms: msLeft(), label: my ? '내 차례 남은 시간' : '차례 남은 시간' };
         if (my) {
           pend = LK.pend;
           var usedK = pend.map(function (x) { return x[1]; });
@@ -1071,7 +1072,8 @@
         var mp = mine(d.prover);
         if (mp) { pf = LK.pf; act = LK.act; draw = true; }
         else if (LK.solo === 'ai' && d.prover === 'B') { act = LK.aiAct; }
-        who = (mp ? '증명하세요 · 색마다 선을 이어요' : name(d.prover) + ' 님이 증명하는 중') + '<small>' + sub + ' · ' + name(d.caller) + ' 님이 불가능을 선언' + clock + away + '</small>' + bar;
+        who = (mp ? '증명하세요 · 색마다 선을 이어요' : name(d.prover) + ' 님이 증명하는 중') + '<small>' + sub + ' · ' + name(d.caller) + ' 님이 불가능을 선언' + away + '</small>';
+        topG = { id: 'lkGauge', f: leftFrac(), ms: msLeft(), label: '증명 남은 시간' };
         below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, act, mp) + '</div><small class="lktip">' + (mp ? '색을 고른 뒤 그 색 말에서 시작해 칸을 끌거나 하나씩 눌러 선을 이으세요. 양 끝 말을 포함해 6칸 이상이어야 하고(6칸이 안 되면 짝에 이어지지 않아요), 선끼리 겹칠 수 없어요. 하나만 놓인 색은 선 끝에 짝을 놓아요.' : '모든 색을 겹치지 않는 6칸 이상의 선으로 이으면 증명 성공이에요.') + '</small>';
         if (mp) ctrl = proveCtrl(d);
         else if (LK.solo === 'ai' && d.prover === 'B' && LK.aiDonePf) ctrl = '<button type="button" class="ghost" data-lk="aiskip">선 연결 바로 보기</button>';
@@ -1079,7 +1081,8 @@
         var pv = d.prev, res = pv ? (pv.round + 1) + '라운드: ' + name(pv.win) + ' 승 (' + WHY[pv.why] + ')' : '';
         if (d.phase === 'pick') {
           var aiWaitNext = LK.solo === 'ai' && d.picker === 'B';
-          who = res + '<small>' + sub + ' · ' + (mine(d.picker) ? '다음 라운드의 선공·후공을 고르세요' : aiWaitNext ? '이번 라운드 결과를 확인한 뒤 다음 라운드를 시작하세요' : name(d.picker) + ' 님이 선공·후공을 고르는 중') + (aiWaitNext ? '' : clock) + away + '</small>' + (aiWaitNext ? '' : bar);
+          who = res + '<small>' + sub + ' · ' + (mine(d.picker) ? '다음 라운드의 선공·후공을 고르세요' : aiWaitNext ? '이번 라운드 결과를 확인한 뒤 다음 라운드를 시작하세요' : name(d.picker) + ' 님이 선공·후공을 고르는 중') + away + '</small>';
+          if (!aiWaitNext) topG = { id: 'lkGauge', f: leftFrac(), ms: msLeft(), label: '선후공 선택 남은 시간' };
           if (mine(d.picker)) ctrl = '<button type="button" class="go" data-lk="pkf">선공으로 시작</button><button type="button" class="go" data-lk="pks">후공으로 시작</button>';
           else if (aiWaitNext) ctrl = '<button type="button" class="go" data-lk="ainext">다음 라운드 진행</button>';
         } else {
@@ -1097,7 +1100,7 @@
         return;
       }
     }
-    A.paint(who, board, ctrl + back, info, false, {});
+    A.paint(who, board, ctrl + back, info, false, {}, topG);
     if (root.SSDUX && !S) {
       var myTurnLk = (d.phase === 'place' && mine(d.mover)) || (d.phase === 'prove' && mine(d.prover)) || (d.phase === 'pick' && mine(d.picker));
       root.SSDUX.setTurnAlert(myTurnLk, '컬러링크 내 차례!');
@@ -1330,7 +1333,7 @@
   });
 
   var CSS = 'body.link .pad,body.link .set{display:none}'
-    + 'body.link .who{min-height:82px;display:flex;flex-direction:column;justify-content:center}'
+    + 'body.link .who{min-height:54px;display:flex;flex-direction:column;justify-content:center}'
     + '.lkb{position:relative;width:min(100%,420px);aspect-ratio:1;margin:0 auto;background:#0c0c11;border:1px solid var(--gold);border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}'
     + '.lkb.shaped{background:transparent;border-color:transparent;overflow:visible}'
     + '.lkb.shaped .lkc{background:#0c0c11;border:1px solid rgba(200,164,92,.28)}'
@@ -1362,8 +1365,8 @@
     + '.lktip{display:block;text-align:center;color:var(--sub);font-size:13px;margin-top:10px}'
     + '@media (max-width:480px){.lkst{font-size:clamp(11px,3.6vw,18px)}.lkchip{min-height:40px;padding:3px 9px 3px 5px;font-size:12px}.lkchip .lkst{width:26px;font-size:12px}}'
     + '@media (min-width:640px){.lkb{width:min(100%,480px)}body.watch .lkb{width:min(100%,620px)}}'
-    + '@media (min-width:768px){body.link .wrap{max-width:960px}body.link .who{min-height:66px}.lklayout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}.lkright{display:grid;gap:8px;align-content:start}.lkwait{text-align:left}.lkb{width:min(100%,520px,calc(100dvh - 210px))}.lkp{margin-top:0;justify-content:flex-start}.lktip{text-align:left;margin-top:4px}}'
-    + '@media (min-width:1080px){body.link .wrap{max-width:1140px}.lklayout{grid-template-columns:minmax(0,1fr) 350px;gap:20px}.lkb{width:min(100%,560px,calc(100dvh - 195px))}}';
+    + '@media (min-width:768px){body.link .wrap{max-width:980px}body.link .who{min-height:52px}.lklayout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}.lkright{display:grid;gap:8px;align-content:start}.lkwait{text-align:left}.lkb{width:min(100%,520px,calc(100dvh - 210px))}.lkp{margin-top:0;justify-content:flex-start}.lktip{text-align:left;margin-top:4px}}'
+    + '@media (min-width:1080px){body.link .wrap{max-width:1180px}.lklayout{grid-template-columns:minmax(0,1fr) 350px;gap:20px}.lkb{width:min(100%,560px,calc(100dvh - 195px))}}';
 
   api.init = function (h) {
     A = h;

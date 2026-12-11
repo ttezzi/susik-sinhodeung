@@ -579,12 +579,27 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     omokSrc.includes('.omwrap{order:3}.omacts{order:4}') && omokSrc.includes('.omlayout .ux-rpl{order:7}') && omokSrc.includes('body.omok .who{min-height:')
     && pokerSrc.includes('.pkgrid{order:5}.pkacts,.pknote{order:6}.pkres{order:7}') && pokerSrc.includes('body.poker .who{min-height:') && pokerSrc.includes('@media (max-width:767px){') && pokerSrc.includes('aspect-ratio:5/4.2')
     && wallSrc.includes('.wllayout .ux-rpl{order:5}') && wallSrc.includes('body.wall .who{min-height:'));
-  ok('자동 방제목 업그레이드 · 대기방 리스트 QR(방별+사이드바) · 방 내부 QR/관전링크 제거 · 수식신호등 PC 우측 키패드가 적용되어 있다',
+  ok('자동 방제목 업그레이드 · 대기방/방 내부 QR·관전링크 제거 · 수식신호등 PC 우측 키패드가 적용되어 있다',
     html.includes("'치밀한'") && html.includes("'전략가'")
-    && html.includes('data-act="lqr"') && html.includes('data-act="lobbyqr"') && html.includes('function showQrPop(')
+    && !html.includes('data-act="lqr"') && !html.includes('data-act="lobbyqr"') && !html.includes('class="lc-qr-box"')
+    && html.includes('function showQrPop(')
     && !html.includes('관전 링크 복사') && !linkSrc.includes('관전 링크 복사') && !wordSrc.includes('관전 링크 복사')
     && !pokerSrc.includes('관전 링크 복사') && !wallSrc.includes('관전 링크 복사') && !omokSrc.includes('관전 주소:')
     && html.includes('id="mathStage"') && html.includes('body.mathplay .math-stage'));
+  const homeDevilPath = path.join(root, 'icons/home-devil.svg');
+  const homeDevilSrc = fs.existsSync(homeDevilPath) ? fs.readFileSync(homeDevilPath, 'utf8') : '';
+  ok('대기실 상단 새로고침 버튼 · 첫 화면 전용 메인 QR · 첫 화면 투명 악마 SVG · 6종 공통 상단 고정 타이머 및 레이아웃이 적용되어 있다',
+    html.includes('data-act="lrefresh"') && html.includes('function refreshLobby(') && netSrc.includes('refresh: function')
+    && html.includes('id="homeQrBox"') && html.includes('function renderHomeQr(') && html.includes('body.home .topgauge{display:none}')
+    && homeDevilSrc.includes('<svg') && !homeDevilSrc.includes('<rect') && html.includes('src="icons/home-devil.svg"')
+    && html.includes('.topgauge{position:sticky;top:0;z-index:45')
+    && html.includes('function setTopGauge(') && html.includes('setTopGauge,dclock')
+    && linkSrc.includes("A.setGauge('lkGauge', leftFrac(), msLeft())") && !linkSrc.includes("A.gauge('lkGauge'")
+    && wordSrc.includes("A.setGauge('wdGauge', leftFrac(), msLeft())") && !wordSrc.includes("A.gauge('wdGauge'")
+    && pokerSrc.includes("A.setGauge('pkGauge', leftFrac(), msLeft())") && !pokerSrc.includes("A.gauge('pkGauge'")
+    && wallSrc.includes("A.setGauge('wlGauge', leftFrac(), msLeft())") && !wallSrc.includes("A.gauge('wlGauge'")
+    && omokSrc.includes("A.setGauge('omGauge', leftFrac(), msLeft())") && !omokSrc.includes("A.gauge('omGauge'")
+    && html.includes('body.inplay .wrap{') && html.includes('body.inplay .ctrl{'));
   ok('전 게임(6종) 새로고침 시 타이머 보존(connecting/wait 구간 gAt 유지 · sessionStorage 독립 저장) 및 수식 1:1 타이머 전환(syncOnlineTimer · scoreOppGuesses)이 적용되어 있다',
     html.includes('function syncOnlineTimer(') && html.includes('function saveOnlineSession(') && html.includes('function scoreOppGuesses(')
     && linkSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
