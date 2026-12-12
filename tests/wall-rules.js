@@ -10,6 +10,9 @@ function ok(name, cond, detail) {
   if (cond) pass++;
   else { fail++; console.error('실패: ' + name + (detail ? ' → ' + detail : '')); }
 }
+const gameSource = require('fs').readFileSync(require.resolve('../wall.js'), 'utf8');
+ok('그만하기 버튼은 기존 종료 동작을 유지한다', gameSource.includes('data-wl="home">그만하기</button>') && !gameSource.includes('나가기'));
+
 
 // 1. 초기 상태 & 결정론 검증
 const s2a = R.initState(42, 2), s2b = R.initState(42, 2);

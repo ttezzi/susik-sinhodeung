@@ -11,7 +11,7 @@
   var GAMES = [
     { id: 'math', name: '수식신호등' },
     { id: 'link', name: '컬러링크' },
-    { id: 'word', name: '숨은낱말' },
+    { id: 'word', name: '연관단어' },
     { id: 'poker', name: '기억포커' },
     { id: 'wall', name: '벽바둑' },
     { id: 'omok', name: '포인트 오목' }
@@ -520,7 +520,7 @@
     }
     if (g === 'word') {
       return {
-        name: '숨은낱말', modeLabel: 'AI 대전',
+        name: '연관단어', modeLabel: 'AI 대전',
         summary: c.max + '명 · ' + DIFF_LAB[c.diff] + ' · 힌트 ' + c.lim + '분',
         short: 'AI · ' + c.max + '명 · ' + DIFF_LAB[c.diff]
       };

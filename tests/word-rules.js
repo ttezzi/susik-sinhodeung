@@ -1,4 +1,4 @@
-/* 숨은낱말 규칙 검사. 브라우저 없이 node 만으로 돈다: node tests/word-rules.js */
+/* 연관단어 규칙 검사. 브라우저 없이 node 만으로 돈다: node tests/word-rules.js */
 const fs = require('fs'), path = require('path');
 const R = require('../word.js').rules;
 const root = path.join(__dirname, '..');
@@ -46,6 +46,34 @@ console.log('[낱말 자료와 유사도 점수]');
 /* 기록 만들기 도우미 */
 const rec = () => R.newRec();
 const H = (s, end, rv, ri) => ({ s, end: end ? 1 : 0, rv: rv || '', ri: ri === undefined ? -1 : ri });
+
+console.log('\n[연관단어 오답 공개와 정렬]');
+{
+  const a=rec(), b=rec(), c=rec();
+  for (const r of [a,b,c]) r.pk[0]=1;
+  const turn=()=>R.replay(3,[a,b,c]).turns[0];
+  a.h['0.0']=H([75],true,'비',0);
+  b.g['0.0.0']='하늘';
+  b.g2['0.0.0']='구름';
+  const first=turn();
+  ok('상대가 먼저 제출해도 내 화면과 관전에 단어가 먼저 나오지 않는다',
+    R.answerSeats(first.stages[0],2).length===0 && R.answerSeats(first.stages[0],-1).length===0
+    && R.missesOf(first,2).others.length===0);
+  c.g['0.0.0']='장화';
+  c.g2['0.0.0']='우비';
+  ok('모든 답이 도착해도 채점 전에는 내 답만 보인다',R.answerSeats(turn().stages[0],2).join()==='2' && !R.missesOf(turn(),2).mine.length);
+  a.j['0.0']={w:[],open:''};
+  a.h['0.1']=H([65],true,'소나기',0);
+  b.g['0.0.1']='폭풍';
+  const second=turn(), seen=R.missesOf(second,2);
+  ok('두 번째 추리자의 피스 답까지 내 오답이 먼저 나오고 이번 차수 미채점 답은 제외한다',
+    R.answerSeats(second.stages[0],2).join()==='2,1' && seen.mine.join()==='장화,우비' && seen.others.join()==='하늘,구름');
+  c.g['0.0.1']='구름';
+  a.j['0.1']={w:[],open:''};
+  const after=R.missesOf(turn(),2);
+  ok('같은 오답은 내 오답에 한 번만 표시한다',after.mine.join()==='장화,우비,구름' && after.others.join()==='하늘,폭풍');
+  ok('관전에서는 내 오답을 따로 만들지 않는다',R.missesOf(turn(),-1).mine.length===0 && R.missesOf(turn(),-1).others.length===5);
+}
 
 console.log('\n[판 진행: 고르기 → 힌트 → 답 → 채점]');
 {
@@ -167,5 +195,5 @@ console.log('\n[시즌 3 규칙: 피스(추가 정답권) · 자동완성 · AI]
   ok('AI 공격 추리는 유효한 후보 낱말을 돌려준다', ag.length === 2 && ag.every(w => R.has(w) && w !== '파도' && w !== '호수'));
 }
 
-console.log(`\n숨은낱말 규칙: 통과 ${pass} / 실패 ${fail}`);
+console.log(`\n연관단어 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

@@ -1,7 +1,7 @@
-/* 숨은낱말: 내 낱말은 숨기고 남의 낱말을 맞히는 2~7인 게임.
+/* 연관단어: 내 낱말은 숨기고 남의 낱말을 맞히는 2~7인 게임.
    - 앞부분 rules 는 화면 없이 도는 순수 함수다(tests/word-rules.js 가 node 로 검사한다)
    - 낱말 자료(words/vocab.txt, words/vec.bin, words/pool.txt)는 tools/build-words.py 로 만든다
-   - 숨은 낱말과 힌트 낱말은 출제자 기기 안에만 있다. 밖으로는 힌트의 유사도 점수와, 단계가 끝날 때 공개되는 힌트 하나만 나간다
+   - 비밀 단어와 힌트 낱말은 출제자 기기 안에만 있다. 밖으로는 힌트의 유사도 점수와, 단계가 끝날 때 공개되는 힌트 하나만 나간다
    - 각자 자기 기록(rec)만 올리고, 모든 기기가 rules.replay 로 같은 판을 만든다 */
 (function (root) {
   'use strict';
@@ -129,7 +129,7 @@
   }
   function norm(w) { return String(w == null ? '' : w).replace(/\s+/g, '').slice(0, 12); }
   function has(w) { return !!DB && DB.ix[w] !== undefined; }
-  /* 숨은 낱말 하나에 대한 전 낱말의 연관도 프로파일(양방향 Z-보정 + 2홉 문맥 확장 + 일상 장면 연상 + 복합어 보정) */
+  /* 비밀 단어 하나에 대한 전 낱말의 연관도 프로파일(양방향 Z-보정 + 2홉 문맥 확장 + 일상 장면 연상 + 복합어 보정) */
   function profile(w) {
     if (DB.prof[w]) return DB.prof[w];
     var a = DB.ix[w], D = DB.D, n = DB.n, u = DB.unit, wMu = DB.wMu, wSd = DB.wSd;
@@ -210,7 +210,7 @@
     var top = (comb[ord[0]] + comb[ord[1]] + comb[ord[2]]) / 3, med = comb[ord[ord.length >> 1]];
     return (DB.prof[w] = { s: comb, ord: ord, rank: rank, top: top, med: med });
   }
-  /* 유사도 점수 0~99 (숨은 낱말 자신은 100, 모르는 낱말은 -1).
+  /* 유사도 점수 0~99 (비밀 단어 자신은 100, 모르는 낱말은 -1).
      순위·분포 보정 곡선으로 진짜 연관어가 60~88점대에 고르게 분포하고, 초근접어 1~2개만 95점 이상이 된다 */
   function score(secret, hint) {
     if (!has(secret) || !has(hint)) return -1;
@@ -276,7 +276,7 @@
     if (!cands.length) return autoHint(secret, used || [], rnd);
     return cands[Math.floor(rnd() * cands.length)];
   }
-  /* AI 공격자: 공개된 힌트들과 유사도 점수를 바탕으로 숨은 낱말 후보를 2단계로 빠르게 추리한다 */
+  /* AI 공격자: 공개된 힌트들과 유사도 점수를 바탕으로 비밀 단어 후보를 2단계로 빠르게 추리한다 */
   function aiGuess(hints, prevGuesses, diff, rnd) {
     if (!DB || !DB.pool.length) return [];
     rnd = rnd || Math.random;
@@ -324,7 +324,7 @@
   function newRec() { return { v: 0, pk: [0, 0], h: {}, g: {}, g2: {}, j: {}, sk: {} }; }
   function clean(r) { r = obj(r); return { pk: Array.isArray(r.pk) ? r.pk : [], h: obj(r.h), g: obj(r.g), g2: obj(r.g2), j: obj(r.j), sk: obj(r.sk) }; }
   /* n 명의 기록으로 지금 판을 만든다. left[i] 가 참이면 그 사람은 나간 것이다.
-     - 라운드마다 모두 숨은 낱말을 정한다(pk). 안 정한 사람은 누군가 넘김(sk)을 올리면 그 라운드 출제를 건너뛴다
+     - 라운드마다 모두 비밀 단어를 정한다(pk). 안 정한 사람은 누군가 넘김(sk)을 올리면 그 라운드 출제를 건너뛴다
      - 출제자마다 최대 3차: 힌트(h) → 나머지의 답(g, 피스 사용 시 g2 추가) → 출제자의 채점(j)
      - 피스: 각자 2개로 시작, 한 출제자(단어)당 최대 1개를 써서 답을 2개 낼 수 있다(시즌 3 규칙)
      - 맞힌 사람이 있으면 그 사람들이 1점씩 얻고 출제가 끝난다. 없으면 출제자가 1·2·3점을 얻고 다음 차로 간다. 2라운드는 두 배 */
@@ -380,10 +380,30 @@
     d.phase = 'end'; d.setter = -1;
     return d;
   }
+  // 채점 전에는 제출 순서와 무관하게 본인의 답만 화면에 보인다.
+  function answerSeats(st, me) {
+    return Object.keys(st.g).map(Number).filter(function (i) {
+      return i === me || Array.isArray(st.w);
+    }).sort(function (a, b) { return (b === me) - (a === me) || a - b; });
+  }
+  function missesOf(turn, me) {
+    var mine = [], others = [];
+    turn.stages.forEach(function (st) {
+      if (!Array.isArray(st.w)) return;
+      answerSeats(st, me).forEach(function (i) {
+        if (st.w.indexOf(i) >= 0) return;
+        var list = i === me ? mine : others;
+        [st.g[i], st.g2[i]].forEach(function (word) {
+          if (word && list.indexOf(word) < 0) list.push(word);
+        });
+      });
+    });
+    return { mine: mine, others: others.filter(function (w) { return mine.indexOf(w) < 0; }) };
+  }
   /* 등수: 점수가 같으면 같은 등수 */
   function ranks(score) { return score.map(function (v) { return 1 + score.filter(function (x) { return x > v; }).length; }); }
 
-  var rules = { HMAX: HMAX, STAGES: STAGES, CUT: CUT, MAXP: MAXP, PIECES: PIECES, setData: setData, norm: norm, has: has, score: score, autoHint: autoHint, deal: deal, suggest: suggest, aiPickHint: aiPickHint, aiGuess: aiGuess, newRec: newRec, replay: replay, ranks: ranks, near: function (w, k) { var o = profile(w).ord, out = [], i, lim = Math.min(k, o.length); for (i = 0; i < lim; i++) out.push(DB.words[o[i]]); return out; }, size: function () { return DB ? DB.n : 0; }, pool: function () { return DB ? DB.pool.slice() : []; } };
+  var rules = { HMAX: HMAX, STAGES: STAGES, CUT: CUT, MAXP: MAXP, PIECES: PIECES, setData: setData, norm: norm, has: has, score: score, autoHint: autoHint, deal: deal, suggest: suggest, aiPickHint: aiPickHint, aiGuess: aiGuess, newRec: newRec, replay: replay, missesOf: missesOf, answerSeats: answerSeats, ranks: ranks, near: function (w, k) { var o = profile(w).ord, out = [], i, lim = Math.min(k, o.length); for (i = 0; i < lim; i++) out.push(DB.words[o[i]]); return out; }, size: function () { return DB ? DB.n : 0; }, pool: function () { return DB ? DB.pool.slice() : []; } };
   var api = { rules: rules };
   root.SSDWord = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -493,14 +513,9 @@
     else if (d.phase === 'hint') k = 'h' + W.epoch + '-' + d.round + '-' + d.setter + '-' + d.stage;
     else if (d.phase === 'guess') k = 'g' + W.epoch + '-' + d.round + '-' + d.setter + '-' + d.stage;
     if (k === W.gKey) return d;
-    var was = W.gKey;
     W.gKey = k; W.gAt = k ? Date.now() : 0; W.pickSel = -1; W.usePiece = false; W.arm = null;
     if (d.me === undefined || d.me < 0) return d;
-    var nm = function (i) { return d.seats[i].n; };
-    if (d.phase === 'pick') A.say(d.round ? '2라운드예요. 남은 낱말 중에서 숨은 낱말을 고르세요 (점수 두 배)' : '낱말 다섯 개 중 하나를 숨은 낱말로 고르세요');
-    else if (d.phase === 'hint') A.say(d.setter === d.me ? '내가 출제자예요. 숨은 낱말과 관련된 낱말을 힌트로 내세요' : nm(d.setter) + ' 님이 힌트를 내는 중이에요');
-    else if (d.phase === 'guess') A.say(d.setter === d.me ? '다른 사람들이 답을 적는 중이에요' : nm(d.setter) + ' 님의 숨은 낱말을 맞혀 보세요');
-    else if (d.phase === 'end' && was) A.say(d.alone ? '다른 사람이 모두 나가서 게임이 끝났어요' : '게임이 끝났어요', 'win');
+    A.say('');
     return d;
   }
   function saveSolo() {
@@ -533,7 +548,7 @@
     });
     commit();
   }
-  /* AI 봇 자동 진행: 숨은 낱말 고르기 · 힌트 제시 · 공격 추리 · 채점 */
+  /* AI 봇 자동 진행: 비밀 단어 고르기 · 힌트 제시 · 공격 추리 · 채점 */
   function aiSchedule() {
     if (W.aiT) { clearTimeout(W.aiT); W.aiT = null; }
     if (!on() || W.solo !== 'ai' || data !== 'ok' || W.resHold) return;
@@ -718,14 +733,13 @@
     if (!on()) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
     A.setGauge('wdGauge', leftFrac(), msLeft());
-    var el = $('wdLeft'); if (el) el.textContent = A.dclock(msLeft());
     if (W.role === 'S' || (!W.R && !W.solo) || (!W.solo && !inGame()) || !W.gAt) return;
     if (!W.solo && W.role === 'A' && W.go !== W.epoch) return;
     var d = view(), me = d.me, t = elapsed(), key, i;
     if (me < 0 || d.phase === 'end') return;
     if (d.phase === 'pick') {
       if (d.need.indexOf(me) >= 0) {
-        if (t >= pickMs() && W.deal.length) { for (i = 0; i < W.deal.length; i++) if (pickWord(d, i)) break; commit(); A.say('시간이 끝나 컴퓨터가 숨은 낱말을 골랐어요'); }
+        if (t >= pickMs() && W.deal.length) { for (i = 0; i < W.deal.length; i++) if (pickWord(d, i)) break; commit(); A.say('시간이 끝나 컴퓨터가 비밀 단어를 골랐어요'); }
         return;
       }
       // 낱말을 안 정하고 사라진 사람은 이번 라운드 출제를 건너뛴다
@@ -842,21 +856,9 @@
       + '<span class="wdht">' + (word ? '<b>' + word + '</b>' : '<b class="q">?</b>') + '<i>' + v + '</i></span>'
       + '<span class="wdhb"><i style="width:' + w + '%"></i></span></span>';
   };
-  function stepsHtml(d) {
-    var ord = ['pick', 'hint', 'guess', 'end'];
-    var lbl = ['① 낱말 선택', '② 힌트 제시', '③ 정답 추리', '④ 게임 결과'];
-    var idx = ord.indexOf(d.phase);
-    var pill = d.phase === 'end' ? '최종 결과'
-      : ((d.round + 1) + '라운드' + (d.round ? ' ×2' : '') + (d.phase === 'pick' ? '' : ' · ' + (d.stage + 1) + '차/3'));
-    return '<div class="wdstp-row">' + lbl.map(function (t, i) {
-      var st = i < idx ? ' done' : i === idx ? ' cur' : '';
-      return '<span class="wdstp' + st + '">' + (i < idx ? '✓ ' : '') + t + '</span>';
-    }).join('') + '<span class="wdstp-pill">' + pill + '</span></div>';
-  }
   function closePops() {
     if (typeof document === 'undefined') return;
     var r = $('wdResPop'); if (r) r.hidden = true;
-    var h = $('wdHelpPop'); if (h) h.hidden = true;
   }
   function latestJudge(d) {
     if (!d || !d.turns || !d.turns.length) return null;
@@ -920,21 +922,21 @@
         ? '<b>' + st.w.map(nm).join(', ') + '</b> 님 정답 (+' + st.pts + '점)'
         : '출제자 <b>' + nm(found.t.s) + '</b> 님 방어 성공 (+' + st.pts + '점)';
       var ans = [];
-      d.seats.forEach(function (s, i) {
-        if (i === found.t.s) return;
+      answerSeats(st, d.me).forEach(function (i) {
+        var s = d.seats[i];
         var g = st.g[i], g2 = st.g2 && st.g2[i], ok = st.w.indexOf(i) >= 0;
         if (g === undefined) return;
         var txt = g ? (e(g) + (g2 ? ' / ' + e(g2) : '')) : '미제출';
         ans.push('<span class="wdla' + (ok ? ' ok' : '') + '">' + e(s.n) + ': <b>' + txt + '</b> ' + (ok ? '○' : '✕') + '</span>');
       });
-      var nextTxt = d.phase === 'pick' ? '이제 2라운드 숨은 낱말을 고릅니다 (점수 2배!)'
+      var nextTxt = d.phase === 'pick' ? '이제 2라운드 비밀 단어를 고릅니다 (점수 2배!)'
         : doneTurn ? ('다음 출제자: ' + (d.setter >= 0 ? nm(d.setter) + ' 님' : ''))
         : ('이어서 ' + (found.k + 2) + '차 힌트로 진행합니다.');
       bodyHtml = '<div class="wdpop-ico">' + ico + '</div>'
         + '<span class="wdpop-meta">' + (found.t.r + 1) + '라운드 · ' + nm(found.t.s) + ' 님 ' + (found.k + 1) + '차 채점</span>'
         + '<p class="rttl">' + ttl + '</p>'
         + '<p class="wdpop-sub">' + desc + '</p>'
-        + (openW ? '<div class="wdpop-sec">숨은 낱말 <b>' + e(openW) + '</b></div>' : '')
+        + (openW ? '<div class="wdpop-sec">비밀 단어 <b>' + e(openW) + '</b></div>' : '')
         + (ans.length ? '<div class="wdlas center">' + ans.join('') + '</div>' : '')
         + '<small>' + nextTxt + '</small>';
     }
@@ -944,102 +946,8 @@
     if (el._h !== html) { el._h = html; el.innerHTML = html; }
     el.hidden = false;
   }
-  function openHelpPop() {
-    if (typeof document === 'undefined' || !document.createElement || !document.body || !document.body.appendChild) return;
-    var el = $('wdHelpPop');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'wdHelpPop';
-      el.className = 'pop';
-      document.body.appendChild(el);
-    }
-    el.innerHTML = '<div class="popin wdpop-card left" role="dialog" aria-modal="true" aria-label="숨은낱말 규칙">'
-      + '<p class="rttl">숨은낱말 한눈에 보기</p>'
-      + '<div class="wdhelp-list">'
-      + '<div><b>① 숨은 낱말 선택</b><span>받은 5개 중 1개를 비공개로 골라요. (2R엔 남은 4개 중 재선택)</span></div>'
-      + '<div><b>② 출제자 힌트 (최대 10회 테스트)</b><span>힌트를 입력해 유사도(0~99점)를 확인하고, 그만 내면 <b>가장 높은 점수 1개</b>가 공개돼요. <b>95점 이상</b>은 그 즉시 공개!</span></div>'
-      + '<div><b>③ 공격자 추리 (+피스)</b><span>공개된 힌트와 점수를 보고 정답을 적어요. <b>피스(◆)</b> 1개를 쓰면 한 단어당 1회 <b>답 2개</b>를 낼 수 있어요.</span></div>'
-      + '<div><b>④ 점수 계산 (2R는 2배!)</b><span>맞히면 정답자 <b>+1점</b> · 모두 틀리면 출제자 <b>1차 +1 / 2차 +2 / 3차 +3점</b>!</span></div>'
-      + '</div>'
-      + '<div class="popacts"><button type="button" class="go" data-wd="helpx">알겠어요</button></div></div>';
-    el.hidden = false;
-  }
-  function roleBannerHtml(d, turn, st, e, S) {
-    var seats = d.seats, me = d.me, nm = function (i) { return e(seats[i].n); };
-    if (d.phase === 'end') return '';
-    if (d.phase === 'pick') {
-      var needMe = d.need.indexOf(me) >= 0;
-      if (needMe) {
-        return '<div class="wdrole pick"><span class="wdrb">🎯 STEP 1 · 숨은 낱말 고르기</span>'
-          + '<strong>상대가 맞히기 어려운 낱말 1개를 고르세요</strong>'
-          + '<small>' + (d.round ? '2라운드는 모든 점수가 2배예요!' : '내가 고른 낱말은 다른 사람에게 보이지 않아요.') + '</small></div>';
-      }
-      if (!S && me >= 0 && W.sec[d.round]) {
-        return '<div class="wdrole wait"><span class="wdrb">🔒 선택 완료</span>'
-          + '<strong>내 숨은 낱말 <span class="wdw">' + e(W.sec[d.round]) + '</span></strong>'
-          + '<small>다른 사람이 고를 때까지 기다려 주세요.</small></div>';
-      }
-      return '<div class="wdrole wait"><span class="wdrb">👀 낱말 선택 중</span><strong>참가자들이 숨은 낱말을 고르는 중이에요</strong></div>';
-    }
-    var setMe = d.setter === me, gain = d.round ? 2 : 1, win = (d.stage + 1) * gain;
-    var chips = '<div class="wdrule-chips"><span>🛡️ 방어 +' + win + '점</span><span>⚔️ 정답 +' + gain + '점</span>' + (d.phase === 'hint' ? '<span class="warn">🚨 95점↑ 즉시공개</span>' : '') + '</div>';
-    if (d.phase === 'hint') {
-      if (setMe) {
-        var words = W.hw[d.round + '.' + d.stage] || [], bi = bestHintIdx(st.s);
-        var lead = bi >= 0
-          ? '<div class="wdlead">★ 지금 끝내면 공개될 힌트: <b>' + e(words[bi] || '') + '</b> <em>' + st.s[bi] + '점 · ' + heatOf(st.s[bi]).emoji + ' ' + heatOf(st.s[bi]).label + '</em></div>'
-          : '<div class="wdlead empty">💡 힌트 1개 이상 입력하면 공개하고 끝낼 수 있어요 (최대 ' + HMAX + '개 테스트)</div>';
-        return '<div class="wdrole def"><span class="wdrb">🛡️ 수비 · 내가 출제자 (' + (d.stage + 1) + '차/3)</span>'
-          + '<strong>내 숨은 낱말 <span class="wdw">' + e(W.sec[d.round] || '') + '</span></strong>'
-          + chips + lead + '</div>';
-      }
-      var topV = st.s.length ? Math.max.apply(null, st.s) : -1;
-      return '<div class="wdrole wait"><span class="wdrb">👀 관찰 · ' + nm(d.setter) + ' 님 출제 (' + (d.stage + 1) + '차/3)</span>'
-        + '<strong>' + nm(d.setter) + ' 님이 힌트를 탐색 중 (' + st.s.length + '/' + HMAX + ')</strong>'
-        + '<small>힌트가 끝나면 가장 높은 점수의 힌트 1개가 공개돼요.'
-        + (topV >= 0 ? ' (현재 최고 <b>' + topV + '점</b> · ' + heatOf(topV).emoji + ' ' + heatOf(topV).label + ')' : '') + '</small></div>';
-    }
-    if (setMe) {
-      return '<div class="wdrole def"><span class="wdrb">🛡️ 수비 · 추리 대기 (' + (d.stage + 1) + '차/3)</span>'
-        + '<strong>내 숨은 낱말 <span class="wdw">' + e(W.sec[d.round] || '') + '</span> — 상대가 추리 중</strong>'
-        + chips + '</div>';
-    }
-    var needG = d.need.indexOf(me) >= 0;
-    if (needG) {
-      return '<div class="wdrole atk"><span class="wdrb">⚔️ 공격 · 정답 추리 (' + (d.stage + 1) + '차/3)</span>'
-        + '<strong>' + nm(d.setter) + ' 님의 숨은 낱말을 맞히세요!</strong>'
-        + chips + '</div>';
-    }
-    return '<div class="wdrole wait"><span class="wdrb">✓ 답 제출 완료</span>'
-      + '<strong>정답을 제출했어요 · 채점 대기 중</strong>'
-      + '<small>모두 제출하면 정답이 한꺼번에 공개됩니다.</small></div>';
-  }
-  function lastResultHtml(d, e) {
-    if (d.phase === 'end') return '';
-    var found = latestJudge(d);
-    if (!found) return '';
-    var nm = function (i) { return e(d.seats[i].n); };
-    if (found.cut) {
-      return '<div class="wdlast"><em>직전 결과 · ' + (found.t.r + 1) + 'R ' + nm(found.t.s) + ' 님</em><p>출제자가 자리에 없어 차례가 넘어갔어요.</p></div>';
-    }
-    var st = found.st, hit = st.w.length > 0, cls = hit ? ' hit' : ' def';
-    var openW = found.t.open || '';
-    var head = hit
-      ? '✅ ' + st.w.map(nm).join(', ') + ' 님 정답! (+' + st.pts + '점)' + (openW ? ' · 정답 <span class="wdw">' + e(openW) + '</span>' : '')
-      : '🛡️ 방어 성공! ' + nm(found.t.s) + ' 님 +' + st.pts + '점' + (openW ? ' · 정답 <span class="wdw">' + e(openW) + '</span>' : ' → ' + (found.k + 2) + '차');
-    var ans = [];
-    d.seats.forEach(function (s, i) {
-      if (i === found.t.s) return;
-      var g = st.g[i], g2 = st.g2 && st.g2[i], ok = st.w.indexOf(i) >= 0;
-      if (g === undefined) return;
-      var txt = g ? (e(g) + (g2 ? ' / ' + e(g2) : '')) : '미제출';
-      ans.push('<span class="wdla' + (ok ? ' ok' : '') + '">' + e(s.n) + ': <b>' + txt + '</b> ' + (ok ? '○' : '✕') + '</span>');
-    });
-    return '<div class="wdlast' + cls + '"><em>📢 직전 채점 · ' + (found.t.r + 1) + 'R ' + nm(found.t.s) + ' 님 ' + (found.k + 1) + '차</em>'
-      + '<p>' + head + '</p>' + (ans.length ? '<div class="wdlas">' + ans.join('') + '</div>' : '') + '</div>';
-  }
   function cluesBoardHtml(d, turn, e) {
-    var rows = [], misses = [];
+    var rows = [];
     for (var k = 0; k < turn.stages.length; k++) {
       var st = turn.stages[k];
       if (st.end && st.rv) {
@@ -1051,61 +959,62 @@
           + '<small>' + ht.emoji + ' ' + ht.label + '</small></div>'
           + '<strong class="wdc-s">' + v + '<em>점</em></strong></div>');
       }
-      if (st.w) {
-        for (var gi in st.g) {
-          if (st.w.indexOf(+gi) >= 0) continue;
-          if (st.g[gi] && misses.indexOf(st.g[gi]) < 0) misses.push(st.g[gi]);
-          if (st.g2 && st.g2[gi] && misses.indexOf(st.g2[gi]) < 0) misses.push(st.g2[gi]);
-        }
-      }
     }
-    if (!rows.length) return '';
-    var missHtml = misses.length ? '<div class="wdmisses"><span>❌ 이미 나온 오답</span>' + misses.map(function (m) { return '<em>' + e(m) + '</em>'; }).join('') + '</div>' : '';
-    return '<div class="wdclues"><div class="wdclues-hd"><b>🔎 공개된 힌트 모아보기</b><small>점수가 높을수록 숨은 낱말에 가까워요</small></div>' + rows.join('') + missHtml + '</div>';
+    var misses = missesOf(turn, d.me);
+    function row(label, words) {
+      if (!words.length) return '';
+      return '<div class="wdmisses"><span>' + label + '</span>' + words.map(function (word) {
+        return '<em>' + e(word) + '</em>';
+      }).join('') + '</div>';
+    }
+    var missHtml = row('내 오답', misses.mine) + row(d.me < 0 || d.me === turn.s ? '나온 오답' : '상대 오답', misses.others);
+    return rows.length || missHtml ? '<div class="wdclues"><b>공개 힌트</b>' + rows.join('') + missHtml + '</div>' : '';
   }
-  function stageHtml(d, turn, k, e, compactLive) {
+  function stageHtml(d, turn, k, e) {
     var st = turn.stages[k], mine = turn.s === d.me, words = mine ? W.hw[turn.r + '.' + k] || [] : [];
-    var leadIdx = !st.end ? bestHintIdx(st.s) : -1;
     var h = '<div class="wdst' + (!st.w ? ' cur' : ' done') + '" data-k="' + k + '"><em>' + (k + 1) + '차</em><div class="wdhs">';
     st.s.forEach(function (v, i) {
-      var open = st.end && i === st.ri, best = !st.end && i === leadIdx;
-      h += badge(v, mine ? e(words[i] || '') : open ? e(st.rv) : '', (open ? ' open' : '') + (best ? ' best' : ''));
+      var open = st.end && i === st.ri;
+      h += badge(v, mine ? e(words[i] || '') : open ? e(st.rv) : '', open ? ' open' : '');
     });
     if (!st.s.length) h += '<small>' + (st.end ? '힌트 없음' : '힌트 입력 대기 중…') + '</small>';
     h += '</div>';
-    // 진행 중 보드에서는 위 wdclues와 중복되지 않게 p.wdrv를 생략하고, 지난 기록에서만 표시
-    if (!compactLive && st.end && st.rv) {
-      var rvV = st.ri >= 0 ? st.s[st.ri] : 0, rht = heatOf(rvV);
-      h += '<p class="wdrv">공개 힌트 <b>' + e(st.rv) + '</b> ' + rvV + '점 <span class="wdtag ' + rht.cls + '">' + rht.emoji + ' ' + rht.label + '</span></p>';
-    }
     var gs = [];
-    d.seats.forEach(function (s, i) {
-      if (i === turn.s) return;
-      var g = st.g[i], g2 = st.g2 && st.g2[i], sh = st.w || i === d.me;
-      if (g === undefined) { if (st.end && !st.w) gs.push('<span class="wdg">' + e(s.n) + ' <small>' + (d.left[i] ? '나감' : '추리 중') + '</small></span>'); return; }
-      var ansTxt = g ? ('<b>' + e(g) + '</b>' + (g2 ? ' / <b>' + e(g2) + '</b> <small>◆피스</small>' : '')) : '<small>미제출</small>';
-      gs.push('<span class="wdg' + (st.w ? (st.w.indexOf(i) >= 0 ? ' hit' : ' miss') : '') + '">' + e(s.n) + ' ' + (sh ? ansTxt : ('<small>제출 ✓' + (g2 ? ' (피스)' : '') + '</small>')) + (st.w ? (st.w.indexOf(i) >= 0 ? ' ○' : ' ✕') : '') + '</span>');
+    answerSeats(st, d.me).forEach(function (i) {
+      var g = st.g[i], g2 = st.g2[i], hit = st.w && st.w.indexOf(i) >= 0;
+      var ans = g ? '<b>' + e(g) + '</b>' + (g2 ? ' / <b>' + e(g2) + '</b> <small>◆피스</small>' : '') : '<small>미제출</small>';
+      gs.push('<span class="wdg' + (st.w ? (hit ? ' hit' : ' miss') : '') + '">' + e(d.seats[i].n) + ' ' + ans + (st.w ? (hit ? ' ○' : ' ✕') : '') + '</span>');
     });
     if (gs.length) h += '<div class="wdgs">' + gs.join('') + '</div>';
     if (st.w) h += '<p class="wdres">' + (st.w.length ? st.w.map(function (i) { return e(d.seats[i].n); }).join(', ') + ' 님 정답 (+' + st.pts + '점)' : '방어 성공 · ' + e(d.seats[turn.s].n) + ' 님 +' + st.pts + '점') + '</p>';
     return h + '</div>';
   }
-  function turnHtml(d, turn, e, live) {
-    var h = '';
-    if (live) h += cluesBoardHtml(d, turn, e);
-    h += '<div class="wdt' + (live ? ' live' : '') + '" data-r="' + turn.r + '" data-s="' + turn.s + '"><h3>' + (live ? '📊 이번 출제 유사도 기록' : ((turn.r + 1) + 'R · ' + e(d.seats[turn.s].n) + ' 님 출제')) + (turn.r && !live ? ' <small>×2</small>' : '') + '</h3>';
-    if (!live) {
-      if (turn.s === d.me) h += '<p class="wdsec">숨은 낱말 <b>' + e(W.sec[turn.r] || '') + '</b></p>';
-      else if (turn.open) h += '<p class="wdsec">숨은 낱말 <b>' + e(turn.open) + '</b></p>';
-      else if (turn.cut) h += '<p class="wdsec">출제자 부재로 넘어감</p>';
+  function liveHtml(d, turn, st, e) {
+    var h = cluesBoardHtml(d, turn, e);
+    if (d.phase === 'hint' && st.s.length) {
+      var words = turn.s === d.me ? W.hw[turn.r + '.' + d.stage] || [] : [];
+      var best = bestHintIdx(st.s);
+      h += '<div class="wdhs">' + st.s.map(function (v, i) {
+        return badge(v, e(words[i] || ''), i === best ? ' best' : '');
+      }).join('') + '</div>';
     }
-    for (var k = 0; k < turn.stages.length; k++) h += stageHtml(d, turn, k, e, !!live);
+    if (d.phase === 'guess' && st.g[d.me]) {
+      h += '<p class="wdsec">내 답 <b>' + e(st.g[d.me]) + (st.g2[d.me] ? ' / ' + e(st.g2[d.me]) : '') + '</b></p>';
+    }
+    return h;
+  }
+  function turnHtml(d, turn, e) {
+    var h = '<div class="wdt" data-r="' + turn.r + '" data-s="' + turn.s + '"><h3>' + (turn.r + 1) + 'R · ' + e(d.seats[turn.s].n) + ' 님 출제' + (turn.r ? ' <small>×2</small>' : '') + '</h3>';
+    if (turn.s === d.me) h += '<p class="wdsec">비밀 단어 <b>' + e(W.sec[turn.r] || '') + '</b></p>';
+    else if (turn.open) h += '<p class="wdsec">정답 <b>' + e(turn.open) + '</b></p>';
+    else if (turn.cut) h += '<p class="wdsec">출제자 부재로 넘어감</p>';
+    for (var k = 0; k < turn.stages.length; k++) h += stageHtml(d, turn, k, e);
     return h + '</div>';
   }
   function render() {
     if (!on()) return;
     var d = view(), e = A.esc, S = W.role === 'S', me = d.me, who = '', ctrl = '', board = '';
-    var info = W.solo === 'ai' ? ('숨은낱말 AI 대전 (' + DIFF[W.diff] + ') · ' + W.max + '인') : (S ? '관전 화면' : '숨은낱말') + ' · ' + (W.rn || '방 ' + W.code) + (S ? '' : ' · ' + W.name);
+    var info = W.solo === 'ai' ? ('연관단어 AI 대전 (' + DIFF[W.diff] + ') · ' + W.max + '인') : (S ? '관전 화면' : '연관단어') + ' · ' + (W.rn || '방 ' + W.code) + (S ? '' : ' · ' + W.name);
     var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
     var copy = '';
     if (d.phase === 'noroom') board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
@@ -1114,13 +1023,8 @@
     else if (d.phase === 'lobby') {
       var hostPid = W.role === 'A' ? W.pid : W.hostPid, n = d.list.length;
       var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === W.pid && !S ? ' me' : '') + '">' + avTag(s.a, s.n, 'sm') + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
-      board = '<div class="curtain"><p class="invite">' + (W.role === 'A' ? '숨은낱말 방을 만들었어요' : '숨은낱말 방') + '</p><div class="code" data-code="' + e(W.code) + '">' + e(W.rn || W.code) + '</div><div class="pl" id="wdPl">' + pl + '</div>'
+      board = '<div class="curtain"><p class="invite">' + (W.role === 'A' ? '연관단어 방을 만들었어요' : '연관단어 방') + '</p><div class="code" data-code="' + e(W.code) + '">' + e(W.rn || W.code) + '</div><div class="pl" id="wdPl">' + pl + '</div>'
         + '<small>' + n + '/' + W.max + '명 · 힌트 시간 ' + W.lim + '분 · ' + (W.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (W.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
-        + '<div class="wdguide"><b>진행 순서 한눈에 보기</b>'
-        + '<span>① 각자 5개 중 <b>숨은 낱말 1개</b> 선택 (비공개)</span>'
-        + '<span>② 출제자가 <b>95점 미만</b> 힌트 제시 → 최고 점수 1개 공개</span>'
-        + '<span>③ 나머지가 공개된 힌트와 연관도(0~99점)를 보고 <b>정답 추리</b></span>'
-        + '<span>④ 맞히면 추리자 <b>+1점</b> · 못 맞히면 출제자 <b>+1/2/3점</b> (2R 2배!)</span></div>'
         + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + (S ? '' : copy) + '<small class="wdsrc">낱말 자료: fastText (CC BY-SA 3.0) · open-korean-text (Apache 2.0)</small></div>';
     }
     if (board) { frame('', board, back, info, 'c|' + board + back + info, null); return; }
@@ -1130,32 +1034,33 @@
     var sc = seats.map(function (s, i) {
       var stTag = '';
       if (d.phase === 'pick') stTag = d.need.indexOf(i) >= 0 ? '<em class="wdst-tag wait">고르는 중</em>' : '<em class="wdst-tag ok">완료 ✓</em>';
-      else if (d.phase === 'hint') stTag = i === d.setter ? '<em class="wdst-tag set">출제 중</em>' : '';
+      else if (d.phase === 'hint') stTag = i === d.setter ? '<em class="wdst-tag set">출제</em>' : '';
       else if (d.phase === 'guess') stTag = i === d.setter ? '<em class="wdst-tag set">출제</em>' : (d.need.indexOf(i) >= 0 ? '<em class="wdst-tag wait">추리 중</em>' : '<em class="wdst-tag ok">제출 ✓</em>');
       return '<span class="wdp' + (i === me ? ' me' : '') + (i === d.setter && d.phase !== 'end' ? ' set' : '') + (d.left[i] ? ' left' : isAway(s.p) ? ' away' : '') + '" data-i="' + i + '">'
         + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + d.score[i] + '</b><em class="wdpc" title="남은 피스(답 2개권)">◆' + (d.pieces ? d.pieces[i] : 0) + '</em>'
         + stTag + (d.left[i] ? ' <small>나감</small>' : isAway(s.p) ? ' <small>끊김</small>' : '') + '</span>';
-    }).join('') + '<button type="button" class="wdhelp-btn" data-wd="help" aria-label="숨은낱말 규칙 보기">? 규칙</button>';
+    }).join('');
     var topG = null, sub = (d.round + 1) + '라운드' + (d.round ? ' (점수 2배)' : ''), turn = d.turns[d.turns.length - 1], st = cur(d), form = '', endBar = '', live = '';
-    var steps = stepsHtml(d), roleHtml = roleBannerHtml(d, turn, st, e, S), lastHtml = lastResultHtml(d, e);
+    var secret = !S && (d.phase === 'pick' || d.setter === me) && W.sec[d.round]
+      ? '<p class="wdsec">내 비밀 단어 <b>' + e(W.sec[d.round]) + '</b></p>' : '';
     if (data === 'fail' && !S) form = '<p class="wdnote bad">낱말 사전을 불러오지 못했어요. 인터넷을 확인해 주세요.</p><button type="button" class="go sm" data-wd="reload">사전 다시 불러오기</button>';
     if (d.phase === 'pick') {
       var needMe = d.need.indexOf(me) >= 0;
-      who = (needMe ? '숨은 낱말 고르기' : S ? '낱말 선택 중' : '다른 사람 선택 대기 중') + '<small>' + sub + ' · 5개 중 1개 비공개 선택</small>';
+      who = (needMe ? '비밀 단어 고르기' : S ? '낱말 선택 중' : '다른 사람 선택 대기 중') + '<small>' + sub + '</small>';
       topG = { id: 'wdGauge', f: leftFrac(), ms: msLeft(), label: '낱말 선택 남은 시간' };
       if (needMe && !form) {
         if (!W.deal.length) form = '<p class="wdnote">낱말 사전을 불러오는 중…</p>';
         else {
           var selW = W.pickSel >= 0 ? W.deal[W.pickSel] : '';
-          form = '<div class="wdpick" id="wdPick">' + W.deal.map(function (w, i) { var used = d.round && w === W.sec[0]; return '<button type="button" class="chip wdcard' + (i === W.pickSel ? ' on' : '') + '" style="--wi:' + i + '" data-wd="pick" data-i="' + i + '"' + (used ? ' disabled' : '') + '>' + e(w) + '</button>'; }).join('') + '</div><button type="button" class="go" data-wd="pickok"' + (W.pickSel >= 0 ? '' : ' disabled') + '>' + (selW ? '\'' + e(selW) + '\' 선택 확정' : '낱말을 먼저 눌러 고르세요') + '</button>';
+          form = '<div class="wdpick" id="wdPick">' + W.deal.map(function (w, i) { var used = d.round && w === W.sec[0]; return '<button type="button" class="chip wdcard' + (i === W.pickSel ? ' on' : '') + '" style="--wi:' + i + '" data-wd="pick" data-i="' + i + '"' + (used ? ' disabled' : '') + '>' + e(w) + '</button>'; }).join('') + '</div><button type="button" class="go" data-wd="pickok"' + (W.pickSel >= 0 ? '' : ' disabled') + '>' + (selW ? '\'' + e(selW) + '\' 선택 확정' : '선택 확정') + '</button>';
         }
       }
       live = '';
     } else if (d.phase === 'hint' || d.phase === 'guess') {
       var setMe = d.setter === me, stg = (d.stage + 1) + '차/3';
-      sub += ' · ' + nm(d.setter) + ' 님 출제 · ' + stg;
+      sub += ' · ' + stg;
       if (d.phase === 'hint') {
-        who = (setMe ? '힌트 입력 (' + st.s.length + '/' + HMAX + ')' : nm(d.setter) + ' 님이 힌트 고르는 중') + '<small>' + sub + '</small>';
+        who = (setMe ? '힌트 입력 (' + st.s.length + '/' + HMAX + ')' : nm(d.setter) + ' 님이 힌트 선택 중') + '<small>' + sub + '</small>';
         topG = { id: 'wdGauge', f: leftFrac(), ms: msLeft(), label: '힌트 남은 시간' };
         if (setMe && !form) {
           var hWords = W.hw[d.round + '.' + d.stage] || [], bIdx = bestHintIdx(st.s);
@@ -1163,23 +1068,23 @@
             : '<div class="wdform"><input id="wdIn" class="namein" data-wdin="hint" maxlength="8" placeholder="한글 명사 힌트 입력 (예: 과일)" autocomplete="off" autocapitalize="off" enterkeyhint="send"><button type="button" class="go" data-wd="hint">추가</button></div><div class="wdsug" id="wdSug"></div>';
           if (data === 'ok') {
             endBar = bIdx >= 0
-              ? '<button type="button" class="go wdend-go" data-wd="hend">✓ \'' + e(hWords[bIdx] || '') + '\' (' + st.s[bIdx] + '점) 공개하고 힌트 끝내기 →</button>'
-              : '<button type="button" class="ghost wdend" data-wd="hend" disabled>힌트를 1개 이상 입력하면 공개할 수 있어요</button>';
+              ? '<button type="button" class="go wdend-go" data-wd="hend">✓ \'' + e(hWords[bIdx] || '') + '\' (' + st.s[bIdx] + '점) 공개하기</button>'
+              : '<button type="button" class="ghost wdend" data-wd="hend" disabled>힌트 공개</button>';
           }
         }
       } else {
         var needG = d.need.indexOf(me) >= 0;
         var canPiece = needG && d.pieces && d.pieces[me] > 0 && turn && !turn.usedPiece[me];
-        who = (setMe ? '상대가 정답 추리 중' : needG ? '숨은 낱말 맞히기' : S ? '정답 추리 중' : '정답 제출 완료') + '<small>' + sub + '</small>';
+        who = (setMe ? '상대가 정답 추리 중' : needG ? nm(d.setter) + ' 님의 단어 맞히기' : S ? '정답 추리 중' : '정답 제출 완료') + '<small>' + sub + '</small>';
         topG = { id: 'wdGauge', f: leftFrac(), ms: msLeft(), label: '추리 남은 시간' };
         if (needG && !form) {
-          form = '<div class="wdform"><input id="wdIn" class="namein" data-wdin="guess" maxlength="8" placeholder="숨은 낱말 입력" autocomplete="off" autocapitalize="off" enterkeyhint="send">'
+          form = '<div class="wdform"><input id="wdIn" class="namein" data-wdin="guess" maxlength="8" placeholder="정답 입력" autocomplete="off" autocapitalize="off" enterkeyhint="send">'
             + (canPiece && W.usePiece ? '<input id="wdIn2" class="namein" data-wdin="guess" maxlength="8" placeholder="두 번째 답 (피스 1개)" autocomplete="off" autocapitalize="off" enterkeyhint="send">' : '')
             + '<button type="button" class="go" data-wd="guess">답 제출</button></div>'
             + (canPiece ? '<button type="button" class="chip' + (W.usePiece ? ' on' : '') + '" data-wd="piece">◆ 답 2개 쓰기 (피스 1개 · 남은 ' + d.pieces[me] + '개)</button>' : '');
         }
       }
-      live = turnHtml(d, turn, e, true);
+      live = liveHtml(d, turn, st, e);
     } else {
       var top = []; rk.forEach(function (r, i) { if (r === 1) top.push(nm(i)); });
       who = (d.alone ? '게임 끝 (다른 사람이 모두 나감)' : '게임 끝 · ' + top.join(', ') + ' 님 1등') + '<small>' + seats.map(function (s, i) { return nm(i) + ' ' + d.score[i] + '점'; }).join(' · ') + '</small>';
@@ -1187,26 +1092,26 @@
       if (!S) ctrl += '<button type="button" class="ghost" data-wd="respop">결과 보기</button><button type="button" class="ghost" data-wd="tolist">목록으로</button>';
     }
     var pastTurns = d.turns.filter(function (t) { return t.done; }).reverse();
-    var past = pastTurns.map(function (t) { return turnHtml(d, t, e, false); }).join('');
+    var past = pastTurns.map(function (t) { return turnHtml(d, t, e); }).join('');
     var log = past ? '<details class="wdhist"' + (d.phase === 'end' ? ' open' : '') + '><summary>📜 지난 출제 기록 (' + pastTurns.length + '건)</summary>' + past + '</details>' : '';
     if (!S && !W.solo && d.phase !== 'end') ctrl += copy;
-    if (W.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-wd="tolist">나가기</button>';
+    if (W.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-wd="tolist">그만하기</button>';
     ctrl += back;
-    var fresh1 = frame(who, '<div class="wdsteps" id="wdSteps"></div><div class="wdsc" id="wdSc"></div><div class="wdlayout" id="wdLayout"><div class="wdleft"><div id="wdRole"></div><div id="wdForm"></div><div id="wdEndBar"></div><div id="wdLast"></div></div><div class="wdright"><div id="wdLive"></div><div id="wdLog"></div></div></div>', ctrl, info, 'g', topG);
+    var fresh1 = frame(who, '<div class="wdsc" id="wdSc"></div><div class="wdlayout" id="wdLayout"><div class="wdleft"><div id="wdSecret"></div><div id="wdForm"></div><div id="wdEndBar"></div></div><div class="wdright"><div id="wdLive"></div><div id="wdLog"></div></div></div>', ctrl, info, 'g', topG);
     if (!fresh1) { put('who', who); put('ctrl', ctrl); if ($('info').textContent !== info) $('info').textContent = info; }
     var lay = $('wdLayout');
     if (lay && lay.classList) {
+      lay.classList.toggle('single', !(form || secret || endBar) || !(live || log));
       lay.classList.toggle('ph-guess', d.phase === 'guess' && d.setter !== me);
     }
-    put('wdSteps', steps); put('wdSc', sc); put('wdRole', roleHtml); put('wdEndBar', endBar); put('wdLast', lastHtml); put('wdLive', live);
+    put('wdSc', sc); put('wdSecret', secret); put('wdEndBar', endBar); put('wdLive', live);
     var had = $('wdForm').__h; put('wdForm', form); put('wdLog', log);
     if (had !== form) { var inp = $('wdIn'); if (inp) try { inp.focus({ preventScroll: true }); } catch (x) { /* 못 잡아도 된다 */ } }
     A.setGauge('wdGauge', leftFrac(), msLeft());
-    var el = $('wdLeft'); if (el) el.textContent = A.dclock(msLeft());
     syncResPop(d, e);
     if (root.SSDUX && !S) {
       var myTurnWd = (d.phase === 'pick' && d.need.indexOf(me) >= 0) || (d.phase === 'hint' && d.setter === me) || (d.phase === 'guess' && d.need.indexOf(me) >= 0);
-      root.SSDUX.setTurnAlert(myTurnWd, '숨은낱말 내 차례!');
+      root.SSDUX.setTurnAlert(myTurnWd, '연관단어 내 차례!');
     }
     if (A.showResult) {
       if (!S && d.phase === 'end') {
@@ -1220,11 +1125,11 @@
         var meRk = me >= 0 ? rk[me] : 0;
         var topN = rk.filter(function (x) { return x === 1; }).length;
         var wdOut = me < 0 ? '' : (meRk === 1 ? (topN > 1 ? 'draw' : 'win') : 'lose');
-        var wdShare = '악마들의 계획 · 숨은낱말 (' + seats.length + '인)\n' + (me >= 0 ? (meRk + '위 · ' + d.score[me] + '점') : (topRaw.join(', ') + ' 우승'));
+        var wdShare = '악마들의 계획 · 연관단어 (' + seats.length + '인)\n' + (me >= 0 ? (meRk + '위 · ' + d.score[me] + '점') : (topRaw.join(', ') + ' 우승'));
         A.showResult({
           key: 'wdend-' + (W.code || 'solo') + '-' + W.epoch + '-' + d.score.join(','),
           title: d.alone ? '게임 끝 (다른 사람이 모두 나감)' : (topRaw.join(', ') + ' 님 우승!'),
-          sub: '숨은낱말 최종 순위',
+          sub: '연관단어 최종 순위',
           list: listHtml,
           stat: wdOut ? { game: 'word', outcome: wdOut, diff: W.solo === 'ai' ? W.diff : '' } : null,
           shareText: wdShare,
@@ -1242,7 +1147,7 @@
       if (d.phase !== 'hint' || d.setter !== me || data !== 'ok') return;
       var sec = W.sec[d.round];
       if (!word) { A.say('힌트 낱말을 적어 주세요', 'bad'); return; }
-      if (word === sec) { A.say('숨은 낱말 자체는 힌트로 낼 수 없어요', 'bad'); return; }
+      if (word === sec) { A.say('비밀 단어 자체는 힌트로 낼 수 없어요', 'bad'); return; }
       if (!has(word)) { A.say('"' + word + '" 은(는) 사전에 없는 낱말이에요. 다른 명사로 내 보세요', 'bad'); return; }
       if (usedHints(d.round).indexOf(word) >= 0) { A.say('이미 낸 힌트예요', 'bad'); return; }
       var sc = addHint(d, word);
@@ -1250,7 +1155,7 @@
       inp.value = '';
       var sg = $('wdSug'); if (sg) sg.innerHTML = '';
       commit();
-      A.say(sc >= CUT ? '"' + word + '" ' + sc + '점 · ' + CUT + '점 이상이라 이 힌트가 공개되고 힌트가 끝났어요' : '"' + word + '" ' + sc + '점', sc >= CUT ? 'bad' : '');
+      A.say(sc >= CUT ? '힌트가 자동으로 공개됐어요' : '');
       return;
     }
     if (d.phase !== 'guess' || d.need.indexOf(me) < 0) return;
@@ -1263,7 +1168,7 @@
       W.rec.g2[gKey] = w2;
     }
     W.rec.g[gKey] = word; W.usePiece = false; bump();
-    commit(); A.say(w2 ? '피스 1개를 써서 답 2개를 냈어요' : '답을 냈어요. 모두 내면 함께 공개돼요');
+    commit(); A.say('');
   }
   function act(a, b) {
     if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
@@ -1272,14 +1177,12 @@
     if (a === 'tolist') {
       var d0 = view();
       if (A.confirmNav && W.role !== 'S' && ['pick', 'hint', 'guess'].indexOf(d0.phase) >= 0) {
-        A.confirmNav('게임에서 나갈까요?', '지금 나가면 진행 중인 숨은낱말 게임이 종료돼요.', '대기실로 이동', function () { leave().then(function () { A.showList(); }); });
+        A.confirmNav('게임을 그만할까요?', '지금 그만하면 진행 중인 연관단어 게임이 종료돼요.', '그만하기', function () { leave().then(function () { A.showList(); }); });
         return;
       }
       leave().then(function () { A.showList(); }); return;
     }
     if (a === 'respop') { if (A.reopenResult) A.reopenResult(); return; }
-    if (a === 'help') { openHelpPop(); return; }
-    if (a === 'helpx') { var hp = $('wdHelpPop'); if (hp) hp.hidden = true; return; }
     if (a === 'resok') {
       W.resHold = '';
       var rp = $('wdResPop'); if (rp) rp.hidden = true;
@@ -1308,11 +1211,11 @@
       A.say('새 게임을 준비해요'); commit(); return;
     }
     if (a === 'pick') { W.pickSel = +b.dataset.i; render(); return; }
-    if (a === 'pickok') { if (d.phase === 'pick' && d.need.indexOf(d.me) >= 0 && pickWord(d, W.pickSel)) { commit(); A.say('숨은 낱말을 정했어요'); } return; }
+    if (a === 'pickok') { if (d.phase === 'pick' && d.need.indexOf(d.me) >= 0 && pickWord(d, W.pickSel)) { commit(); } return; }
     if (a === 'piece') { W.usePiece = !W.usePiece; render(); return; }
     if (a === 'sug' && b && b.dataset.w) { var inp = $('wdIn'); if (inp) { inp.value = b.dataset.w; submit('hint'); } return; }
     if (a === 'hint' || a === 'guess') { submit(a); return; }
-    if (a === 'hend') { if (d.phase === 'hint' && d.setter === d.me && cur(d).s.length) { endHints(d); commit(); A.say('힌트를 끝냈어요. 가장 가까운 힌트가 공개됐어요'); } }
+    if (a === 'hend') { if (d.phase === 'hint' && d.setter === d.me && cur(d).s.length) { endHints(d); commit(); } }
   }
   document.addEventListener('input', function (e) {
     if (!on() || !e.target || e.target.id !== 'wdIn' || e.target.dataset.wdin !== 'hint' || data !== 'ok') return;
@@ -1335,53 +1238,24 @@
   }, true);
 
   var CSS = 'body.word .pad,body.word .set{display:none}'
-    + '.wdsteps{margin:0 auto 10px;max-width:600px}'
-    + '.wdstp-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#0c0c11}'
-    + '.wdstp{font-size:12px;color:var(--sub);padding:3px 8px;border-radius:12px;border:1px solid transparent}'
-    + '.wdstp.done{color:#8ad4af;border-color:rgba(53,201,139,.25)}'
-    + '.wdstp.cur{color:#17130a;background:linear-gradient(180deg,var(--gold2),var(--gold));font-weight:900}'
-    + '.wdstp-pill{margin-left:auto;font-size:11px;font-weight:700;color:var(--gold2);padding:3px 8px;border-radius:12px;background:rgba(200,164,92,.14);border:1px solid rgba(200,164,92,.35)}'
     + '.wdsc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}'
     + '.wdp{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid var(--line);border-radius:18px;font-size:14px;color:var(--ink)}'
     + '.wdp b{color:var(--gold2);font:900 16px/1 var(--serif);margin-left:2px}.wdp i{font-style:normal;color:var(--sub);margin-right:5px;font-size:12px}.wdpc{font-style:normal;color:var(--gold);font-size:12px;margin-left:5px}'
     + '.wdp.me{border-color:var(--gold)}.wdp.set{background:var(--panel2);box-shadow:0 0 0 2px var(--gold2)}.wdp.away,.wdp.left{opacity:.5}'
     + '.wdst-tag{font-style:normal;font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:99px;margin-left:3px}'
     + '.wdst-tag.set{background:rgba(200,164,92,.22);color:var(--gold2)}.wdst-tag.ok{background:rgba(53,201,139,.18);color:#7fe0b3}.wdst-tag.wait{background:rgba(255,255,255,.07);color:var(--sub)}'
-    + '.wdhelp-btn{min-height:30px;padding:0 10px;border:1px solid var(--line);border-radius:16px;background:var(--panel2);color:var(--gold2);font-size:12px;font-weight:800;cursor:pointer}'
-    + '.wdhelp-btn:hover{border-color:var(--gold2);color:#fff}'
-    + '.wdrule-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}'
-    + '.wdrule-chips span{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:#0c0c11;border:1px solid var(--line);color:#dcd6ca}'
-    + '.wdrule-chips span.warn{border-color:rgba(221,90,99,.45);color:#ff9b93}'
-    + '.wdmisses{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:6px;border-top:1px dashed var(--line);font-size:12px;color:var(--sub)}'
+    + '.wdmisses span{font-weight:700;color:var(--ink)}.wdmisses{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:6px;border-top:1px dashed var(--line);font-size:12px;color:var(--sub)}'
     + '.wdmisses em{font-style:normal;padding:2px 7px;border-radius:4px;background:#1a1518;border:1px solid rgba(221,90,99,.32);color:#e0a5a9;text-decoration:line-through}'
     + '#wdEndBar{display:grid;justify-items:center;margin:0 0 8px}#wdEndBar:empty{display:none}'
     + '.wdend-go{width:min(420px,100%);min-height:46px;font-size:15px}'
-    + '.wdpop-card{text-align:center;max-width:390px;gap:8px}.wdpop-card.left{text-align:left}'
+    + '.wdpop-card{text-align:center;max-width:390px;gap:8px}'
     + '.wdpop-ico{font-size:36px;line-height:1}.wdpop-meta{font-size:12px;font-weight:700;color:var(--sub)}'
     + '.wdpop-sub{margin:0;font-size:16px;font-weight:800;color:var(--ink)}.wdpop-sub b{color:var(--gold2)}'
     + '.wdpop-sec{padding:9px 16px;border-radius:8px;background:rgba(236,215,164,.14);border:1.5px solid var(--gold2);font-size:14px;color:var(--sub)}'
     + '.wdpop-sec b{font:900 22px/1 var(--serif);color:var(--gold2);margin-left:6px}'
     + '.wdlas.center{justify-content:center}'
-    + '.wdhelp-list{display:grid;gap:8px;width:100%}.wdhelp-list div{padding:9px 11px;border-radius:6px;background:#111116;border:1px solid var(--line);display:grid;gap:3px}'
-    + '.wdhelp-list b{font-size:13.5px;color:var(--gold2)}.wdhelp-list span{font-size:12.5px;color:#d6d0c4;line-height:1.45}'
-    + '.wdrole{max-width:600px;margin:0 auto 10px;padding:11px 14px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:6px;background:var(--panel2);text-align:left;display:grid;gap:4px}'
-    + '.wdrole.def{border-left-color:var(--gold2);background:linear-gradient(135deg,rgba(200,164,92,.12),var(--panel2))}'
-    + '.wdrole.atk{border-left-color:var(--g);background:linear-gradient(135deg,rgba(53,201,139,.12),var(--panel2))}'
-    + '.wdrole.pick{border-left-color:var(--gold2)}.wdrole.wait{border-left-color:#6b665c}'
-    + '.wdrb{font-size:11px;font-weight:900;letter-spacing:.05em;color:var(--gold2)}'
-    + '.wdrole.atk .wdrb{color:#7fe0b3}'
-    + '.wdrole strong{font:900 16px/1.35 var(--serif);color:var(--ink)}'
-    + '.wdrole small{font-size:12.5px;line-height:1.45;color:var(--sub)}.wdrole small b{color:var(--gold2)}'
-    + '.wdw{display:inline-block;padding:2px 8px;margin:0 2px;border-radius:4px;background:rgba(236,215,164,.16);border:1px solid var(--gold);color:var(--gold2);font:900 16px/1.2 var(--serif)}'
-    + '.wdlead{margin-top:4px;padding:6px 9px;border-radius:4px;background:#0c0c11;border:1px solid rgba(200,164,92,.35);font-size:13px;color:var(--ink)}'
-    + '.wdlead b{color:var(--gold2);font:900 15px/1 var(--serif);margin:0 3px}.wdlead em{font-style:normal;color:var(--sub);font-size:12px}.wdlead.empty{color:var(--sub);border-style:dashed}'
-    + '.wdlast{max-width:600px;margin:0 auto 10px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#101016;text-align:left;display:grid;gap:5px}'
-    + '.wdlast.hit{border-color:rgba(53,201,139,.45);background:rgba(53,201,139,.07)}'
-    + '.wdlast.def{border-color:rgba(200,164,92,.45);background:rgba(200,164,92,.07)}'
-    + '.wdlast em{font-style:normal;font-size:11px;font-weight:700;color:var(--sub)}.wdlast p{margin:0;font-size:14px;font-weight:700;color:var(--ink);line-height:1.4}'
     + '.wdlas{display:flex;flex-wrap:wrap;gap:5px}.wdla{font-size:12px;padding:2px 7px;border:1px solid var(--line);border-radius:4px;color:var(--sub)}.wdla b{color:var(--ink)}.wdla.ok{border-color:var(--g);color:#7fe0b3}.wdla.ok b{color:#7fe0b3}'
     + '.wdclues{max-width:600px;margin:0 auto 10px;padding:10px 12px;border:1px solid var(--gold);border-radius:6px;background:linear-gradient(180deg,#171510,#111117);display:grid;gap:7px;text-align:left}'
-    + '.wdclues-hd{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px}.wdclues-hd b{font:900 14px/1.2 var(--serif);color:var(--gold2)}.wdclues-hd small{font-size:11.5px;color:var(--sub)}'
     + '.wdclue{display:grid;grid-template-columns:auto minmax(64px,auto) 1fr auto;align-items:center;gap:8px;padding:7px 9px;border-radius:5px;background:#0c0c11;border:1px solid var(--line)}'
     + '.wdc-k{font-size:11px;font-weight:700;color:var(--sub);padding:2px 6px;border-radius:4px;background:var(--panel2)}'
     + '.wdc-w{font:900 18px/1.1 var(--serif);color:var(--gold2)}'
@@ -1390,12 +1264,9 @@
     + '.wdclue.warm .wdbar i{background:var(--y)}.wdclue.high .wdbar i{background:#ff8a4c}.wdclue.hot .wdbar i{background:var(--r)}'
     + '.wdc-s{font:900 18px/1 var(--serif);color:var(--ink);font-variant-numeric:tabular-nums}.wdc-s em{font-style:normal;font-size:11px;color:var(--sub);margin-left:1px}'
     + '.wdclue.high .wdc-s{color:#ff9e66}.wdclue.hot .wdc-s{color:#ff8b93}'
-    + '.wdguide{display:grid;gap:5px;text-align:left;max-width:440px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45}'
-    + '.wdguide b{color:var(--gold2)}.wdguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
     + '.wdsug{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:480px}'
     + '.wdsg{min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:16px;background:var(--panel2);color:var(--ink);font-size:13px}.wdsg:hover{border-color:var(--gold);color:var(--gold2)}'
     + '.wdt{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0 auto 10px;max-width:600px;text-align:left;background:var(--panel)}'
-    + '.wdt.live{border-color:var(--gold)}'
     + '.wdt h3{margin:0 0 6px;font:900 15px/1.3 var(--serif);color:var(--gold2)}.wdt h3 small{font:400 12px/1 sans-serif;color:var(--sub);margin-left:6px}'
     + '.wdsec{margin:4px 0 8px;font-size:14px;color:var(--sub);text-align:center}.wdsec b{color:var(--ink);font:900 20px/1 var(--serif);margin-left:6px}'
     + '.wdst{border-top:1px dashed var(--line);padding:8px 0 5px}.wdst.cur{background:rgba(200,164,92,.04);margin:0 -6px;padding:8px 6px 6px;border-radius:4px}'
@@ -1410,9 +1281,6 @@
     + '.wdh.warm .wdhb i{background:var(--y)}.wdh.high .wdhb i{background:#ff8a4c}.wdh.hot .wdhb i{background:var(--r)}'
     + '.wdh.best{border-color:rgba(236,215,164,.7);box-shadow:0 0 0 1px rgba(236,215,164,.45)}'
     + '.wdh.open{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2)}'
-    + '.wdrv{margin:8px 0 2px;font-size:14px;color:var(--sub);display:flex;align-items:center;flex-wrap:wrap;gap:5px}.wdrv b{color:var(--gold2);font:900 18px/1 var(--serif)}'
-    + '.wdtag{font-size:11px;padding:2px 7px;border-radius:10px;background:#1a1a24;color:var(--sub);border:1px solid var(--line)}'
-    + '.wdtag.warm{color:var(--y);border-color:rgba(246,205,82,.35)}.wdtag.high{color:#ff9e66;border-color:rgba(255,138,76,.4)}.wdtag.hot{color:#ff8b93;border-color:rgba(221,90,99,.45)}'
     + '.wdgs{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.wdg{font-size:13px;padding:3px 8px;border:1px solid var(--line);border-radius:4px}.wdg small{color:var(--sub)}'
     + '.wdg.hit{border-color:var(--g);color:#7fe0b3}.wdg.miss{opacity:.75}'
     + '.wdres{margin:6px 0 0;font-size:13px;font-weight:700;color:var(--gold2)}'
@@ -1423,18 +1291,17 @@
     + '.wdcard{animation:wddeal .34s cubic-bezier(.2,.85,.3,1) both;animation-delay:calc(var(--wi,0) * 55ms)}'
     + '@keyframes wddeal{from{opacity:0;transform:translateY(-14px) rotateY(70deg)}to{opacity:1;transform:none}}'
     + '.wdpick .chip:disabled{opacity:.42}.wdpick .chip:disabled::after{content:"1R 사용";display:block;font:700 10px/1 sans-serif;color:var(--sub);margin-top:4px}'
-    + '.wdtip,.wdhow{display:block;text-align:center;color:var(--sub);font-size:12.5px;max-width:480px;line-height:1.5}'
     + '.wdnote{text-align:center;color:var(--sub);font-size:14px;margin:6px 0}.wdnote.bad{color:#ff8b93}'
     + '.wdhist{max-width:600px;margin:14px auto 0;text-align:left}'
     + '.wdhist summary{cursor:pointer;list-style:none;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:13px;font-weight:700;color:var(--sub);text-align:center}'
     + '.wdhist summary::-webkit-details-marker{display:none}.wdhist[open] summary{border-color:var(--gold);color:var(--gold2);margin-bottom:8px}'
     + '.wdsrc{display:block;text-align:center;color:#6b665c;font-size:11px;margin-top:14px}'
-    + '.wdlayout{display:flex;flex-direction:column;gap:6px}.wdleft,.wdright{display:contents}'
-    + '#wdRole{order:1}#wdForm{order:2}#wdEndBar{order:3}#wdLive{order:4}#wdLast{order:5}#wdLog{order:6}'
+    + '#wdSecret:empty,#wdLive:empty,#wdLog:empty{display:none}.wdlayout{display:flex;flex-direction:column;gap:6px}.wdleft,.wdright{display:contents}'
+    + '#wdSecret{order:1}#wdForm{order:2}#wdEndBar{order:3}#wdLive{order:4}#wdLog{order:6}'
     + '.wdlayout.ph-guess #wdLive{order:2}.wdlayout.ph-guess #wdForm{order:3}.wdlayout.ph-guess #wdEndBar{order:4}'
-    + '@media (max-width:480px){.wdpick .chip{min-height:46px;font-size:16px;padding:0 13px}.wdform .namein{width:100%}.wdstp-pill{margin-left:0}.wdclue{grid-template-columns:auto 1fr auto;row-gap:4px}.wdc-bar{grid-column:1 / -1}}'
+    + '@media (max-width:480px){.wdpick .chip{min-height:46px;font-size:16px;padding:0 13px}.wdform .namein{width:100%}.wdclue{grid-template-columns:auto 1fr auto;row-gap:4px}.wdc-bar{grid-column:1 / -1}}'
     + '@media (min-width:640px){.wdt{padding:12px 16px}}'
-    + '@media (min-width:768px){body.word .wrap{max-width:980px}.wdsteps{max-width:none}.wdlayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}.wdleft,.wdright{display:grid;gap:8px;align-content:start}#wdRole,#wdLast,#wdLive,#wdForm,#wdEndBar,#wdLog,.wdlayout.ph-guess #wdLive,.wdlayout.ph-guess #wdForm,.wdlayout.ph-guess #wdEndBar{order:initial}.wdrole,.wdlast,.wdclues,.wdt,.wdhist{max-width:none;width:100%;margin:0}#wdForm{margin:4px 0}.wdright{max-height:calc(100dvh - 255px);overflow-y:auto;padding-right:2px}}'
+    + '@media (min-width:768px){body.word .wrap{max-width:980px}.wdlayout.single{display:block;max-width:600px;margin:auto}.wdlayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}.wdleft,.wdright{display:grid;gap:8px;align-content:start}#wdSecret,#wdLive,#wdForm,#wdEndBar,#wdLog,.wdlayout.ph-guess #wdLive,.wdlayout.ph-guess #wdForm,.wdlayout.ph-guess #wdEndBar{order:initial}.wdclues,.wdt,.wdhist{max-width:none;width:100%;margin:0}#wdForm{margin:4px 0}.wdright{max-height:calc(100dvh - 255px);overflow-y:auto;padding-right:2px}}'
     + '@media (min-width:1080px){body.word .wrap{max-width:1180px}.wdlayout{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px}.wdright{max-height:calc(100dvh - 240px)}}';
 
   api.init = function (h) {
@@ -1463,7 +1330,7 @@
     A.askName(function () { start('B', code, { ph: m[3] || '' }); });
     return true;
   };
-  /* 새로고침 복구: 온라인 방장 방 또는 진행 중이던 숨은낱말 AI 대전을 이어서 연다 */
+  /* 새로고침 복구: 온라인 방장 방 또는 진행 중이던 연관단어 AI 대전을 이어서 연다 */
   api.boot = function () {
     if (!A) return false;
     var s = readSession();
@@ -1491,7 +1358,7 @@
     var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'watch'); b.add('word');
     if (data !== 'ok') { loadData(); render(); }
     else soloReady();
-    A.say('이전 숨은낱말 AI 대전으로 돌아왔어요');
+    A.say('이전 연관단어 AI 대전으로 돌아왔어요');
     return true;
   };
   api.peek = function () { var d = view(); return { phase: d.phase, round: d.round, setter: d.setter, stage: d.stage, me: d.me, need: d.need, score: d.score, n: d.seats ? d.seats.length : 0, role: W.role, data: data, sec: W.sec.slice(), deal: W.deal.slice(), hints: cur(d) ? cur(d).s.slice() : [], rv: cur(d) ? cur(d).rv : '' }; };

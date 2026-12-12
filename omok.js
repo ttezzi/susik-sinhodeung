@@ -1350,7 +1350,7 @@
         + '<span>· 더 많이 건 칸에 내 돌 배치! <b>동점 시 비출제자</b>의 돌이 놓여요.</span>'
         + '<span>· 남긴 포인트의 <b>절반(버림)</b>이 다음 라운드에 이월돼요. (기본 10pt)</span>'
         + '<span>· 가로·세로·대각선으로 <b>정확히 5목</b>을 먼저 만들면 승리! (6목 이상 장목 불인정)</span></div>'
-        + '<button type="button" class="ghost" data-om="leave">나가기</button></div>';
+        + '<button type="button" class="ghost" data-om="leave">그만하기</button></div>';
       info = '';
       A.paint(who, board, ctrl, info); return;
     }
@@ -1386,11 +1386,11 @@
     if (d.phase === 'end') {
       ctrl = '<button type="button" class="go" data-om="result">결과 보기</button>'
         + (canNew ? '<button type="button" class="ghost" data-om="new">새 게임</button>' : '')
-        + '<button type="button" class="ghost" data-om="leave">나가기</button>';
+        + '<button type="button" class="ghost" data-om="leave">그만하기</button>';
       var sig = O.epoch + '-' + d.history.length + '-' + d.winners.join(',');
       if (O.sig !== sig) { O.sig = sig; showEndModal(d); }
     } else {
-      ctrl = '<button type="button" class="ghost" data-om="leave">' + (O.role === 'S' ? '관전 끝내기' : '방 나가기') + '</button>';
+      ctrl = '<button type="button" class="ghost" data-om="leave">' + (O.role === 'S' ? '관전 끝내기' : '그만하기') + '</button>';
     }
     info = '';
     A.paint(who, board, ctrl, info, false, {}, topG);
@@ -1405,7 +1405,7 @@
       var d0 = view();
       var playing = O.role !== 'S' && (d0.phase === 'pick' || d0.phase === 'bid');
       if (playing && A.confirmNav) {
-        A.confirmNav('게임을 나갈까요?', '진행 중인 포인트 오목에서 나가면 패배 처리돼요.', '나가기', function () { leave().then(function () { A.showList(); }); });
+        A.confirmNav('게임을 그만할까요?', '진행 중인 포인트 오목을 그만하면 패배 처리돼요.', '그만하기', function () { leave().then(function () { A.showList(); }); });
         return;
       }
       leave().then(function () { A.showList(); });

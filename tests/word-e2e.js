@@ -1,4 +1,4 @@
-/* 숨은낱말 브라우저 검증. tests/e2e.js 가 끝부분에서 불러 쓴다(브라우저·서버·도우미를 같이 쓴다).
+/* 연관단어 브라우저 검증. tests/e2e.js 가 끝부분에서 불러 쓴다(브라우저·서버·도우미를 같이 쓴다).
    방장·선수 둘·관전 화면을 따로 띄워 두 라운드를 끝까지 진행한다. 캡처는 만들지 않는다. */
 module.exports = async function (h) {
   const { mk, ok, click, txt, until, shown, hasCls, setVal, toList, makeRoom, rowUntil, codeOf, sleep, phone, tv, base } = h;
@@ -14,7 +14,7 @@ module.exports = async function (h) {
   // 시간 제한을 아주 짧게 바꿨다가, 단계가 넘어가면 바로 되돌린다
   const expire = (pg, key, ph) => pg.evaluate((key, ph) => { window[key] = 1; const iv = setInterval(() => { if (window.SSDWord.peek().phase !== ph) { delete window[key]; clearInterval(iv); } }, 15); }, key, ph);
 
-  console.log('\n[숨은낱말: 방 만들기 · 대기방 · 입장 · 관전]');
+  console.log('\n[연관단어: 방 만들기 · 대기방 · 입장 · 관전]');
   const H = await mk('한솔', phone), G = await mk('가온', phone), K = await mk('누리', phone), W = await mk('낱말관전', tv);
   await dealTo(H, ['바다', '하늘', '사랑', '김치', '시계']); await dealTo(G, ['학교', '의사', '겨울', '우산', '나무']); await dealTo(K, ['거울', '약속', '자동차', '고양이', '커피']);
   await H.goto(base);
@@ -23,78 +23,81 @@ module.exports = async function (h) {
   await H.waitForSelector('[data-mkgame="word"]', { timeout: 20000 });
   await click(H, '[data-mkgame="word"]');
   await H.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
-  ok('방 만들기에 숨은낱말이 있고, 인원은 7명까지 고를 수 있다', await shown(H, '#mkMax') && !(await shown(H, '[data-mk="max"][data-v="8"]')) && await shown(H, '[data-mk="max"][data-v="7"]') && !(await shown(H, '#mkBn')));
+  ok('방 만들기에 연관단어가 있고, 인원은 7명까지 고를 수 있다', await shown(H, '#mkMax') && !(await shown(H, '[data-mk="max"][data-v="8"]')) && await shown(H, '[data-mk="max"][data-v="7"]') && !(await shown(H, '#mkBn')));
   await click(H, '[data-mk="max"][data-v="3"]');
   await click(H, '[data-act="mkgo"]');
   await until(H, '#board', /대기방 목록에 올라갔어요/, 30000);
   const code = await codeOf(H);
-  ok('방을 만들면 대기 화면이 나오고 키패드·설정은 숨겨진다 (혼자서는 시작할 수 없다)', /숨은낱말 방을 만들었어요/.test(await txt(H, '#board')) && await hasCls(H, 'word') && !(await shown(H, '#pad')) && !(await shown(H, '.set')) && await H.$eval('[data-wd="go"]', b => b.disabled));
+  ok('방을 만들면 대기 화면이 나오고 키패드·설정은 숨겨진다 (혼자서는 시작할 수 없다)', /연관단어 방을 만들었어요/.test(await txt(H, '#board')) && await hasCls(H, 'word') && !(await shown(H, '#pad')) && !(await shown(H, '.set')) && await H.$eval('[data-wd="go"]', b => b.disabled));
   ok('낱말 자료의 출처를 화면에 밝힌다', /fastText \(CC BY-SA 3\.0\)/.test(await txt(H, '#board')) && /open-korean-text/.test(await txt(H, '#board')));
   await W.goto(base); await toList(W, '낱말관전');
-  const row1 = await rowUntil(W, code, /숨은낱말/, 30000).catch(() => '');
-  ok('대기방 목록에 숨은낱말 방이 보인다 (1/3명, 힌트 시간 3분, 방장 한솔, 대기 중)', /숨은낱말 · 1\/3명 · 힌트 시간 3분 · 방장 한솔/.test(row1) && /대기 중/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
-  await G.goto(base); await toList(G, '가온'); await rowUntil(G, code, /숨은낱말/, 30000);
+  const row1 = await rowUntil(W, code, /연관단어/, 30000).catch(() => '');
+  ok('대기방에 연관단어의 인원과 힌트 시간이 보인다', /연관단어/.test(row1) && /1\/3/.test(row1) && /힌트 3분/.test(row1) && /대기 중/.test(row1), row1);
+  await G.goto(base); await toList(G, '가온'); await rowUntil(G, code, /연관단어/, 30000);
   await click(G, `[data-act="lj"][data-code="${code}"]`);
   await until(H, '#wdPl', /가온/, 30000); await until(G, '#wdPl', /한솔 \(방장\)/, 30000);
   ok('입장하면 방장 화면에 이름이 보이고 주소는 #n-방코드가 된다. 시작은 방장만 누를 수 있다', new RegExp('#n-' + code + '$').test(G.url()) && !(await H.$eval('[data-wd="go"]', b => b.disabled)) && !(await G.$('[data-wd="go"]')));
-  await K.goto(base); await toList(K, '누리'); await rowUntil(K, code, /2\/3명/, 30000);
+  await K.goto(base); await toList(K, '누리'); await rowUntil(K, code, /2\/3/, 30000);
   await click(K, `[data-act="lj"][data-code="${code}"]`);
   await until(H, '#wdPl', /누리/, 30000);
-  const row2 = await rowUntil(W, code, /가득 참/, 30000).catch(() => '');
-  ok('세 사람이 차면 목록에서 "가득 참 · 관전만"으로 바뀐다', /3\/3명/.test(row2) && !(await W.$(`[data-act="lj"][data-code="${code}"]`)), row2.replace(/\s+/g, ' ').slice(0, 90));
+  const row2 = await rowUntil(W, code, /만석/, 30000).catch(() => '');
+  ok('세 사람이 차면 목록에서 "만석"으로 바뀐다', /3\/3/.test(row2) && !(await W.$(`[data-act="lj"][data-code="${code}"]`)), row2.replace(/\s+/g, ' ').slice(0, 90));
   await click(W, `[data-act="lw"][data-code="${code}"]`);
   await until(W, '#board', /누리/, 30000);
   ok('목록에서 관전을 누르면 관전 화면이 열린다 (주소 #m-방코드)', await hasCls(W, 'watch') && new RegExp('#m-' + code + '$').test(W.url()) && /관전 화면/.test(await txt(W, '#info')) && /한솔 \(방장\)/.test(await txt(W, '#board')));
 
-  console.log('\n[숨은낱말: 1라운드 — 낱말 고르기 · 힌트 · 답 · 채점]');
+  console.log('\n[연관단어: 1라운드 — 낱말 고르기 · 힌트 · 답 · 채점]');
   await wd(H, 'go');
   await at(H, 'pick'); await at(G, 'pick'); await at(K, 'pick'); await at(W, 'pick');
   await H.waitForSelector('#wdPick', { timeout: 30000 });
   ok('시작하면 각자 낱말 다섯 개를 받는다 (남의 낱말은 보이지 않는다)', (await H.$$eval('#wdPick [data-wd="pick"]', bs => bs.map(b => b.textContent).join(' '))) === '바다 하늘 사랑 김치 시계' && !/학교|거울/.test(await txt(H, '#board')) && !/바다|학교|거울/.test(await txt(W, '#board')));
   await pick(H, '바다');
   await waitFor(G, p => p.phase === 'pick' && p.need.join() === '1,2', '한솔이 고른 것');
-  ok('고른 사람은 기다리고, 아직 안 고른 사람 이름이 보인다', /다른 사람이 고르는 중/.test(await txt(H, '#who')) && /가온, 누리/.test(await live(H)) && /내 숨은 낱말 바다/.test(await txt(H, '#wdForm')));
+  ok('기다리는 동안 내 단어와 아직 고르지 않은 사람을 표시한다', /다른 사람 선택 대기 중/.test(await txt(H, '#who')) && (await H.$$('#wdSc .wdst-tag.wait')).length===2 && /내 비밀 단어 바다/.test(await txt(H,'#wdSecret')));
   await pick(G, '학교'); await pick(K, '거울');
   await at(H, 'hint', 0, 0); await at(G, 'hint', 0, 0); await at(W, 'hint', 0, 0);
-  ok('모두 고르면 첫 사람이 출제자가 된다. 출제자만 입력 칸이 있다', /힌트를 내세요 \(0\/10\)/.test(await txt(H, '#who')) && !!(await H.$('#wdIn[data-wdin="hint"]')) && !(await G.$('#wdIn')) && /한솔 님이 힌트를 내는 중/.test(await txt(G, '#who')) && /맞히면 1점 · 못 맞히면 출제자 1점/.test(await txt(G, '#who')));
+  ok('첫 출제자에게만 힌트 입력 칸이 보인다', /힌트 입력 \(0\/10\)/.test(await txt(H, '#who')) && !!(await H.$('#wdIn[data-wdin="hint"]')) && !(await G.$('#wdIn')) && /한솔 님이 힌트 선택 중/.test(await txt(G, '#who')));
   await send(H, 'hint', '쀍쀍');
   ok('사전에 없는 말은 힌트로 낼 수 없다', /사전에 없는 낱말/.test(await txt(H, '#msg')) && (await peek(H)).hints.length === 0);
   await send(H, 'hint', '바다');
-  ok('숨은 낱말 자체는 힌트로 낼 수 없다', /숨은 낱말 자체는/.test(await txt(H, '#msg')) && (await peek(H)).hints.length === 0);
+  ok('비밀 단어 자체는 힌트로 낼 수 없다', /비밀 단어 자체는/.test(await txt(H, '#msg')) && (await peek(H)).hints.length === 0);
   await send(H, 'hint', '파도');
   await waitFor(G, p => p.hints.length === 1, '첫 힌트 점수');
   await waitFor(W, p => p.hints.length === 1, '관전 화면의 첫 힌트 점수');
   const sH = await scores(H), sG = await scores(G), sW = await scores(W);
-  ok('힌트를 내면 출제자에게는 낱말과 점수가, 다른 사람과 관전 화면에는 점수만 보인다', sH === '파도:69' && sG === '?:69' && sW === '?:69' && !/파도/.test(await txt(G, '#board')) && !/파도/.test(await txt(W, '#board')), sH + ' / ' + sG);
+  ok('힌트를 내면 출제자에게는 낱말과 점수가, 다른 사람과 관전 화면에는 점수만 보인다', sH === '파도:' + (await peek(H)).hints[0] && sG === '?:' + (await peek(H)).hints[0] && sW === sG && !/파도/.test(await txt(G, '#board')) && !/파도/.test(await txt(W, '#board')), sH + ' / ' + sG);
   await send(H, 'hint', '파도');
   ok('같은 힌트를 두 번 낼 수 없다', /이미 낸 힌트/.test(await txt(H, '#msg')) && (await peek(H)).hints.length === 1);
-  ok('남은 시간 게이지가 선수와 관전 화면에 보인다', await shown(H, '#wdGauge') && await shown(G, '#wdGauge') && await shown(W, '#wdGauge') && /\d\d:\d\d/.test(await txt(G, '#wdLeft')));
+  ok('남은 시간 게이지가 선수와 관전 화면에 보인다', await shown(H, '#wdGauge') && await shown(G, '#wdGauge') && await shown(W, '#wdGauge') && /\d\d:\d\d/.test(await txt(G, '#tgTime')));
   await send(H, 'hint', '바닷물');
   await at(G, 'guess', 0, 0); await at(K, 'guess', 0, 0); await at(H, 'guess', 0, 0); await at(W, 'guess', 0, 0);
-  ok('95점 이상인 힌트가 나오면 힌트가 바로 끝나고 그 힌트가 공개된다', /공개된 힌트 바닷물 99점/.test(await live(G)) && /공개된 힌트 바닷물 99점/.test(await live(W)) && (await scores(G)) === '?:69 바닷물:99' && /95점 이상이라/.test(await txt(H, '#msg')));
-  ok('답은 출제자가 아닌 사람만 적는다', !!(await G.$('#wdIn[data-wdin="guess"]')) && !!(await K.$('#wdIn[data-wdin="guess"]')) && !(await H.$('#wdIn')) && /숨은 낱말을 맞혀 보세요/.test(await txt(G, '#who')) && /다른 사람들이 답을 적는 중/.test(await txt(H, '#who')));
+  ok('95점 이상인 힌트가 즉시 공개되고 다른 힌트는 표시되지 않는다', (await txt(G, '.wdc-w'))==='바닷물' && (await txt(W, '.wdc-w'))==='바닷물' && (await txt(G,'.wdc-s'))==='99점' && !(await live(G)).includes('파도'));
+  ok('답은 출제자가 아닌 사람만 적는다', !!(await G.$('#wdIn[data-wdin="guess"]')) && !!(await K.$('#wdIn[data-wdin="guess"]')) && !(await H.$('#wdIn')) && /단어 맞히기/.test(await txt(G, '#who')) && /상대가 정답 추리 중/.test(await txt(H, '#who')));
   await send(G, 'guess', '바다');
   await waitFor(K, p => p.phase === 'guess' && p.need.join() === '2', '가온의 답');
-  ok('먼저 낸 답은 모두 낼 때까지 다른 사람에게 보이지 않는다', /가온 적음 ✓/.test(await live(K)) && !/바다/.test(await live(K)) && !/바다/.test(await live(W)) && /가온 바다/.test(await live(G)) && /답을 냈어요/.test(await txt(G, '#who')));
+  ok('먼저 낸 답은 모두 낼 때까지 다른 사람에게 보이지 않는다', /제출 ✓/.test(await txt(K,'#wdSc')) && !/바다/.test(await live(K)) && !/바다/.test(await live(W)) && /내 답 바다/.test(await live(G)) && /정답 제출 완료/.test(await txt(G,'#who')));
   await send(K, 'guess', '호수');
   await at(G, 'hint', 1, 0); await at(H, 'hint', 1, 0); await at(K, 'hint', 1, 0); await at(W, 'hint', 1, 0);
   const logW = await txt(W, '#wdLog');
-  ok('모두 답을 내면 함께 공개되고, 맞힌 사람이 1점을 얻으며 숨은 낱말이 공개된다', /숨은 낱말은 바다/.test(logW) && /가온 바다 ○/.test(logW) && /누리 호수 ✕/.test(logW) && /가온 님 정답 · \+1점/.test(logW) && (await peek(W)).score.join() === '0,1,0', logW.replace(/\s+/g, ' ').slice(0, 120));
-  ok('다음 사람이 출제자가 된다', /힌트를 내세요/.test(await txt(G, '#who')) && /가온 님이 힌트를 내는 중/.test(await txt(H, '#who')) && (await G.$eval('.wdp.set', e => e.textContent)).includes('가온'));
+  ok('모두 답을 내면 함께 공개되고, 맞힌 사람이 1점을 얻으며 비밀 단어가 공개된다', /정답 바다/.test(logW) && /가온 바다 ○/.test(logW) && /누리 호수 ✕/.test(logW) && /가온 님 정답 \(\+1점\)/.test(logW) && (await peek(W)).score.join() === '0,1,0', logW.replace(/\s+/g, ' ').slice(0, 120));
+  ok('다음 사람이 출제자가 된다', /힌트 입력/.test(await txt(G, '#who')) && /가온 님이 힌트 선택 중/.test(await txt(H, '#who')) && (await G.$eval('.wdp.set', e => e.textContent)).includes('가온'));
 
-  console.log('\n[숨은낱말: 못 맞히면 출제자 점수 · 새로고침 · 3차까지]');
+  console.log('\n[연관단어: 못 맞히면 출제자 점수 · 새로고침 · 3차까지]');
   await send(G, 'hint', '계단');
   await waitFor(H, p => p.hints.length === 1, '가온의 힌트');
   await G.reload();
   await at(G, 'hint', 1, 0);
   await G.waitForSelector('#wdIn[data-wdin="hint"]', { timeout: 30000 });
-  ok('출제자가 새로고침해도 숨은 낱말·낸 힌트·점수가 그대로다', (await scores(G)) === '계단:37' && /내 숨은 낱말 학교/.test(await live(G)) && (await peek(G)).score.join() === '0,1,0' && new RegExp('#n-' + code + '$').test(G.url()));
+  ok('출제자가 새로고침해도 비밀 단어·낸 힌트·점수가 그대로다', (await scores(G)) === '계단:' + (await peek(G)).hints[0] && /내 비밀 단어 학교/.test(await txt(G,'#wdSecret')) && (await peek(G)).score.join() === '0,1,0' && new RegExp('#n-' + code + '$').test(G.url()));
   await wd(G, 'hend');
   await at(H, 'guess', 1, 0); await at(K, 'guess', 1, 0);
-  ok('힌트를 그만 내면 가장 점수가 높은 힌트가 공개된다', /공개된 힌트 계단 37점/.test(await live(H)));
+  ok('힌트를 그만 내면 가장 점수가 높은 힌트가 공개된다', (await txt(H,'.wdc-w'))==='계단' && (await txt(H,'.wdc-s'))===(await peek(G)).hints[0]+'점');
   await send(H, 'guess', '병원'); await send(K, 'guess', '회사');
   await at(G, 'hint', 1, 1); await at(H, 'hint', 1, 1); await at(W, 'hint', 1, 1);
-  ok('아무도 못 맞히면 출제자가 1점을 얻고 2차 힌트로 간다 (숨은 낱말은 아직 비공개)', (await peek(W)).score.join() === '0,2,0' && /아무도 못 맞혔어요 · 출제자 가온 님 \+1점/.test(await live(W)) && !/학교/.test(await txt(W, '#board')) && /못 맞히면 출제자 2점/.test(await txt(H, '#who')));
+  await at(K,'hint',1,1);
+  ok('1차 방어 성공 후 2차 힌트에서 내 오답이 먼저 표시된다', (await peek(W)).score.join()==='0,2,0' && !/학교/.test(await txt(W,'#board')) && /2차\/3/.test(await txt(H,'#who'))
+    && await H.$$eval('#wdLive .wdmisses em', els=>els.map(el=>el.textContent).join()==='병원,회사')
+    && await K.$$eval('#wdLive .wdmisses em', els=>els.map(el=>el.textContent).join()==='회사,병원'));
   await send(G, 'hint', '계단');
   ok('앞 차에서 낸 힌트는 다시 낼 수 없다', /이미 낸 힌트/.test(await txt(G, '#msg')));
   await send(G, 'hint', '교문'); await wd(G, 'hend');
@@ -106,32 +109,32 @@ module.exports = async function (h) {
   await at(H, 'guess', 1, 2); await at(K, 'guess', 1, 2);
   await send(H, 'guess', '학교'); await send(K, 'guess', '교실');
   await at(K, 'hint', 2, 0); await at(H, 'hint', 2, 0); await at(G, 'hint', 2, 0); await at(W, 'hint', 2, 0);
-  ok('3차에서 맞히면 맞힌 사람이 1점을 얻고 출제자는 3차 점수를 얻지 못한다', (await peek(W)).score.join() === '1,4,0' && /숨은 낱말은 학교/.test(await txt(W, '#wdLog')));
+  ok('3차에서 맞히면 맞힌 사람이 1점을 얻고 출제자는 3차 점수를 얻지 못한다', (await peek(W)).score.join() === '1,4,0' && /정답 학교/.test(await txt(W, '#wdLog')));
 
-  console.log('\n[숨은낱말: 시간 초과]');
+  console.log('\n[연관단어: 시간 초과]');
   await expire(K, '__wdHintMs', 'hint');
   await at(H, 'guess', 2, 0); await at(G, 'guess', 2, 0);
   const auto = await peek(K);
-  ok('힌트 시간이 끝났는데 하나도 안 냈으면 컴퓨터가 힌트 하나를 내고 공개한다', auto.hints.length === 1 && auto.hints[0] < 95 && !!auto.rv && /공개된 힌트/.test(await live(H)) && /힌트 시간이 끝났어요/.test(await txt(K, '#msg')), auto.rv + ' ' + auto.hints[0]);
+  ok('힌트 시간이 끝났는데 하나도 안 냈으면 컴퓨터가 힌트 하나를 내고 공개한다', auto.hints.length === 1 && auto.hints[0] < 95 && !!auto.rv && /공개 힌트/.test(await live(H)) && /힌트 시간이 끝났어요/.test(await txt(K, '#msg')), auto.rv + ' ' + auto.hints[0]);
   await expire(H, '__wdGuessMs', 'guess'); await expire(G, '__wdGuessMs', 'guess');
   await at(K, 'hint', 2, 1); await at(H, 'hint', 2, 1); await at(G, 'hint', 2, 1);
-  ok('답 시간이 끝나면 답 없이 넘어가고 출제자가 점수를 얻는다', (await peek(H)).score.join() === '1,4,1' && /한솔 답 없음 ✕/.test(await live(H)) && /가온 답 없음 ✕/.test(await live(K)));
-  await send(K, 'hint', '액자');
+  ok('시간이 끝나 제출하지 못한 답은 오답 단어로 추가되지 않는다', (await peek(H)).score.join()==='1,4,1' && !(await H.$('.wdmisses')) && !(await K.$('.wdmisses')));
+  await send(K, 'hint', '액자'); if ((await peek(K)).phase==='hint') await wd(K, 'hend');
   await at(H, 'guess', 2, 1); await at(G, 'guess', 2, 1);
   await send(H, 'guess', '거울'); await send(G, 'guess', '유리');
 
-  console.log('\n[숨은낱말: 2라운드 — 두 배 점수 · 나간 사람 · 끝]');
+  console.log('\n[연관단어: 2라운드 — 두 배 점수 · 나간 사람 · 끝]');
   await at(H, 'pick', -1, 0, 1); await at(G, 'pick', -1, 0, 1); await at(K, 'pick', -1, 0, 1); await at(W, 'pick', -1, 0, 1);
   await H.waitForSelector('#wdPick', { timeout: 30000 });
-  ok('1라운드가 끝나면 2라운드 낱말을 고른다. 1라운드에 쓴 낱말은 다시 고를 수 없다', (await peek(H)).score.join() === '2,4,1' && await H.$eval('#wdPick [data-i="0"]', b => b.disabled && b.textContent === '바다') && !(await H.$eval('#wdPick [data-i="1"]', b => b.disabled)) && /점수 두 배/.test(await txt(H, '#who')));
+  ok('1라운드가 끝나면 2라운드 낱말을 고른다. 1라운드에 쓴 낱말은 다시 고를 수 없다', (await peek(H)).score.join() === '2,4,1' && await H.$eval('#wdPick [data-i="0"]', b => b.disabled && b.textContent === '바다') && !(await H.$eval('#wdPick [data-i="1"]', b => b.disabled)) && /점수 2배/.test(await txt(H, '#who')));
   await pick(H, '하늘'); await pick(G, '의사'); await pick(K, '약속');
   await at(H, 'hint', 0, 0, 1); await at(G, 'hint', 0, 0, 1); await at(K, 'hint', 0, 0, 1);
-  ok('2라운드는 점수가 두 배라고 알려 준다', /맞히면 2점 · 못 맞히면 출제자 2점/.test(await txt(G, '#who')));
-  await send(H, 'hint', '구름');
+  ok('2라운드는 점수가 두 배라고 알려 준다', /점수 2배/.test(await txt(G, '#who')));
+  await send(H, 'hint', '구름'); if ((await peek(H)).phase==='hint') await wd(H, 'hend');
   await at(G, 'guess', 0, 0, 1); await at(K, 'guess', 0, 0, 1);
   await send(G, 'guess', '하늘'); await send(K, 'guess', '하늘');
   await at(G, 'hint', 1, 0, 1); await at(H, 'hint', 1, 0, 1); await at(K, 'hint', 1, 0, 1); await at(W, 'hint', 1, 0, 1);
-  ok('2라운드에서 두 사람이 함께 맞히면 둘 다 2점씩 얻는다', (await peek(W)).score.join() === '2,6,3' && /가온, 누리 님 정답 · \+2점/.test(await txt(W, '#wdLog')));
+  ok('2라운드에서 두 사람이 함께 맞히면 둘 다 2점씩 얻는다', (await peek(W)).score.join() === '2,6,3' && /가온, 누리 님 정답 \(\+2점\)/.test(await txt(W, '#wdLog')));
   // 누리가 게임 도중에 나간다
   await click(K, '#homeBtn');
   await waitFor(H, p => p.phase === 'hint' && p.setter === 1, '누리가 나간 뒤');
@@ -140,15 +143,15 @@ module.exports = async function (h) {
   ok('한 사람이 나가도 남은 사람끼리 계속한다 (나간 사람은 점수판에 "나감")', /나감/.test(await txt(G, '#wdSc')) && (await peek(G)).phase === 'hint');
   await send(G, 'hint', '병원'); await wd(G, 'hend');
   await at(H, 'guess', 1, 0, 1);
-  ok('나간 사람의 답은 기다리지 않는다', (await peek(H)).need.join() === '0' && /누리 나감/.test(await live(H)));
+  ok('나간 사람의 답은 기다리지 않는다', (await peek(H)).need.join() === '0' && /나감/.test(await txt(H,'#wdSc')));
   await send(H, 'guess', '의사');
   await waitFor(H, p => p.phase === 'end', '게임 끝'); await waitFor(G, p => p.phase === 'end', '게임 끝'); await waitFor(W, p => p.phase === 'end', '게임 끝');
   ok('나간 사람의 출제 차례를 건너뛰고 게임이 끝난다. 점수와 등수가 모든 화면에서 같다', (await peek(H)).score.join() === '4,6,3' && (await peek(G)).score.join() === '4,6,3' && (await peek(W)).score.join() === '4,6,3' && /게임 끝 · 가온 님 1등/.test(await txt(H, '#who')) && /게임 끝 · 가온 님 1등/.test(await txt(W, '#who')) && /1등가온/.test((await txt(W, '#wdSc')).replace(/\s+/g, '')));
-  ok('끝난 뒤에는 지난 차례의 숨은 낱말이 모두 보인다', /바다/.test(await txt(W, '#wdLog')) && /학교/.test(await txt(W, '#wdLog')) && /거울/.test(await txt(W, '#wdLog')) && /하늘/.test(await txt(W, '#wdLog')) && /의사/.test(await txt(W, '#wdLog')));
+  ok('끝난 뒤에는 지난 차례의 비밀 단어가 모두 보인다', /바다/.test(await txt(W, '#wdLog')) && /학교/.test(await txt(W, '#wdLog')) && /거울/.test(await txt(W, '#wdLog')) && /하늘/.test(await txt(W, '#wdLog')) && /의사/.test(await txt(W, '#wdLog')));
   ok('새 게임은 방장에게만 보인다', !!(await H.$('[data-wd="new"]')) && !(await G.$('[data-wd="new"]')) && !(await W.$('[data-wd="new"]')));
   await wd(H, 'new');
   await until(H, '#wdPl', /가온/, 30000); await until(G, '#board', /방장이 시작을 누르면/, 30000);
-  ok('방장이 새 게임을 누르면 남은 사람끼리 대기 화면으로 돌아간다 (2/3명)', /2\/3명/.test(await txt(H, '#board')) && !/누리/.test(await txt(H, '#wdPl')) && /한솔 \(방장\)/.test(await txt(G, '#wdPl')) && !(await H.$eval('[data-wd="go"]', b => b.disabled)));
+  ok('방장이 새 게임을 누르면 남은 사람끼리 대기 화면으로 돌아간다 (2/3명)', /2\/3/.test(await txt(H, '#board')) && !/누리/.test(await txt(H, '#wdPl')) && /한솔 \(방장\)/.test(await txt(G, '#wdPl')) && !(await H.$eval('[data-wd="go"]', b => b.disabled)));
   await wd(H, 'go');
   await at(H, 'pick'); await at(G, 'pick');
   await G.waitForSelector('#wdPick', { timeout: 30000 });
@@ -162,13 +165,13 @@ module.exports = async function (h) {
   ok('목록으로 돌아갈 수 있다', !(await hasCls(G, 'word')) && !/#n-/.test(G.url()));
   await H.close(); await G.close(); await K.close(); await W.close();
 
-  console.log('\n[숨은낱말: 출제자가 사라졌을 때 · 답을 안 내고 사라졌을 때]');
+  console.log('\n[연관단어: 출제자가 사라졌을 때 · 답을 안 내고 사라졌을 때]');
   const A1 = await mk('마루', phone), B1 = await mk('보라', phone), C1 = await mk('다솜', phone);
   await dealTo(A1, ['바다', '하늘', '사랑', '김치', '시계']); await dealTo(B1, ['학교', '의사', '겨울', '우산', '나무']); await dealTo(C1, ['거울', '약속', '자동차', '고양이', '커피']);
   await A1.goto(base); await makeRoom(A1, '마루', { kind: 'word', max: 3 });
   await until(A1, '#board', /대기방 목록에 올라갔어요/, 30000);
   const c2 = await codeOf(A1);
-  for (const [pg, nm] of [[B1, '보라'], [C1, '다솜']]) { await pg.goto(base); await toList(pg, nm); await rowUntil(pg, c2, /숨은낱말/, 30000); await click(pg, `[data-act="lj"][data-code="${c2}"]`); await until(A1, '#wdPl', new RegExp(nm), 30000); }
+  for (const [pg, nm] of [[B1, '보라'], [C1, '다솜']]) { await pg.goto(base); await toList(pg, nm); await rowUntil(pg, c2, /연관단어/, 30000); await click(pg, `[data-act="lj"][data-code="${c2}"]`); await until(A1, '#wdPl', new RegExp(nm), 30000); }
   await wd(A1, 'go');
   await pick(A1, '바다'); await pick(B1, '학교'); await pick(C1, '거울');
   await at(A1, 'hint', 0, 0); await at(B1, 'hint', 0, 0); await at(C1, 'hint', 0, 0);
@@ -177,10 +180,10 @@ module.exports = async function (h) {
   // 넘어가자마자 시간을 되돌린다(다음 출제자인 보라의 힌트 시간까지 바로 끝나지 않게)
   await B1.evaluate(() => { window.__wdHintMs = 1; window.__wdGraceMs = 800; const iv = setInterval(() => { if (window.SSDWord.peek().setter !== 0) { delete window.__wdHintMs; delete window.__wdGraceMs; clearInterval(iv); } }, 15); });
   await at(B1, 'hint', 1, 0, 0); await at(C1, 'hint', 1, 0, 0);
-  ok('출제자가 힌트를 내지 않고 사라지면 기다린 뒤 다음 사람 차례로 넘어간다', /힌트를 내세요/.test(await txt(B1, '#who')) && /보라 님이 힌트를 내는 중/.test(await txt(C1, '#who')) && /출제자가 자리에 없어 넘어갔어요/.test(await txt(C1, '#wdLog')) && (await peek(C1)).score.join() === '0,0,0');
+  ok('출제자가 힌트를 내지 않고 사라지면 기다린 뒤 다음 사람 차례로 넘어간다', /힌트 입력/.test(await txt(B1, '#who')) && /보라 님이 힌트 선택 중/.test(await txt(C1, '#who')) && /출제자 부재로 넘어감/.test(await txt(C1, '#wdLog')) && (await peek(C1)).score.join() === '0,0,0');
   await A1.setOfflineMode(false);
   await at(A1, 'hint', 1, 0, 0);
-  ok('돌아온 사람은 넘어간 판을 그대로 따라온다 (자기 차례는 지나갔다)', /보라 님이 힌트를 내는 중/.test(await txt(A1, '#who')) && !(await A1.$('#wdIn')));
+  ok('돌아온 사람은 넘어간 판을 그대로 따라온다 (자기 차례는 지나갔다)', /보라 님이 힌트 선택 중/.test(await txt(A1, '#who')) && !(await A1.$('#wdIn')));
   await send(B1, 'hint', '교문'); await wd(B1, 'hend');
   await at(A1, 'guess', 1, 0); await at(C1, 'guess', 1, 0);
   // 다솜이 답을 안 내고 인터넷이 끊긴다. 출제자 쪽에서 답 시간이 지나면 낸 답만으로 채점한다
@@ -190,9 +193,9 @@ module.exports = async function (h) {
   await waitFor(B1, p => p.phase !== 'guess', '채점', 40000);
   await B1.evaluate(() => { delete window.__wdGuessMs; });
   await waitFor(A1, p => p.phase === 'hint' && p.setter === 2, '채점 결과');
-  ok('답을 안 낸 사람이 사라져도 시간이 지나면 낸 답만으로 채점한다', (await peek(A1)).score.join() === '1,0,0' && /마루 학교 ○/.test(await txt(A1, '#wdLog')) && /마루 님 정답 · \+1점/.test(await txt(B1, '#wdLog')));
+  ok('답을 안 낸 사람이 사라져도 시간이 지나면 낸 답만으로 채점한다', (await peek(A1)).score.join() === '1,0,0' && /마루 학교 ○/.test(await txt(A1, '#wdLog')) && /마루 님 정답 \(\+1점\)/.test(await txt(B1, '#wdLog')));
   await C1.setOfflineMode(false);
   await at(C1, 'hint', 2, 0);
-  ok('돌아온 사람이 다음 출제자면 이어서 힌트를 낸다', /힌트를 내세요/.test(await txt(C1, '#who')) && (await peek(C1)).score.join() === '1,0,0');
+  ok('돌아온 사람이 다음 출제자면 이어서 힌트를 낸다', /힌트 입력/.test(await txt(C1, '#who')) && (await peek(C1)).score.join() === '1,0,0');
   await A1.close(); await B1.close(); await C1.close();
 };

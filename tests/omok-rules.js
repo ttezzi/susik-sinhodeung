@@ -10,6 +10,9 @@ function ok(name, cond, detail) {
   if (cond) pass++;
   else { fail++; console.error('실패: ' + name + (detail ? ' → ' + detail : '')); }
 }
+const gameSource = require('fs').readFileSync(require.resolve('../omok.js'), 'utf8');
+ok('그만하기 버튼은 기존 종료 동작을 유지한다', gameSource.includes('data-om="leave">그만하기</button>') && !gameSource.includes('나가기'));
+
 
 // 1. 결정론적 첫 출제자 & 커밋 해시
 const fs1 = R.firstSelector(42), fs2 = R.firstSelector(42);

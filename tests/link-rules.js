@@ -3,6 +3,9 @@ const R = require('../link.js').rules;
 
 let pass = 0, fail = 0;
 function ok(name, cond) { if (cond) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name); } }
+const gameSource = require('fs').readFileSync(require.resolve('../link.js'), 'utf8');
+ok('그만하기 버튼은 기존 종료 동작을 유지한다', gameSource.includes('data-lk="tolist">그만하기</button>') && !gameSource.includes('나가기'));
+
 const cell = (r, c) => r * 7 + c;
 /* 막힌 칸이 없는 판에 말을 놓아 만든다: stones = [[칸, 색], ...] */
 function board(stones, blk) { const st = R.mkState(blk || []); stones.forEach(([c, k]) => R.put(st, c, k)); return st; }

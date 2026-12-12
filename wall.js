@@ -1487,7 +1487,7 @@
         + '<p class="wlnote">' + W.max + '인전 · 차례당 ' + W.lim + '분 · ' + (list.length < W.max ? '상대를 기다리는 중 (' + list.length + '/' + W.max + '명)' : '모두 모였어요!') + '</p>'
         + rulesSummary
         + (W.role === 'A' ? '<button type="button" class="go" data-wl="go"' + (list.length < W.max ? ' disabled' : '') + '>게임 시작 (' + list.length + '/' + W.max + ')</button>' : '<p class="wlnote">방장이 시작하면 게임이 열려요</p>')
-        + '<button type="button" class="ghost" data-wl="home">방 나가기</button></div>';
+        + '<button type="button" class="ghost" data-wl="home">그만하기</button></div>';
       A.paint(who, board, ctrl, info, false, {});
       return;
     }
@@ -1588,7 +1588,7 @@
       cbtns.push('<button type="button" class="go" data-wl="res">결과 팝업 보기</button>');
       if (W.solo === 'ai' || (W.role === 'A' && W.made)) cbtns.push('<button type="button" class="ghost" data-wl="again">새 게임</button>');
     }
-    cbtns.push('<button type="button" class="ghost" data-wl="home">' + (W.solo ? '대기실로' : '방 나가기') + '</button>');
+    cbtns.push('<button type="button" class="ghost" data-wl="home">그만하기</button>');
     ctrl = cbtns.join('');
 
     A.paint(who, board, ctrl, info, false, {}, topG);
@@ -1633,7 +1633,7 @@
     if (a === 'home') {
       var leaveFn = function () { leave().then(function () { A.showList(); }); };
       if ((d.phase === 'setup' || d.phase === 'play') && W.role !== 'S' && A.confirmNav) {
-        A.confirmNav('게임에서 나갈까요?', '지금 나가면 진행 중인 벽바둑 게임이 종료돼요.', '대기실로 이동', leaveFn);
+        A.confirmNav('게임을 그만할까요?', '지금 그만하면 진행 중인 벽바둑 게임이 종료돼요.', '그만하기', leaveFn);
       } else leaveFn();
       return;
     }

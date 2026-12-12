@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* 자동 검수(QA) 스크립트:
    1. 정적 검사: HTML/JS 문법, 로컬 스크립트 파일 존재 및 캐시 버전 쿼리(?v=) 일치 확인
-   2. 규칙 단위 검사: 컬러링크(tests/link-rules.js), 숨은낱말(tests/word-rules.js)
+   2. 규칙 단위 검사: 컬러링크(tests/link-rules.js), 연관단어(tests/word-rules.js)
    3. 수식신호등 출제 검수: 1~4단계 누적 출제, 결정론, 식 유효성, 다양성
    4. UI·흐름 스모크 검수: 컬러링크 AI 대전(선공/후공·9×9·다양한 맵) 및 퍼즐 모드 실동작 확인 */
 const fs = require('fs');
@@ -152,7 +152,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ]) {
     await SSDLink.startSolo('ai', cfg);
     const pk = SSDLink.peek();
-    if (pk.phase !== 'place' || !lastPaint || !lastPaint.board.includes('lkGrid')) aiInitOk = false;
+    if (pk.phase !== 'place' || !lastPaint || !lastPaint.ctrl.includes('그만하기') || !lastPaint.board.includes('lkGrid')) aiInitOk = false;
   }
   ok('컬러링크 AI 대전: 7~12판 · 11종 맵 모양 · 모든 난이도 시작 및 화면 렌더링 정상', aiInitOk);
 
@@ -222,7 +222,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
 
   await SSDLink.leave();
 
-  // 숨은낱말 AI 대전 모듈 로드 및 실전 진행(선택 → 힌트 → AI 추리 → 채점 → 새로고침 복구) 검증
+  // 연관단어 AI 대전 모듈 로드 및 실전 진행(선택 → 힌트 → AI 추리 → 채점 → 새로고침 복구) 검증
   let wdClick = null;
   const origAdd = global.document.addEventListener;
   global.document.addEventListener = (ev, fn) => { if (ev === 'click') wdClick = fn; };
@@ -235,7 +235,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   global.document.addEventListener = origAdd;
   ok('SSDWord.startSolo 함수가 정상 노출되어 있다', typeof SSDWord.startSolo === 'function');
 
-  // 숨은낱말 UI/흐름 실제 초기화 + 단계바·역할배너·공개힌트보드·새로고침 복구 동작 검수
+  // 연관단어 UI/흐름 실제 초기화 + 진행 상태·공개 힌트·새로고침 복구 동작 검수
   let wdPaint = null;
   SSDWord.init({
     paint: (who, board, ctrl, info) => { wdPaint = { who, board, ctrl, info }; },
@@ -265,10 +265,10 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     SSDWord.rules.score('우산','비') >= 60 && SSDWord.rules.score('도서관','김밥') < 20 && SSDWord.rules.CUT === 95);
   const wdPk1 = SSDWord.peek();
   const wdUiPickOk = wdPk1.phase === 'pick'
-    && (els.wdSteps && els.wdSteps.innerHTML.includes('① 낱말 선택'))
-    && (els.wdRole && els.wdRole.innerHTML.includes('STEP 1'))
-    && (els.wdForm && els.wdForm.innerHTML.includes('id="wdPick"'));
-  ok('숨은낱말 AI 대전: 낱말 선택 단계에서 4단계 진행바·역할 안내·5개 카드가 정상 렌더링된다', wdUiPickOk);
+    && wdPaint.info.includes('연관단어') && wdPaint.ctrl.includes('그만하기')
+    && !/wdSteps|wdRole|wdLast|wdguide|wdhelp/.test(wdPaint.board)
+    && (els.wdForm.innerHTML.match(/data-wd="pick"/g)||[]).length===5;
+  ok('연관단어 선택 화면에 중복 안내 없이 단어 5개와 그만하기가 표시된다', wdUiPickOk);
 
   // 1번 낱말 선택 → 내 출제(힌트) 단계 진입 → 힌트 1개 제출 → 그만 내기 → 공개된 힌트 보드 확인
   const fireWd = (a, ds = {}) => wdClick && wdClick({ target: { closest: () => ({ dataset: Object.assign({ wd: a }, ds), disabled: false }) } });
@@ -276,32 +276,28 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   fireWd('pickok');
   const wdPk2 = SSDWord.peek();
   const wdHintRoleOk = wdPk2.phase === 'hint' && wdPk2.setter === 0
-    && (els.wdRole && els.wdRole.innerHTML.includes('수비 · 내가 출제자'))
-    && (els.wdSteps && els.wdSteps.innerHTML.includes('cur">② 힌트 제시'));
-  ok('숨은낱말 AI 대전: 낱말 확정 후 내가 출제자(수비) 힌트 단계로 자연스럽게 전환된다', wdHintRoleOk);
+    && els.wdSecret.innerHTML.includes(wdPk2.sec[0]) && els.wdForm.innerHTML.includes('data-wdin="hint"');
+  ok('내가 출제자일 때 내 비밀 단어와 힌트 입력 칸이 보인다', wdHintRoleOk);
 
-  const hintCand = SSDWord.rules.suggest('사', [wdPk2.sec[0]], 5)[0] || '바다';
+  const hintCand = SSDWord.rules.pool().find(w=>SSDWord.rules.score(wdPk2.sec[0],w)<95);
   els.wdIn = Object.assign(mkEl('wdIn'), { value: hintCand, dataset: { wdin: 'hint' } });
   fireWd('hint');
-  const wdLeadOk = (els.wdRole && els.wdRole.innerHTML.includes('지금 끝내면 공개될 힌트'))
-    && (els.wdLive && els.wdLive.innerHTML.includes('wdhb'));
-  ok('숨은낱말 힌트 UI: 유사도 온도 게이지(.wdhb)와 공개 예정 힌트 미리보기가 표시된다', wdLeadOk);
-
-  if (SSDWord.peek().phase === 'hint') fireWd('hend');
-  const wdCluesOk = SSDWord.peek().phase === 'guess'
-    && (els.wdLive && els.wdLive.innerHTML.includes('공개된 힌트 모아보기'))
-    && (els.wdLive && els.wdLive.innerHTML.includes('wdbar'));
-  ok('숨은낱말 추리 UI: 힌트 종료 시 공개된 힌트 모아보기(.wdclues)와 유사도 막대가 표시된다', wdCluesOk);
+  ok('힌트 입력 중에는 점수와 공개 예정 단어를 확인할 수 있다',
+    els.wdEndBar.innerHTML.includes(hintCand) && els.wdLive.innerHTML.includes('wdhb'));
+  fireWd('hend');
+  ok('추리 중 공개 힌트는 한 번만 보인다', SSDWord.peek().phase==='guess'
+    && els.wdLive.innerHTML.includes('wdbar') && els.wdLive.innerHTML.split(hintCand).length===2);
   const wdSrcCheck = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
-  ok('숨은낱말 사람 기준 흐름 개선(채점 결과 확인 팝업 · #wdEndBar IME 분리 · 단계별 레이아웃 · 오답 모아보기 · ? 규칙 팝업)이 적용되어 있다',
-    wdSrcCheck.includes('function syncResPop(') && wdSrcCheck.includes('data-wd="resok"')
-    && wdSrcCheck.includes('id="wdEndBar"') && wdSrcCheck.includes('data-wd="help"')
-    && wdSrcCheck.includes('wdmisses') && wdSrcCheck.includes('ph-guess') && wdSrcCheck.includes('wdst-tag'));
+  ok('연관단어 규칙은 하단 탭에 모으고 채점 팝업과 입력창 부분 갱신은 유지한다',
+    html.includes('data-rtab="word">연관단어') && html.includes('피스 2개')
+    && wdSrcCheck.includes('data-wd="resok"') && !wdSrcCheck.includes('data-wd="help"')
+    && wdSrcCheck.includes('id="wdEndBar"') && wdSrcCheck.includes('wdmisses')
+    && wdSrcCheck.includes('ph-guess') && wdSrcCheck.includes('wdst-tag'));
 
-  // 숨은낱말 AI 대전 새로고침 복구(ssd-wd-solo -> boot) 검증
+  // 연관단어 AI 대전 새로고침 복구(ssd-wd-solo -> boot) 검증
   const savedWd = store['ssd-wd-solo'];
   const bootedWd = !!savedWd && SSDWord.boot() && ['hint', 'guess', 'pick'].includes(SSDWord.peek().phase);
-  ok('숨은낱말 혼자하기(AI 대전) 새로고침 시 이전 진행 상태가 자동 복구된다', bootedWd);
+  ok('연관단어 혼자하기(AI 대전) 새로고침 시 이전 진행 상태가 자동 복구된다', bootedWd);
   await SSDWord.leave();
 
   // 기억포커 AI 대전 모듈 로드 및 실전 진행(암기 → 2장 선택 → AI 선택 → 족보 공개 → 새로고침 복구) 검증
@@ -336,6 +332,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     leaveOthers: async () => {}
   });
   await SSDPoker.startSolo({ max: 2, diff: 'normal', rounds: 3, memSec: 20 });
+  ok('기억포커 진행 중 그만하기 버튼을 표시한다', pkPaint.ctrl.includes('그만하기'));
   const pkS1 = SSDPoker.peek();
   ok('기억포커 AI 대전: 1라운드 암기 단계에 순서·족보 없이 16장 카드가 표시된다',
     pkS1.phase === 'memorize' && pkPaint && pkPaint.board.includes('pkGrid') && (pkPaint.board.match(/class="pkslot"/g)||[]).length === 16 && !/pksteps|pkrank|pkguide/.test(pkPaint.board) && !pkPaint.board.includes('class="pknum"'));
@@ -410,6 +407,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   window.__wlSeed = wlSeedP0;
   await SSDWall.startSolo({ max: 2, diff: 'normal', lim: 2 });
   delete window.__wlSeed;
+  ok('벽바둑 진행 중 그만하기 버튼을 표시한다', wlPaint.ctrl.includes('그만하기'));
   const wlS1 = SSDWall.peek();
   ok('벽바둑 2인 AI 대전: 초기 배치 단계(7×7 격자 · 사전 배치 원형 말 4개)가 정상 렌더링된다',
     wlS1.phase === 'setup' && wlS1.mover === 0 && wlPaint && wlPaint.board.includes('id="wlGrid"') && (wlPaint.board.match(/class="wlpc ci"/g) || []).length === 4);
@@ -537,6 +535,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   window.__omSeed = omSeedP0;
   await SSDOmok.startSolo({ diff: 'normal', lim: 2 });
   delete window.__omSeed;
+  ok('포인트 오목 진행 중 그만하기 버튼을 표시한다', omPaint.ctrl.includes('그만하기'));
   const omS1 = SSDOmok.peek();
   ok('포인트 오목 출제 시 확대창 조작과 취소가 연결된다',
     ['touchstart','touchmove','touchend','touchcancel'].every(k => typeof els.omGrid.events[k] === 'function'));
@@ -577,7 +576,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const omokSrc = fs.readFileSync(path.join(root, 'omok.js'), 'utf8');
   ok('벽바둑 판 확대(640px) 및 확대·축소(scale/wlpulse) 애니메이션 제거가 유지되어 있다',
     wallSrc.includes('.wlwrap{width:100%;max-width:640px') && !wallSrc.includes('scale(') && !wallSrc.includes('wlpulse'));
-  ok('수식신호등·컬러링크·숨은낱말·기억포커·벽바둑·포인트 오목 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
+  ok('수식신호등·컬러링크·연관단어·기억포커·벽바둑·포인트 오목 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
     html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo') && omokSrc.includes('ssd-om-solo'));
   ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(6종 게임 선택 → 인원·옵션)가 구현되어 있다',
     html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"')

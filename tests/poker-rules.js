@@ -10,6 +10,9 @@ function ok(name, cond, detail) {
   if (cond) pass++;
   else { fail++; console.error('실패: ' + name + (detail ? ' → ' + detail : '')); }
 }
+const gameSource = require('fs').readFileSync(require.resolve('../poker.js'), 'utf8');
+ok('그만하기 버튼은 기존 종료 동작을 유지한다', gameSource.includes('data-pk="tolist">그만하기</button>') && !gameSource.includes('나가기'));
+
 // 카드 ID 도우미: suit(0:♠ 1:♥ 2:♦ 3:♣), rank(2..14, 14=A)
 const C = (s, r) => s * 13 + (r - 2);
 

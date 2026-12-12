@@ -537,14 +537,14 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-12T09:02+09:00">update 20261212-0902</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-12T10:23+09:00">update 20261212-1023</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
   <div class="rtabs" role="tablist" aria-label="게임 선택">
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-math" aria-controls="rules-math" data-rtab="math">수식신호등</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-link" aria-controls="rules-link" data-rtab="link">컬러링크</button>
-    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-word" aria-controls="rules-word" data-rtab="word">숨은낱말</button>
+    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-word" aria-controls="rules-word" data-rtab="word">연관단어</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-poker" aria-controls="rules-poker" data-rtab="poker">기억포커</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-wall" aria-controls="rules-wall" data-rtab="wall">벽바둑</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-omok" aria-controls="rules-omok" data-rtab="omok">포인트 오목</button>
@@ -567,11 +567,19 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
     </ul>
   </div>
   <div class="rpan" role="tabpanel" id="rules-word" aria-labelledby="tab-word" data-rpan="word" hidden>
+    <h3>진행 순서</h3>
+    <ol>
+      <li><b>비밀 단어 선택</b> — 명사 5개 중 1개를 골라요. 2라운드에는 남은 4개 중 하나를 골라요.</li>
+      <li><b>힌트 제시</b> — 차례로 출제자가 돼요. 비밀 단어와 이미 쓴 힌트를 제외한 사전 속 명사를 차수마다 최대 10개까지 시험해요. 상대에게는 연관도 점수만 보여요.</li>
+      <li><b>힌트 공개</b> — 95점 이상이면 해당 힌트가 즉시 공개돼요. 그 전에 끝내면 가장 높은 점수의 힌트 1개가 공개돼요.</li>
+      <li><b>정답 추리</b> — 다른 참가자는 공개된 힌트를 보고 답을 제출해요. 채점 후 함께 공개되며, 모두 틀리면 같은 단어로 최대 3차까지 이어져요.</li>
+    </ol>
+    <h3>점수와 피스</h3>
     <ul>
-      <li><b>여러 명이 하기(2~7명)</b> · <b>혼자하기(AI 대전 2~4명)</b>를 지원해요. 각자 명사 5개를 받고 라운드마다 1개를 숨은 낱말로 골라요.</li>
-      <li>출제자가 한글 명사 힌트를 최대 10개까지 내면 <b>연관도(0~99점)</b>가 표시돼요. 단어의 의미와 함께 쓰이는 상황을 반영한 상대 점수예요. 45점부터 적당함, 70점부터 매우 가까움으로 표시해요. <b>95점 이상</b>이면 즉시 공개, 아니면 가장 높은 힌트 1개가 공개돼요.</li>
-      <li>공격자는 힌트를 보고 답을 동시에 공개해요. 보유한 <b>피스(기본 2개)</b>를 1개 쓰면 한 단어당 최대 1번 <b>답을 2개</b> 낼 수 있어요.</li>
-      <li>맞힌 사람은 <b>+1점</b>, 아무도 못 맞히면 출제자가 <b>1차 +1 · 2차 +2 · 3차 +3점</b>(최대 3차). <b>2라운드는 점수 2배</b>예요.</li>
+      <li>맞힌 사람은 각각 <b>1점</b>을 얻어요. 모두 틀리면 출제자가 <b>1차 1점 · 2차 2점 · 3차 3점</b>을 얻어요. 2라운드는 모든 득점이 두 배예요.</li>
+      <li>각자 <b>피스 2개</b>로 시작해요. 출제 단어당 한 번, 피스 1개를 써서 서로 다른 답 2개를 제출할 수 있어요.</li>
+      <li>연관도는 단어의 의미와 쓰이는 상황을 반영한 상대 점수(0~99점)예요. 45점부터 ‘적당함’, 70점부터 ‘매우 가까움’으로 표시돼요.</li>
+      <li>온라인 2~7명 · AI 대전 2~4명. 비밀 단어 선택 1분, 힌트 3~5분, 답 제출 2분이에요.</li>
     </ul>
   </div>
   <div class="rpan" role="tabpanel" id="rules-poker" aria-labelledby="tab-poker" data-rpan="poker" hidden>
@@ -619,13 +627,13 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261212-0902"></script>
-<script src="ux.js?v=20261212-0902"></script>
-<script src="link.js?v=20261212-0902"></script>
-<script src="word.js?v=20261212-0902"></script>
-<script src="poker.js?v=20261212-0902"></script>
-<script src="wall.js?v=20261212-0902"></script>
-<script src="omok.js?v=20261212-0902"></script>
+<script src="net.js?v=20261212-1023"></script>
+<script src="ux.js?v=20261212-1023"></script>
+<script src="link.js?v=20261212-1023"></script>
+<script src="word.js?v=20261212-1023"></script>
+<script src="poker.js?v=20261212-1023"></script>
+<script src="wall.js?v=20261212-1023"></script>
+<script src="omok.js?v=20261212-1023"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -926,8 +934,8 @@ const practice={
     ['6칸','4칸','5칸'],0,
     '양 끝의 말도 길이에 포함해요. 같은 색끼리 6칸 이상, 상하좌우로만 잇고 다른 길과 겹치지 않게 해요.'],
   word:['힌트 1개　·　96점','첫 힌트가 96점을 받았어요. 이제 어떤 일이 일어날까요?',
-    ['숨은 낱말이 공개돼요','다음 힌트를 적어요','이 힌트가 공개돼요'],2,
-    '95점 이상이면 힌트가 바로 공개돼요. 공격자는 공개된 힌트를 보고 숨은 낱말을 맞혀요.'],
+    ['비밀 단어가 공개돼요','다음 힌트를 적어요','이 힌트가 공개돼요'],2,
+    '95점 이상이면 힌트가 바로 공개돼요. 공격자는 공개된 힌트를 보고 비밀 단어를 맞혀요.'],
   poker:['공유 카드　♠7　♥7　♣K','어떤 두 장을 골라야 가장 강한 족보가 될까요?',
     ['♠A　♦A','♦7　♣7','♠K　♥K'],1,
     '7 네 장을 모으면 포카드예요. K 두 장으로 만드는 풀하우스와 A 두 장으로 만드는 투페어를 모두 이겨요.'],
@@ -976,7 +984,7 @@ function openPractice(game){
 const GAME_META={
   math:{name:'수식신호등',short:'숨은 참 수식을 6번 안에 추리',cap:'1~8인 · 솔로/온라인',quick:'솔로 연습'},
   link:{name:'컬러링크',short:'같은 색 두 말을 6칸 이상 길로 연결',cap:'2인 · AI · 퍼즐',quick:'AI 대전'},
-  word:{name:'숨은낱말',short:'유사도 점수로 상대 낱말 추리·방어',cap:'2~7인 · AI',quick:'AI 대전'},
+  word:{name:'연관단어',short:'힌트와 연관도로 비밀 단어 추리',cap:'2~7인 · AI',quick:'AI 대전'},
   poker:{name:'기억포커',short:'16장 암기 후 2장 선택 · 5장 족보 대결',cap:'2~6인 · AI',quick:'AI 대전'},
   wall:{name:'벽바둑',short:'말 이동과 벽 설치로 영역 점령',cap:'2~3인 · AI',quick:'AI 대전'},
   omok:{name:'포인트 오목',short:'한 줄 3칸 비밀 배팅으로 정확히 5목',cap:'2인 · AI',quick:'AI 대전'}
@@ -1452,7 +1460,7 @@ function confirmNav(title,sub,goLabel,onGo){
 function reqHome(){
   if(mode==='home')return;
   if(isPlayingNow()){
-    confirmNav('게임에서 나갈까요?','지금 나가면 진행 중인 게임이 종료되거나 기권 처리될 수 있어요.','처음으로 이동',()=>goHome());
+    confirmNav('게임을 그만할까요?','지금 그만하면 진행 중인 게임이 종료되거나 기권 처리될 수 있어요.','처음으로 이동',()=>goHome());
     return;
   }
   goHome();
@@ -1673,7 +1681,7 @@ function openDailyPop(){
       await start();
     };
     if(isPlayingNow()){
-      confirmNav('게임에서 나갈까요?',`지금 "${label}"에 도전하면 진행 중인 게임이 종료되거나 기권 처리될 수 있어요.`,label+' 시작',fn);
+      confirmNav('게임을 그만할까요?',`지금 "${label}"에 도전하면 진행 중인 게임이 종료되거나 기권 처리될 수 있어요.`,label+' 시작',fn);
       return;
     }
     fn();
@@ -2759,7 +2767,7 @@ function fromHash(){
 function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);ON.shownR=-1;if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv;clearInput()}
 /* 컬러링크(link.js)에 이 파일의 도우미를 넘겨준다 */
 SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,setTopGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,myAv,avHtml,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
-/* 숨은낱말(word.js)에도 같은 도우미를 넘겨준다 */
+/* 연관단어(word.js)에도 같은 도우미를 넘겨준다 */
 SSDWord.init({paint,say,esc,getRoom,newCode,gauge,setGauge,setTopGauge,dclock,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),sync:()=>{syncChrome();bdSync()},getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,myAv,avHtml,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 /* 기억포커(poker.js)에도 같은 도우미를 넘겨준다 */
 SSDPoker.init({paint,say,esc,getRoom,newCode,gauge,setGauge,setTopGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,myAv,avHtml,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDWord.active())await SSDWord.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
@@ -2778,7 +2786,7 @@ document.addEventListener('touchmove',e=>{
 },{passive:false});
 // 게임 진행 중 실수 새로고침·탭 닫기 경고
 window.addEventListener('beforeunload',e=>{if(isPlayingNow()){e.preventDefault();e.returnValue=''}});
-// Android 뒤로가기도 화면의 취소·나가기와 같은 경로를 사용한다.
+// Android 뒤로가기도 화면의 취소·그만하기와 같은 경로를 사용한다.
 // 뒤로갈 자리 하나만 유지하고, 첫 화면에서 한 번 더 누르면 브라우저에 맡긴다.
 let backArmed=!!history.state?.ssdView,viewUrl=location.href,leaving=false;
 function ensureBackEntry(){
@@ -2835,7 +2843,7 @@ window.addEventListener('popstate',e=>{
   if(mode==='list'){goHome();return}
   if(mode==='name'&&$('mkGoBtn')&&!mk._fromQuick){mk.step=1;renderMake();return}
   if(isPlayingNow()){
-    confirmNav('대기실로 돌아갈까요?','지금 나가면 게임이 종료되거나 기권 처리될 수 있어요.','대기실로 이동',returnToLobby);
+    confirmNav('게임을 그만할까요?','대기실로 돌아가면 게임이 종료되거나 기권 처리될 수 있어요.','그만하기',returnToLobby);
   }else returnToLobby();
 });
 window.addEventListener('hashchange',e=>{if(e.newURL===location.href)fromHash()});

@@ -815,7 +815,7 @@
     }
 
     if (!S && !P.solo && d.phase !== 'end') ctrl += copy;
-    if (P.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-pk="tolist">나가기</button>';
+    if (P.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-pk="tolist">그만하기</button>';
     ctrl += back;
 
     var fullBoard = '<div class="pklayout">'
@@ -858,7 +858,7 @@
     if (a === 'tolist') {
       var d0 = view();
       if (A.confirmNav && P.role !== 'S' && ['memorize', 'pick', 'reveal'].indexOf(d0.phase) >= 0) {
-        A.confirmNav('게임에서 나갈까요?', '지금 나가면 진행 중인 기억포커 게임이 종료돼요.', '대기실로 이동', function () { leave().then(function () { A.showList(); }); });
+        A.confirmNav('게임을 그만할까요?', '지금 그만하면 진행 중인 기억포커 게임이 종료돼요.', '그만하기', function () { leave().then(function () { A.showList(); }); });
         return;
       }
       leave().then(function () { A.showList(); }); return;

@@ -210,7 +210,7 @@ module.exports = async function (h) {
   ok('3점을 먼저 따면 게임이 끝난다 (3:2)', await sc(F) === '3:2' && new RegExp('게임 끝 · ' + fn + ' 님 우승').test(await txt(W, '#who')) && /내가 이겼어요/.test(await txt(F, '#msg')) && /상대가 이겼어요/.test(await txt(S, '#msg')));
   ok('"새 게임"은 방을 만든 사람에게만 보인다', !!(await H.$('[data-lk="new"]')) && !(await G.$('[data-lk="new"]')) && !(await W.$('[data-lk="new"]')));
 
-  console.log('\n[색길잇기: 새 게임 · 나가기 · 주소로 입장]');
+  console.log('\n[색길잇기: 새 게임 · 그만하기 · 주소로 입장]');
   await lk(H, 'new');
   await until(G, '#board', /두 사람이 모두 입장/, 20000); await until(H, '#board', /두 사람이 모두 입장/, 20000);
   ok('새 게임을 누르면 두 사람이 다시 준비 화면으로 간다', !!(await H.$('[data-lk="go"]')) && /두 사람이 모두 입장/.test(await until(W, '#board', /두 사람이 모두 입장/, 20000)));

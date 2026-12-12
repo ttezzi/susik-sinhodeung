@@ -142,6 +142,61 @@ module.exports = async function ({br, base, ok, errs}) {
     await back('body.home #homeName');
     await mobile.close();
 
+    const words=await lobby();
+    await words.tap('[data-qai="word"]');
+    await words.tap('[data-mk="max"][data-v="3"]');
+    await words.tap('#mkGoBtn');
+    await words.waitForSelector('#wdPick');
+    ok('연관단어는 상단에 규칙과 진행 순서를 반복하지 않는다',await words.evaluate(()=>
+      document.querySelector('#info').textContent.includes('연관단어') &&
+      !document.querySelector('#wdSteps,#wdRole,#wdLast,[data-wd="help"]') &&
+      document.querySelector('[data-wd="tolist"]').innerText==='그만하기'));
+    await words.tap('#ruleToggle');
+    ok('하단 게임규칙은 현재 연관단어 탭을 펼친다',await words.evaluate(()=>
+      document.querySelector('#tab-word').ariaSelected==='true' &&
+      document.querySelector('#rules-word').innerText.includes('피스 2개')));
+    await words.tap('#ruleToggle');
+    await words.tap('[data-wd="pick"][data-i="0"]');
+    await words.tap('[data-wd="pickok"]');
+    await words.waitForSelector('#wdIn[data-wdin="hint"]');
+    const hint=await words.evaluate(()=>{
+      const secret=SSDWord.peek().sec[0];
+      return SSDWord.rules.pool().find(w=>SSDWord.rules.score(secret,w)<95);
+    });
+    await words.type('#wdIn',hint);
+    await words.tap('[data-wd="hint"]');
+    ok('출제자는 공개할 단어와 점수를 확인할 수 있다',await words.$eval('#wdEndBar',(e,v)=>e.innerText.includes(v),hint));
+    // 내 첫 출제 완료 후 두 번째 출제자의 2차 추리 중, 상대가 먼저 답을 낸 상황을 재현한다.
+    await words.evaluate(()=>{
+      const game=JSON.parse(sessionStorage['ssd-wd-solo']);
+      const [setter,other]=game.ai.map(bot=>bot.rec);
+      game.rec.j['0.0']={w:[1],open:game.sec[0]};
+      setter.g['0.0.0']=game.sec[0];
+      game.ai[0].sec[0]='가을';
+      setter.h['0.0']={s:[61],end:1,rv:'낙엽',ri:0};
+      setter.j['0.0']={w:[],open:''};
+      game.rec.g['0.1.0']='단풍나무';
+      other.g['0.1.0']='산책로';
+      setter.h['0.1']={s:[74],end:1,rv:'계절',ri:0};
+      other.g['0.1.1']='미공개답';
+      game.gKey='';
+      sessionStorage['ssd-wd-solo']=JSON.stringify(game);
+    });
+    await words.reload();
+    await words.waitForSelector('#wdIn[data-wdin="guess"]');
+    await words.waitForFunction(()=>SSDWord.peek().data==='ok');
+    ok('채점된 내 오답이 먼저 나오고 상대가 방금 제출한 답은 채점 전까지 보이지 않는다',await words.evaluate(()=>{
+      const rows=Array.from(document.querySelectorAll('#wdLive .wdmisses'),el=>el.textContent);
+      return rows.join('|')==='내 오답단풍나무|상대 오답산책로' &&
+        !document.querySelector('#board').textContent.includes('미공개답');
+    }));
+    await words.type('#wdIn','저녁노을');
+    await words.tap('[data-wd="guess"]');
+    await words.waitForSelector('#wdResPop',{visible:true});
+    ok('채점 결과에도 내 답이 먼저 표시된다',await words.evaluate(()=>
+      Array.from(document.querySelectorAll('#wdResPop .wdla b'),el=>el.innerText).join('|')==='저녁노을|미공개답'));
+    await words.close();
+
     const wide=await lobby();
     await wide.tap('[data-qai="link"]');
     await wide.tap('[data-mk="lkMode"][data-v="puzzle"]');

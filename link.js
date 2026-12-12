@@ -1142,7 +1142,7 @@
         }
         if (pv) below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, -1, false) + '</div>';
       }
-      if (LK.solo === 'ai') ctrl += '<button type="button" class="ghost" data-lk="tolist">나가기</button>';
+      if (LK.solo === 'ai') ctrl += '<button type="button" class="ghost" data-lk="tolist">그만하기</button>';
       board = '<div class="lklayout"><div class="lkleft">' + boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend, draft: draft }) + '</div><div class="lkright">' + (below || '<div class="lkwait"><b>' + (d.phase === 'end' ? '게임 종료' : '대기 중') + '</b><span>판 상태를 확인하세요.</span></div>') + '</div></div>';
       // 끄는 동안에는 판을 새로 만들지 않고 선과 칩만 바꾼다(손가락 밑의 칸이 사라지면 끌기가 끊긴다)
       if (LK.drag && draw && $('lkSvg') && $('lkChips')) {
@@ -1196,7 +1196,7 @@
     if (a === 'towatch') { start('S', LK.code); return; }
     if (a === 'tolist') {
       if (A.confirmNav && LK.role !== 'S' && ['place', 'prove', 'pick', 'puzzle'].indexOf(d.phase) >= 0) {
-        A.confirmNav('게임에서 나갈까요?', '지금 나가면 진행 중인 컬러링크 게임이 종료돼요.', '대기실로 이동', function () { leave().then(function () { A.showList(); }); });
+        A.confirmNav('게임을 그만할까요?', '지금 그만하면 진행 중인 컬러링크 게임이 종료돼요.', '그만하기', function () { leave().then(function () { A.showList(); }); });
         return;
       }
       leave().then(function () { A.showList(); }); return;
