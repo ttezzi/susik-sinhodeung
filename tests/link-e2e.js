@@ -245,7 +245,7 @@ module.exports = async function (h) {
   // 방 만들기는 두 단계다: 게임을 고른 뒤 인원·옵션을 정한다
   const pickGame = async g => { await P.waitForSelector(`[data-mkgame="${g}"]`, { timeout: 20000 }); await click(P, `[data-mkgame="${g}"]`); await P.waitForSelector('[data-act="mkgo"]', { timeout: 20000 }); };
   await pickGame('link');
-  ok('컬러링크 방을 만들 때 판 크기(7×7, 8×8, 9×9)·맵 모양·벽 개수(없음~10개, 랜덤)를 고를 수 있다', (await P.$$eval('[data-mk="bn"]', cs => cs.map(c => c.textContent).join(' '))) === '7×7 8×8 9×9' && (await P.$$eval('[data-mk="nb"]', cs => cs.map(c => c.textContent).join(' '))) === '없음 2개 4개 6개 8개 10개 랜덤' && await shown(P, '#mkBn') && await shown(P, '#mkSh') && await shown(P, '#mkNb'));
+  ok('컬러링크 방을 만들 때 판 크기(7×7, 8×8, 9×9, 10×10, 12×12)·맵 모양·벽 개수(없음~10개, 랜덤)를 고를 수 있다', (await P.$$eval('[data-mk="bn"]', cs => cs.map(c => c.textContent).join(' '))) === '7×7 8×8 9×9 10×10 12×12 · 24종' && (await P.$$eval('[data-mk="nb"]', cs => cs.map(c => c.textContent).join(' '))) === '없음 2개 4개 6개 8개 10개 랜덤' && await shown(P, '#mkBn') && await shown(P, '#mkSh') && await shown(P, '#mkNb'));
   await click(P, '[data-act="mkstep1"]'); await pickGame('math');
   ok('다른 게임 종류에서는 판 크기·벽 개수 칸이 보이지 않는다', !(await shown(P, '#mkBn')) && !(await shown(P, '#mkNb')));
   await click(P, '[data-act="mkstep1"]'); await pickGame('link'); await click(P, '[data-mk="bn"][data-v="8"]'); await click(P, '[data-mk="nb"][data-v="0"]');

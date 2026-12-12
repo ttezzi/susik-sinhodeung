@@ -42,7 +42,10 @@ for (const f of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js',
 
 const versions = [...html.matchAll(/<script\s+src="(?:net|ux|link|word|poker|wall|omok)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
 ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 7 && new Set(versions).size === 1, versions[0] || '');
-ok('하단 최근 배포 시각(.ver)이 포함되어 있다', /<footer class="ver">최근 배포: \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(KST\)<\/footer>/.test(html));
+ok('하단 update 시각은 스크립트 버전과 일치한다', html.includes('>update ' + versions[0] + '</time>'));
+ok('게임규칙은 처음에 접혀 있고 6종 탭과 기억포커 족보가 있다', html.includes('id="ruleToggle" aria-expanded="false"')
+  && (html.match(/class="rtab" role="tab"/g)||[]).length === 6 && html.includes('class="poker-ranks"'));
+
 ok('상단 고정 시간 게이지(#topGauge) 요소가 존재한다', /<div class="topgauge" id="topGauge" hidden><\/div>/.test(html));
 
 console.log('\n=== 2단계: 게임 규칙 단위 검수 ===');
@@ -145,12 +148,13 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     { bn: 10, nb: 6, sh: 'lshape', diff: 'normal', lim: 3 },
     { bn: 9, nb: 4, sh: 'stair', diff: 'hard', lim: 3 },
     { bn: 10, nb: 4, sh: 'twin', diff: 'hard', lim: 3 },
+    { bn: 12, nb: 0, sh: 'sq', diff: 'normal', lim: 3 },
   ]) {
     await SSDLink.startSolo('ai', cfg);
     const pk = SSDLink.peek();
     if (pk.phase !== 'place' || !lastPaint || !lastPaint.board.includes('lkGrid')) aiInitOk = false;
   }
-  ok('컬러링크 AI 대전: 7~10판 · 11종 맵 모양 · 모든 난이도 시작 및 화면 렌더링 정상', aiInitOk);
+  ok('컬러링크 AI 대전: 7~12판 · 11종 맵 모양 · 모든 난이도 시작 및 화면 렌더링 정상', aiInitOk);
 
   // AI 선공 시드에서 AI 자동 착수 후, 플레이어 화면에 짝 색 자동 선택 & 새 색 2개 차단 확인
   let aiMoved = false, pairLocked = false;
@@ -176,17 +180,19 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     { bn: 7, nb: 4, sh: 'sq', diff: 'easy' },
     { bn: 8, nb: -1, sh: 'plus', diff: 'normal' },
     { bn: 9, nb: -1, sh: 'ring', diff: 'hard' },
+    { bn: 12, nb: 0, sh: 'sq', diff: 'hard' },
     { bn: 10, nb: -1, sh: 'twin', diff: 'normal' },
   ]) {
     await SSDLink.startSolo('puzzle', cfg);
     const pk = SSDLink.peek();
+    if (cfg.bn === 12) ok('12×12 확장판에는 24종과 144칸이 있다', SSDLink.rules.NC === 24 && (lastPaint.board.match(/data-c="/g)||[]).length === 144);
     if (pk.phase !== 'puzzle' || !lastPaint || !lastPaint.ctrl.includes('pzsol')) pzInitOk = false;
   }
-  ok('컬러링크 퍼즐: 7~10판 · 다양한 맵 모양 · 난이도별 시작 및 UI 렌더링 정상', pzInitOk);
+  ok('컬러링크 퍼즐: 7~12판 · 다양한 맵 모양 · 난이도별 시작 및 UI 렌더링 정상', pzInitOk);
   const linkSrc = fs.readFileSync(path.join(root, 'link.js'), 'utf8');
-  ok('컬러링크 10×10 · 알파벳(A~N) · 맵 10종+랜덤 · 같은 자리 두 번 선택 확정 · 불가능 선언 팝업 확인 후 증명이 적용되어 있다',
-    SSDLink.rules.NAMES.join('') === 'ABCDEFGHIJKLMN'
-    && html.includes("[7,8,9,10]")
+  ok('컬러링크 10×10 · 알파벳(A~P) · 맵 10종+랜덤 · 같은 자리 두 번 선택 확정 · 불가능 선언 팝업 확인 후 증명이 적용되어 있다',
+    SSDLink.rules.NAMES.join('') === 'ABCDEFGHIJKLMNOP'
+    && html.includes("[7,8,9,10,12]")
     && Object.keys(SSDLink.rules.SHAPES).length >= 11
     && !linkSrc.includes('data-lk="put"')
     && linkSrc.includes('if (LK.draft && LK.draft[0] === c)')
@@ -255,6 +261,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   });
   await SSDWord.startSolo({ max: 3, diff: 'normal', lim: 3 });
   await new Promise(r => setTimeout(r, 80));
+  ok('일상 연상 힌트는 중간 이상 점수로 반영되고 즉시 공개 기준은 95점이다',
+    SSDWord.rules.score('우산','비') >= 60 && SSDWord.rules.score('도서관','김밥') < 20 && SSDWord.rules.CUT === 95);
   const wdPk1 = SSDWord.peek();
   const wdUiPickOk = wdPk1.phase === 'pick'
     && (els.wdSteps && els.wdSteps.innerHTML.includes('① 낱말 선택'))
@@ -329,14 +337,14 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   });
   await SSDPoker.startSolo({ max: 2, diff: 'normal', rounds: 3, memSec: 20 });
   const pkS1 = SSDPoker.peek();
-  ok('기억포커 AI 대전: 1라운드 암기 단계에 16장 카드(앞면 번호 미표시)와 4단계 바가 렌더링된다',
-    pkS1.phase === 'memorize' && pkPaint && pkPaint.board.includes('pkGrid') && pkPaint.board.includes('① 16장 암기') && !pkPaint.board.includes('class="pknum"'));
+  ok('기억포커 AI 대전: 1라운드 암기 단계에 순서·족보 없이 16장 카드가 표시된다',
+    pkS1.phase === 'memorize' && pkPaint && pkPaint.board.includes('pkGrid') && (pkPaint.board.match(/class="pkslot"/g)||[]).length === 16 && !/pksteps|pkrank|pkguide/.test(pkPaint.board) && !pkPaint.board.includes('class="pknum"'));
 
   const firePk = (a, ds = {}) => pkClick && pkClick({ target: { closest: () => ({ dataset: Object.assign({ pk: a }, ds), disabled: false }) } });
   firePk('memok');
   const pkS2 = SSDPoker.peek();
   ok('기억포커 AI 대전: 암기 완료 시 카드가 뒤집히며 뒷면 번호(.pknum)와 공유 카드 3장이 표시된다',
-    pkS2.phase === 'pick' && pkPaint && pkPaint.board.includes('공유 카드 3장') && pkPaint.board.includes('data-pk="card"') && pkPaint.board.includes('class="pknum"'));
+    pkS2.phase === 'pick' && pkPaint && pkPaint.board.includes('공유 카드 3장') && (pkPaint.board.match(/data-pk="card"/g)||[]).length === 16 && pkPaint.board.includes('class="pknum"'));
 
   firePk('card', { i: '0' });
   firePk('card', { i: '5' });
@@ -349,8 +357,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   firePk('revnext');
   const pkStep1Ok = pkPaint && pkPaint.board.includes('카드 순차 오픈 (1/4)') && pkPaint.board.includes('1번째 카드');
   firePk('revall');
-  ok('기억포커 AI 대전: 순차 오픈(1장씩) 및 전체 공개 후 2줄 결과 카드(.pkr-top/.pkr-bot)와 최강 조합이 표시된다',
-    pkStep1Ok && pkPaint && pkPaint.board.includes('pkr-top') && pkPaint.board.includes('pkr-bot') && pkPaint.board.includes('이번 판 최강 조합') && !pkPaint.board.includes('class="pknum"'));
+  ok('기억포커 AI 대전: 순차 오픈(1장씩) 및 전체 공개 후 상단에 라운드와 점수를 한 번만 표시한다',
+    pkStep1Ok && pkPaint && pkPaint.board.includes('pkr-top') && pkPaint.board.includes('pkr-bot') && pkPaint.who.includes('라운드') && pkPaint.who.includes(' : ') && !/승리|👑|pkSc/.test(pkPaint.board) && !pkPaint.who.includes('승리') && !pkPaint.board.includes('class="pknum"'));
 
   const savedPk = store['ssd-pk-solo'];
   const bootedPk = !!savedPk && SSDPoker.boot() && SSDPoker.peek().phase === 'reveal';

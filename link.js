@@ -11,13 +11,14 @@
   'use strict';
 
   /* ---------- 규칙 (순수 함수) ---------- */
-  var N = 7, NN = 49, NC = 14, MINLEN = 6, WIN = 3, NBLK = 4, SHAPE = 'sq';
+  var N = 7, NN = 49, NC = 16, MINLEN = 6, WIN = 3, NBLK = 4, SHAPE = 'sq';
   var SHAPES = { sq: '사각형', oct: '팔각형', plus: '십자형', ring: '도넛형', notch: '모래시계', hshape: 'H형', ushape: 'U형', lshape: 'L형', stair: '계단형', twin: '쌍기둥', rnd: '랜덤' };
   var SHAPE_LIST = ['sq', 'oct', 'plus', 'ring', 'notch', 'hshape', 'ushape', 'lshape', 'stair', 'twin'];
   function okShape(s) { return SHAPES[s] ? s : 'sq'; }
-  /* 판 크기(7×7, 8×8, 9×9, 10×10), 벽 개수(0~12 또는 -1 랜덤), 모양을 바꾼다. 정하지 않으면 7×7·벽 4개·사각형이다 */
+  /* 판 크기(7×7, 8×8, 9×9, 10×10, 12×12), 벽 개수(0~12 또는 -1 랜덤), 모양을 바꾼다. 정하지 않으면 7×7·벽 4개·사각형이다 */
+  function okBn(v) { return [7, 8, 9, 10, 12].indexOf(+v) >= 0 ? +v : 7; }
   function setBoard(n, nb, sh) {
-    N = (+n === 8 || +n === 9 || +n === 10) ? +n : 7; NN = N * N;
+    N = okBn(n); NN = N * N; NC = N === 12 ? 24 : 16;
     nb = +nb; NBLK = (nb === -1 || (nb >= 0 && nb <= 12 && (nb | 0) === nb)) ? nb : 4;
     SHAPE = sh === undefined ? 'sq' : okShape(sh);
   }
@@ -39,18 +40,18 @@
       if (n === 7) out.push(3 * n + 3);
       else if (n === 8) { for (r = 3; r <= 4; r++) for (c = 3; c <= 4; c++) out.push(r * n + c); }
       else if (n === 9) { for (r = 3; r <= 5; r++) for (c = 3; c <= 5; c++) out.push(r * n + c); }
-      else { for (r = 3; r <= 6; r++) for (c = 3; c <= 6; c++) out.push(r * n + c); }
+      else { for (r = n / 2 - 2; r <= n / 2 + 1; r++) for (c = n / 2 - 2; c <= n / 2 + 1; c++) out.push(r * n + c); }
     } else if (sh === 'notch') {
-      var r0 = (n === 8 || n === 10) ? 3 : 2, r1 = n === 8 ? 4 : (n >= 9 ? 6 : 4), w = n >= 8 ? 2 : 1;
+      var r0 = n === 12 ? 4 : (n === 8 || n === 10) ? 3 : 2, r1 = n - r0 - 1, w = n >= 8 ? 2 : 1;
       for (r = r0; r <= r1; r++) for (c = 0; c < w; c++) { out.push(r * n + c); out.push(r * n + (n - 1 - c)); }
     } else if (sh === 'hshape') {
-      var c0 = (n === 8 || n === 10) ? 3 : 2, c1 = n === 8 ? 4 : (n >= 9 ? 6 : 4), hw = n >= 8 ? 2 : 1;
+      var c0 = n === 12 ? 4 : (n === 8 || n === 10) ? 3 : 2, c1 = n - c0 - 1, hw = n >= 8 ? 2 : 1;
       for (c = c0; c <= c1; c++) for (r = 0; r < hw; r++) { out.push(r * n + c); out.push((n - 1 - r) * n + c); }
     } else if (sh === 'ushape') {
       var ur = n >= 9 ? 4 : 3, uc0 = n >= 9 ? 3 : 2, uc1 = n - 1 - uc0;
       for (r = 0; r <= ur; r++) for (c = uc0; c <= uc1; c++) out.push(r * n + c);
     } else if (sh === 'lshape') {
-      var lr = n === 7 ? 3 : n === 10 ? 5 : 4;
+      var lr = Math.floor(n / 2);
       for (r = 0; r < lr; r++) for (c = n - lr; c < n; c++) out.push(r * n + c);
     } else if (sh === 'stair') {
       var sr = n >= 9 ? 3 : 2, sc = n >= 8 ? 3 : 2;
@@ -59,13 +60,13 @@
       if (n === 7) { out.push(3 * n + 2, 3 * n + 4); }
       else if (n === 8) { for (r = 3; r <= 4; r++) { out.push(r * n + 2); out.push(r * n + 5); } }
       else if (n === 9) { for (r = 3; r <= 5; r++) { out.push(r * n + 2); out.push(r * n + 6); } }
-      else { for (r = 4; r <= 5; r++) { out.push(r * n + 2, r * n + 3, r * n + 6, r * n + 7); } }
+      else { for (r = n / 2 - 1; r <= n / 2; r++) { out.push(r * n + 2, r * n + 3, r * n + n - 4, r * n + n - 3); } }
     }
     return out.sort(function (a, b) { return a - b; });
   }
-  var NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'];
-  var HEX = ['#e5484d', '#f76b15', '#ffc53d', '#a6d936', '#30a46c', '#12a594', '#5ec8f2', '#3e63dd', '#8e4ec6', '#e93d82', '#f5a9c8', '#ad7f58', '#9ba1a6', '#f2f2f2'];
-  var INK = ['#fff', '#fff', '#241a00', '#17210a', '#fff', '#fff', '#06222e', '#fff', '#fff', '#fff', '#3a0d20', '#fff', '#111', '#111'];
+  var NAMES = 'ABCDEFGHIJKLMNOPQRSTUVWX'.split('');
+  var HEX = ['#e5484d', '#f76b15', '#ffc53d', '#a6d936', '#30a46c', '#12a594', '#5ec8f2', '#3e63dd', '#8e4ec6', '#e93d82', '#f5a9c8', '#ad7f58', '#9ba1a6', '#f2f2f2', '#52f1be', '#643bc1', '#872939', '#ff9877', '#007f91', '#ede781', '#a494ff', '#385922', '#8a326e', '#b4e2ff'];
+  var INK = ['#fff', '#fff', '#241a00', '#17210a', '#fff', '#fff', '#06222e', '#fff', '#fff', '#fff', '#3a0d20', '#fff', '#111', '#111', '#111', '#fff', '#fff', '#111', '#fff', '#111', '#111', '#fff', '#fff', '#111'];
 
   function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function isCell(c) { return typeof c === 'number' && c >= 0 && c < NN && (c | 0) === c; }
@@ -578,7 +579,7 @@
     return fallback ? { act: 'put', t: fallback, pf: null } : null;
   }
 
-  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, shape: function () { return SHAPE; }, SHAPES: SHAPES, SHAPE_LIST: SHAPE_LIST, voidsOf: voidsOf, genMap: genMap, solveBoard: solveBoard, genPuzzle: genPuzzle, aiDecide: aiDecide, unpairedOf: unpairedOf, N: N, NC: NC, MINLEN: MINLEN, WIN: WIN, NAMES: NAMES, HEX: HEX, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
+  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, shape: function () { return SHAPE; }, SHAPES: SHAPES, SHAPE_LIST: SHAPE_LIST, voidsOf: voidsOf, genMap: genMap, solveBoard: solveBoard, genPuzzle: genPuzzle, aiDecide: aiDecide, unpairedOf: unpairedOf, get N() { return N; }, get NC() { return NC; }, MINLEN: MINLEN, WIN: WIN, get NAMES() { return NAMES.slice(0, NC); }, get HEX() { return HEX.slice(0, NC); }, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
   var api = { rules: rules };
   root.SSDLink = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -594,7 +595,7 @@
   var nm = function (p, role) { var n = p && typeof p.name === 'string' ? p.name.trim().slice(0, 8) : ''; return n || role; };
   var proofMs = function () { return typeof window.__ssdProofMs === 'number' ? window.__ssdProofMs : 300000; };
   function on() { return !!A && A.getMode() === 'link'; }
-  var okBn = function (v) { return (+v === 8 || +v === 9 || +v === 10) ? +v : 7; }, okNb = function (v) { v = +v; return (v === -1 || (v >= 0 && v <= 12 && (v | 0) === v)) ? v : 4; }, okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
+  var okNb = function (v) { v = +v; return (v === -1 || (v >= 0 && v <= 12 && (v | 0) === v)) ? v : 4; }, okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
   /* 이 방의 판 설정: 방장이 정한 값을 따른다 */
   function cfgOf(p) { return p ? { n: okBn(p.bn), nb: okNb(p.nb), sh: okShape(p.sh) } : { n: LK.bn, nb: LK.nb, sh: LK.sh }; }
   var nbTxt = function (v) { return v === -1 ? '랜덤' : (v ? v + '개' : '없음'); };
@@ -1451,6 +1452,7 @@
     + '.lkl{fill:none;stroke-width:.26;stroke-linecap:round;stroke-linejoin:round;opacity:.8}.lkl.on{stroke-width:.36;opacity:1}'
     + '.lkx text{font:900 .36px var(--serif);text-anchor:middle;dominant-baseline:central}'
     + '.lkp{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}'
+    + '#lkPal{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}#lkPal .lkchip{justify-content:center;gap:4px;padding:3px 1px}'
     + '.lkchip{min-height:44px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border:1px solid var(--line);border-radius:22px;background:transparent;color:var(--ink);font-size:13px;font-weight:700}'
     + '.lkchip .lkst{width:30px;font-size:14px;box-shadow:none}'
     + '.lkchip.ok{border-color:var(--g);color:#7fe0b3}.lkchip.on{border-color:var(--gold2);box-shadow:0 0 0 2px var(--gold2)}'

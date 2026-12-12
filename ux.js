@@ -424,7 +424,7 @@
     }
     if (game === 'link') {
       if (mode !== 'ai' && mode !== 'puzzle') return null;
-      var bn = pickIn(+c.bn, [7, 8, 9, 10], 7);
+      var bn = pickIn(+c.bn, [7, 8, 9, 10, 12], 7);
       var sh = LINK_SHAPES[c.sh] ? c.sh : 'sq';
       var nb = pickIn(+c.nb, [0, 2, 4, 6, 8, 10, -1], 4);
       var diffLk = DIFF_LAB[c.diff] ? c.diff : 'normal';

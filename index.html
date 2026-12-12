@@ -60,8 +60,8 @@ body.inplay .bar{margin-top:10px;padding-top:8px;font-size:12.5px}
 
 /* 처음 화면 */
 body.home {background:radial-gradient(ellipse at 50% 30%,#461622 0%,#210f19 36%,#0e0a10 75%);}
-body.home .wrap{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:20px 16px calc(24px + env(safe-area-inset-bottom))}
-body.home header,body.home .ver,body.home .math-stage,body.home .rbox,body.home .topgauge{display:none}
+body.home .wrap{min-height:100vh;min-height:100dvh;display:grid;place-items:center;align-content:center;grid-template-columns:minmax(0,1fr);padding:20px 16px calc(24px + env(safe-area-inset-bottom))}
+body.home header,body.home .math-stage,body.home .topgauge{display:none}
 .hm{display:none}
 body.home .hm{display:grid;width:min(100%,420px);justify-items:center;gap:clamp(10px,2.4vh,20px)}
 .intro-hero{display:block;width:min(62vw,32vh,268px);height:auto;border:0;border-radius:0;background:transparent;box-shadow:none;filter:drop-shadow(0 16px 38px rgba(238,57,72,.34)) drop-shadow(0 0 18px rgba(211,143,54,.32))}
@@ -180,7 +180,7 @@ body.naming .pad,body.naming .bar{display:none}
 .wp .who{margin-bottom:8px}
 body.race #newBtn,body.nonew #newBtn{display:none}
 body.watch .wrap{max-width:1080px}
-body.watch .set,body.watch .pad,body.watch #newBtn,body.watch .rbox{display:none}
+body.watch .set,body.watch .pad,body.watch #newBtn,body.watch .guide{display:none}
 body.watch.ctl:not(.noset) .set{display:grid}
 .choice{display:grid;gap:10px;width:min(360px,100%)}
 .choice .card{grid-template-columns:1fr;text-align:center;padding:16px 14px}
@@ -199,7 +199,20 @@ body.watch.ctl:not(.noset) .set{display:grid}
 .k.w3{grid-column:span 3;font-size:19px;letter-spacing:.08em;background:linear-gradient(180deg,var(--gold2),var(--gold));color:#17130a;border-color:var(--gold)}
 
 /* 규칙 (하단 컴팩트 탭) */
-.rbox{margin-top:22px;border-top:1px solid var(--line);padding-top:12px}
+.guide{margin:18px auto 0;width:min(100%,720px);min-width:0}
+body.home .guide{width:min(100%,460px);margin-top:12px}
+.guide-head{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap}
+.guide .ver{font:500 12px/1.4 ui-monospace,monospace;color:#c4aca2;letter-spacing:.02em}
+#ruleToggle{scroll-margin-top:54px;display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 10px;color:var(--gold2);border-radius:6px;border:1px solid transparent;background:transparent;font-size:14px;font-weight:700}
+#ruleToggle::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+#ruleToggle[aria-expanded=true]{border-color:var(--gold);background:#dcb36c14}
+#ruleToggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+.rbox{margin:8px 0 4px;text-align:left}
+.rbox[hidden],.rpan[hidden]{display:none}
+.rpan h3{font-size:14px;color:var(--gold2);margin:0 0 5px}
+.rpan ol{padding-left:22px;margin:0 0 14px}
+.rpan b{color:var(--ink)}
+@media(max-width:540px){.guide .rtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.guide .rtab{padding:0 2px;min-height:40px;border-radius:6px}}
 .rtabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 .rtab{min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:18px;background:transparent;color:var(--sub);font-size:12px;font-weight:700;letter-spacing:.02em}
 .rtab.on{background:rgba(200,164,92,.16);border-color:var(--gold);color:var(--gold2)}
@@ -317,7 +330,6 @@ body.watch.ctl:not(.noset) .set{display:grid}
 .go.big{min-height:72px;font-size:24px;justify-self:center;padding:0 44px;margin:10px 0 6px}
 .go.sm{min-height:44px;padding:0 18px;font-size:16px}
 .empty{padding:26px 0}
-.ver{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);text-align:center;color:var(--sub);font-size:12px;letter-spacing:.04em;opacity:.75}
 @media (hover:hover){
   .chip:hover:not(:disabled),.k:hover:not(:disabled),.new:hover:not(:disabled),.rtab:hover,.gcard:hover{border-color:var(--gold)}
   .go:hover:not(:disabled){filter:brightness(1.06)}
@@ -408,7 +420,6 @@ body.watch.ctl:not(.noset) .set{display:grid}
   body.mathplay .pad .k.w1{font-size:13px;padding:0 2px;white-space:nowrap}
   body.mathplay .pad .k.w3{font-size:17px}
   .rbox{margin-top:12px;padding-top:8px}.rtab{min-height:30px;padding:0 10px;font-size:11.5px}
-  .ver{margin-top:14px;padding-top:10px}
   .list{width:100%;margin:0 auto}
   .rm{padding:11px 14px}
 }
@@ -524,16 +535,21 @@ body.watch.ctl:not(.noset) .set{display:grid}
   <section class="pad" id="pad" aria-label="키패드"></section>
 </div>
 
-<section class="rbox" id="rulesBox" aria-label="게임 규칙">
-  <div class="rtabs" role="tablist">
-    <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="math">수식신호등 규칙</button>
-    <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="link">컬러링크 규칙</button>
-    <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="word">숨은낱말 규칙</button>
-    <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="poker">기억포커 규칙</button>
-    <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="wall">벽바둑 규칙</button>
-    <button type="button" class="rtab" role="tab" aria-selected="false" data-rtab="omok">포인트 오목 규칙</button>
+<footer class="guide">
+  <div class="guide-head">
+    <time class="ver" title="한국 시각" datetime="2026-12-12T09:02+09:00">update 20261212-0902</time>
+    <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
-  <div class="rpan" data-rpan="math" hidden>
+<section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
+  <div class="rtabs" role="tablist" aria-label="게임 선택">
+    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-math" aria-controls="rules-math" data-rtab="math">수식신호등</button>
+    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-link" aria-controls="rules-link" data-rtab="link">컬러링크</button>
+    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-word" aria-controls="rules-word" data-rtab="word">숨은낱말</button>
+    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-poker" aria-controls="rules-poker" data-rtab="poker">기억포커</button>
+    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-wall" aria-controls="rules-wall" data-rtab="wall">벽바둑</button>
+    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-omok" aria-controls="rules-omok" data-rtab="omok">포인트 오목</button>
+  </div>
+  <div class="rpan" role="tabpanel" id="rules-math" aria-labelledby="tab-math" data-rpan="math" hidden>
     <ul>
       <li>숨은 <b>참인 수식</b>을 6번 안에 맞히면 성공이에요. (<span class="dot" style="background:var(--g)"></span><b>초록 ✓</b> 자리·기호 일치 / <span class="dot" style="background:var(--y)"></span><b>노랑 ↔</b> 다른 자리 / <span class="dot" style="background:var(--r)"></span><b>빨강 ×</b> 없음)</li>
       <li><b>=</b>는 한 번만, 수식은 = 의 한쪽에만 쓰고 반대쪽은 숫자 하나예요. (7+5=12 ○, 12=7+5 ○, 3+4=6+1 ✕)</li>
@@ -542,31 +558,46 @@ body.watch.ctl:not(.noset) .set{display:grid}
       <li>키보드 입력 지원: 숫자, + − * / =, ← → 칸 이동, Enter(확인), Backspace(지우기)</li>
     </ul>
   </div>
-  <div class="rpan" data-rpan="link" hidden>
+  <div class="rpan" role="tabpanel" id="rules-link" aria-labelledby="tab-link" data-rpan="link" hidden>
     <ul>
-      <li><b>둘이하기</b> · <b>혼자하기(AI 대전 · 퍼즐)</b>를 지원해요. 판 크기(7×7·8×8·9×9·10×10), 맵 모양(10종·랜덤), 벽 개수(없음~10개·랜덤)를 고를 수 있어요.</li>
+      <li><b>둘이하기</b> · <b>혼자하기(AI 대전 · 퍼즐)</b>를 지원해요. 판 크기(7×7·8×8·9×9·10×10·12×12), 맵 모양(10종·랜덤), 벽 개수(없음~10개·랜덤)를 고를 수 있어요.</li>
       <li>라운드 첫 차례에는 새 색 1개, 그 뒤로는 <b>이전 차례에 1개만 놓인 색의 짝을 먼저 맞추고 새 색 1개</b>를 놓아요(새 색 2개 불가). 빈 칸을 한 번 눌러 미리 보고, <b>같은 칸을 한 번 더 누르면 즉시 확정</b>돼요.</li>
-      <li>같은 색 말(A~N)은 가로·세로 이웃 칸으로 <b>양 끝 말 포함 6칸 이상</b> 길로 겹치지 않게 이을 수 있어야 해요.</li>
+      <li>기본 말은 <b>A~P 16종</b>이고 12×12에서는 <b>Q~X까지 총 24종</b>이에요. 16쌍 넘는 퍼즐은 12×12 사각형에서 벽 없음·어려움을 골라 보세요. 같은 색 말은 가로·세로 이웃 칸으로 <b>양 끝 말 포함 6칸 이상</b> 길로 겹치지 않게 이을 수 있어야 해요.</li>
       <li>불가능하다고 보면 <b>불가능 선언</b> → 상대에게 안내 팝업이 뜨고 확인 후 5분 안에 모든 색을 이어 증명하면 증명자 1점, 실패하면 선언자 1점. <b>3점 선취</b>로 우승해요.</li>
     </ul>
   </div>
-  <div class="rpan" data-rpan="word" hidden>
+  <div class="rpan" role="tabpanel" id="rules-word" aria-labelledby="tab-word" data-rpan="word" hidden>
     <ul>
       <li><b>여러 명이 하기(2~7명)</b> · <b>혼자하기(AI 대전 2~4명)</b>를 지원해요. 각자 명사 5개를 받고 라운드마다 1개를 숨은 낱말로 골라요.</li>
-      <li>출제자가 한글 명사 힌트를 최대 10개까지 내면 <b>유사도 점수(0~99점)</b>가 즉시 공개돼요. <b>95점 이상</b>이면 즉시 공개, 아니면 가장 높은 힌트 1개가 공개돼요.</li>
+      <li>출제자가 한글 명사 힌트를 최대 10개까지 내면 <b>연관도(0~99점)</b>가 표시돼요. 단어의 의미와 함께 쓰이는 상황을 반영한 상대 점수예요. 45점부터 적당함, 70점부터 매우 가까움으로 표시해요. <b>95점 이상</b>이면 즉시 공개, 아니면 가장 높은 힌트 1개가 공개돼요.</li>
       <li>공격자는 힌트를 보고 답을 동시에 공개해요. 보유한 <b>피스(기본 2개)</b>를 1개 쓰면 한 단어당 최대 1번 <b>답을 2개</b> 낼 수 있어요.</li>
       <li>맞힌 사람은 <b>+1점</b>, 아무도 못 맞히면 출제자가 <b>1차 +1 · 2차 +2 · 3차 +3점</b>(최대 3차). <b>2라운드는 점수 2배</b>예요.</li>
     </ul>
   </div>
-  <div class="rpan" data-rpan="poker" hidden>
-    <ul>
-      <li><b>여러 명이 하기(2~6명)</b> · <b>혼자하기(AI 대전 2~4명)</b>를 지원해요. 3·5·7라운드와 암기 시간(15·20·30초)을 고를 수 있어요.</li>
-      <li>라운드마다 4×4 격자에 펼쳐진 <b>트럼프 카드 16장</b>을 제한 시간 동안 외워요.</li>
-      <li>시간이 끝나면 16장이 모두 뒤집히고 <b>공유 카드 3장</b>이 공개돼요. 기억에 의존해 가장 강한 5장 족보를 만들 <b>2장</b>을 골라요.</li>
-      <li>공유 3장 + 선택한 2장의 포커 족보(로열 스트레이트 플러시 ~ 하이카드)가 가장 높은 사람이 <b>+1승</b>을 얻어요. 족보·숫자 동점 시 <b>무늬 서열(♠ &gt; ♥ &gt; ♦ &gt; ♣)</b>로 승부해요.</li>
-    </ul>
+  <div class="rpan" role="tabpanel" id="rules-poker" aria-labelledby="tab-poker" data-rpan="poker" hidden>
+    <h3>진행 순서</h3>
+    <ol>
+      <li><b>16장 암기</b> — 4×4 판에서 숫자와 무늬, 위치를 15·20·30초 동안 기억해요.</li>
+      <li><b>2장 선택</b> — 카드가 뒤집히면 공개된 공유 카드 3장과 조합할 2장을 골라 확정해요.</li>
+      <li><b>족보 대결</b> — 한 장씩 번갈아 공개해요. 5장으로 가장 높은 족보를 만든 사람이 1점을 얻어요.</li>
+      <li><b>최종 결과</b> — 3·5·7라운드가 끝나면 누적 점수로 순위를 정해요. 온라인 2~6인, AI 대전 2~4인이에요.</li>
+    </ol>
+    <h3>족보 순위 · 강한 순서</h3>
+    <ol class="poker-ranks">
+      <li><b>로열 스트레이트 플러시</b> — 같은 무늬 10·J·Q·K·A</li>
+      <li><b>스트레이트 플러시</b> — 같은 무늬의 연속된 숫자 5장</li>
+      <li><b>포카드</b> — 같은 숫자 4장</li>
+      <li><b>풀하우스</b> — 같은 숫자 3장과 다른 숫자 한 쌍</li>
+      <li><b>플러시</b> — 같은 무늬 5장</li>
+      <li><b>스트레이트</b> — 연속 숫자 5장 (A·2·3·4·5 포함)</li>
+      <li><b>트리플</b> — 같은 숫자 3장</li>
+      <li><b>투페어</b> — 같은 숫자 두 쌍</li>
+      <li><b>원페어</b> — 같은 숫자 한 쌍</li>
+      <li><b>하이카드</b> — 가장 높은 숫자로 비교 (A가 최고)</li>
+    </ol>
+    <p>족보와 숫자가 같으면 ♠ &gt; ♥ &gt; ♦ &gt; ♣ 순으로 비교해요.</p>
   </div>
-  <div class="rpan" data-rpan="wall" hidden>
+  <div class="rpan" role="tabpanel" id="rules-wall" aria-labelledby="tab-wall" data-rpan="wall" hidden>
     <ul>
       <li><b>온라인 대전(2~3명)</b> · <b>혼자하기(AI 대전 2~3명)</b>를 지원해요. 7×7 격자판에서 벽을 세워 내 말의 영역을 가장 넓게 만드는 전략 게임이에요.</li>
       <li><b>□ 사각 말</b>은 상하좌우로 곧게 1~2칸 직진하고, <b>○ 원형 말</b>은 1칸 이동하거나 1칸 이동 후 90° 꺾어 1칸 더 이동해요(제자리 불가).</li>
@@ -574,7 +605,7 @@ body.watch.ctl:not(.noset) .set{display:grid}
       <li>모든 플레이어의 영역이 벽으로 완전히 분리되면 종료해요. 내 말만 포함된 <b>확정 영역 총 칸 수</b>(동점 시 가장 넓은 단일 영역)가 큰 사람이 우승해요.</li>
     </ul>
   </div>
-  <div class="rpan" data-rpan="omok" hidden>
+  <div class="rpan" role="tabpanel" id="rules-omok" aria-labelledby="tab-omok" data-rpan="omok" hidden>
     <ul>
       <li><b>둘이하기(2명)</b> · <b>혼자하기(AI 대전)</b>를 지원해요. 15×15 오목판에서 비밀 포인트 배팅으로 돌을 차지해 <b>정확히 5목</b>을 먼저 만드는 심리 전략 게임이에요.</li>
       <li>매 라운드 번갈아 출제자가 <b>한 줄(가로·세로·대각선)로 이어진 빈 점 3개</b>를 고르면, 두 사람이 각 점에 <b>최소 1pt 이상</b> 포인트를 비밀로 배팅해요.</li>
@@ -583,18 +614,18 @@ body.watch.ctl:not(.noset) .set{display:grid}
     </ul>
   </div>
 </section>
-<footer class="ver">최근 배포: 2026-12-12 08:22 (KST)</footer>
+</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261212-0822"></script>
-<script src="ux.js?v=20261212-0822"></script>
-<script src="link.js?v=20261212-0822"></script>
-<script src="word.js?v=20261212-0822"></script>
-<script src="poker.js?v=20261212-0822"></script>
-<script src="wall.js?v=20261212-0822"></script>
-<script src="omok.js?v=20261212-0822"></script>
+<script src="net.js?v=20261212-0902"></script>
+<script src="ux.js?v=20261212-0902"></script>
+<script src="link.js?v=20261212-0902"></script>
+<script src="word.js?v=20261212-0902"></script>
+<script src="poker.js?v=20261212-0902"></script>
+<script src="wall.js?v=20261212-0902"></script>
+<script src="omok.js?v=20261212-0902"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -819,11 +850,15 @@ function syncChrome(){
     ||(mode==='race'&&!RC.view&&!!rv&&!RC.wait&&rv.inMe&&!RC.pausedAt&&['run','end'].includes(rv.phase));
   b.toggle('mathplay',inMathPlay);
   const inPlay=!['home','name','list'].includes(mode);
-  if(inPlay&&prevMode!==mode)needTopScroll=true;
+  if(prevMode!==mode){
+    toggleRules(false);
+    needTopScroll=true;
+  }
+  if(mode!=='home')ensureBackEntry();
   prevMode=mode;
   b.toggle('inplay',inPlay);
   b.toggle('home',mode==='home');if(document.documentElement.classList)document.documentElement.classList.toggle('home-ptr',mode==='home');b.toggle('naming',mode==='name'||mode==='list');b.toggle('noset',set==='no');b.toggle('roset',set==='ro');
-  if(mode==='home')renderHomeQr();
+  if(mode==='home'){renderHomeQr();if(needTopScroll){needTopScroll=false;window.scrollTo(0,0)}}
   if(window.SSDUX&&SSDUX.syncPauseContext)SSDUX.syncPauseContext(getPauseCtx());
 }
 /* ---------- 대기방 목록(공용 게시판) ----------
@@ -1008,7 +1043,7 @@ function renderList(){
   const rows=rooms.map(r=>{
     const full=r.n>=r.max,can=r.st==='wait'&&!full,gk=kindOf(r),gm=GAME_META[gk]||GAME_META.math;
     const shMap=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',hshape:'H형',ushape:'U형',lshape:'L형',stair:'계단형',twin:'쌍기둥',rnd:'랜덤'};
-    const lkN=[8,9,10].includes(r.L)?r.L:7,lkSh=shMap[r.sh]&&r.sh!=='sq'?' · '+shMap[r.sh]:'',lkW=r.lv===-1?'랜덤':(r.lv>0&&r.lv<=12?r.lv+'개':'없음');
+    const lkN=[8,9,10,12].includes(r.L)?r.L:7,lkSh=shMap[r.sh]&&r.sh!=='sq'?' · '+shMap[r.sh]:'',lkW=r.lv===-1?'랜덤':(r.lv>0&&r.lv<=12?r.lv+'개':'없음');
     const hostBadge=`${avHtml(r.av,r.host,'xs')} 방장 ${esc(r.host)}`;
     const desc=r.kind==='omok'?`15×15 · 단계 ${[1,2,3].includes(r.lim)?r.lim:2}분 · ${hostBadge}`
       :r.kind==='wall'?`7×7 · 차례 ${[1,2,3].includes(r.lim)?r.lim:2}분 · ${hostBadge}`
@@ -1206,7 +1241,7 @@ function renderMake(){
         <div class="pick" id="mkOmMode" hidden><b>플레이 방식</b><span class="srow">${chips('omMode',['online','ai'],v=>omModeLab[v])}</span></div>
         <div class="pick" id="mkMax" hidden><b>최대 인원</b><span class="srow">${chips('max',[2,3,4,5,6,7,8],v=>v+'명')}</span></div>
         <div class="pick" id="mkDiff" hidden><b>AI 난이도</b><span class="srow">${chips('diff',['easy','normal','hard'],v=>diffLab[v])}</span></div>
-        <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8,9,10],v=>v+'×'+v)}</span></div>
+        <div class="pick" id="mkBn" hidden><b>판 크기</b><span class="srow">${chips('bn',[7,8,9,10,12],v=>v+'×'+v+(v===12?' · 24종':''))}</span></div>
         <div class="pick" id="mkSh" hidden><b>맵 모양</b><span class="srow">${chips('sh',shOrder,v=>shLab[v])}</span></div>
         <div class="pick" id="mkNb" hidden><b>벽 개수</b><span class="srow">${chips('nb',[0,2,4,6,8,10,-1],v=>v===-1?'랜덤':v?v+'개':'없음')}</span></div>
         <div class="pick" id="mkPkR" hidden><b>라운드 수</b><span class="srow">${chips('pkR',[3,5,7],v=>v+'라운드')}</span></div>
@@ -1250,18 +1285,16 @@ function askMake(preset){
   showResult(null);rcRankPop(null);
   mk={step:1,game:'math',kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',wdMode:'online',pkMode:'online',pkR:5,pkMem:20,wlMode:'online',wlLim:2,omMode:'online',omLim:2,diff:'normal',pwOn:0};
   if(preset){
-    const fromQuick=!!preset._fromQuick;
     Object.assign(mk,preset);
-    delete mk._fromQuick;
     mk.game=mk.kind==='link'?'link':mk.kind==='word'?'word':mk.kind==='poker'?'poker':mk.kind==='wall'?'wall':mk.kind==='omok'?'omok':'math';
-    if(fromQuick)applySavedMk(mk.game);
+    if(mk._fromQuick)applySavedMk(mk.game);
     mk.pwOn=0;
     mk.step=2;
   }
   renderMake();
 }
 function mkPickGame(g){
-  mk.game=g;mk.step=2;mk.pwOn=0;
+  mk._fromQuick=false;mk.game=g;mk.step=2;mk.pwOn=0;
   if(g==='link')mk.kind='link';
   else if(g==='word')mk.kind='word';
   else if(g==='poker'){mk.kind='poker';if(mk.max>4)mk.max=2}
@@ -2591,11 +2624,37 @@ $('lenChips').addEventListener('click',e=>{const b=e.target.closest('[data-len]'
 $('lvChips').addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b||b.disabled)return;lv=+b.dataset.lv;clearInput();if(mode==='race'){rcSettings();return}if(mode==='online'){renderSettings();if(ON.role==='S'){push();render()}else onlineNewGame()}else newGame()});
 $('limChips').addEventListener('click',e=>{const b=e.target.closest('[data-lim]');if(!b||b.disabled)return;if(mode==='solo'){soloLim=+b.dataset.lim;save();renderSettings();render()}else if(mode==='race'){RC.limit=+b.dataset.lim;rcSettings()}else if(mode==='online'&&ON.role==='A'){ON.lim=+b.dataset.lim;renderSettings();push();render()}});
 $('pad').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b&&!b.disabled)press(b.dataset.k)});
+const ruleTabs=[...document.querySelectorAll('[data-rtab]')];
+function selectRules(game){
+  ruleTabs.forEach(t=>{
+    const active=t.dataset.rtab===game;
+    t.classList.toggle('on',active);
+    t.tabIndex=active?0:-1;
+    t.setAttribute('aria-selected',String(active));
+    $(t.getAttribute('aria-controls')).hidden=!active;
+  });
+}
+function toggleRules(open){
+  $('ruleToggle').setAttribute('aria-expanded',String(open));
+  $('rulesBox').hidden=!open;
+  if(open){
+    ensureBackEntry();
+    selectRules(GAME_META[mode]?mode:mode==='name'&&$('mkGoBtn')?mk.game:'math');
+    $('ruleToggle').scrollIntoView({block:'start'});
+  }
+}
+$('ruleToggle').addEventListener('click',()=>toggleRules($('rulesBox').hidden));
 $('rulesBox').addEventListener('click',e=>{
-  const b=e.target.closest('[data-rtab]');if(!b)return;
-  const k=b.dataset.rtab,was=b.classList.contains('on');
-  document.querySelectorAll('[data-rtab]').forEach(t=>{const on=!was&&t===b;t.classList.toggle('on',on);t.setAttribute('aria-selected',on?'true':'false')});
-  document.querySelectorAll('[data-rpan]').forEach(p=>{p.hidden=was||p.dataset.rpan!==k});
+  const tab=e.target.closest('[data-rtab]');
+  if(tab)selectRules(tab.dataset.rtab);
+});
+$('rulesBox').addEventListener('keydown',e=>{
+  const i=ruleTabs.indexOf(e.target),n=ruleTabs.length;
+  const next={ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1}[e.key];
+  if(i<0||!Number.isInteger(next))return;
+  e.preventDefault();
+  selectRules(ruleTabs[next].dataset.rtab);
+  ruleTabs[next].focus();
 });
 $('board').addEventListener('click',e=>{
   const lesson=e.target.closest('[data-practice]');
@@ -2656,6 +2715,7 @@ $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDe
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{const v=$('peekv');if(v)v.textContent=''}));
 document.addEventListener('keydown',e=>{
   if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
+  if(e.key==='Escape'&&!$('rulesBox').hidden){toggleRules(false);$('ruleToggle').focus();return}
   if(e.key==='Escape'){const qp=$('qrPop');if(qp&&!qp.hidden){qp.hidden=true;return}const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const cp=$('uxConfirmPop');if(cp&&!cp.hidden){cp.hidden=true;return}const ip=$('uxInstallPop');if(ip&&!ip.hidden){ip.hidden=true;return}const sp=$('uxStatsPop');if(sp&&!sp.hidden){sp.hidden=true;return}const dp=$('uxDailyPop');if(dp&&!dp.hidden){dp.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
   if(e.target&&e.target.tagName==='INPUT'){if(e.target.id==='uxChatIn')return;if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
   if(e.ctrlKey||e.metaKey||e.altKey||!inputPhase())return;
@@ -2718,7 +2778,69 @@ document.addEventListener('touchmove',e=>{
 },{passive:false});
 // 게임 진행 중 실수 새로고침·탭 닫기 경고
 window.addEventListener('beforeunload',e=>{if(isPlayingNow()){e.preventDefault();e.returnValue=''}});
-window.addEventListener('hashchange',fromHash);
+// Android 뒤로가기도 화면의 취소·나가기와 같은 경로를 사용한다.
+// 뒤로갈 자리 하나만 유지하고, 첫 화면에서 한 번 더 누르면 브라우저에 맡긴다.
+let backArmed=!!history.state?.ssdView,viewUrl=location.href,leaving=false;
+function ensureBackEntry(){
+  viewUrl=location.href;
+  try{
+    if(backArmed){
+      // 방 주소를 바꿀 때 지워진 표식을 복원해 새로고침 후에도 기록을 중복 생성하지 않는다.
+      if(!history.state?.ssdView)history.replaceState({ssdView:true},'',viewUrl);
+      return;
+    }
+    history.replaceState({ssdBack:true},'',location.pathname+location.search);
+    history.pushState({ssdView:true},'',viewUrl);
+    backArmed=true;
+  }catch(e){/* 내부 탐색 기록을 허용하지 않는 웹뷰 */}
+}
+function dismissTop(){
+  const lesson=document.querySelector('dialog.lesson[open]');
+  if(lesson){lesson.close();return true}
+  const popups=[...document.querySelectorAll('.pop:not([hidden])')];
+  const top=popups.sort((a,b)=>Number(getComputedStyle(a).zIndex)-Number(getComputedStyle(b).zIndex)).pop();
+  if(top){
+    // 증명과 결과 확인은 본인이 확인을 눌러야 시계가 시작된다.
+    if(top.id==='lkCallPop'||top.id==='wdResPop')return true;
+    if(top.id==='resPop')resShut=top._k;
+    if(top.id==='rcRank')RC.rankShut=top._rd;
+    top.hidden=true;
+    return true;
+  }
+  const chat=document.querySelector('.ux-cpop:not([hidden]) [data-uxchat="close"]');
+  if(chat){chat.click();return true}
+  if(!$('rulesBox').hidden){toggleRules(false);$('ruleToggle').focus();return true}
+  return false;
+}
+async function returnToLobby(){
+  if(leaving)return;
+  leaving=true;
+  try{
+    await leaveAll();
+    if(location.hash)history.replaceState({ssdView:true},'',location.pathname+location.search);
+    if(!myName){mode='home';clearInput();say('');setTopGauge(null);syncChrome();bdSync();return}
+    clearInput();showList();
+  }finally{leaving=false}
+}
+window.addEventListener('popstate',e=>{
+  if(!e.state?.ssdBack)return;
+  backArmed=false;
+  if(mode==='home'&&$('rulesBox').hidden&&!document.querySelector('.pop:not([hidden])')){
+    if(window.SSDUX&&SSDUX.isInstalled())SSDUX.showToast('뒤로가기를 한 번 더 누르면 종료해요');
+    return;
+  }
+  history.pushState({ssdView:true},'',viewUrl);
+  backArmed=true;
+  if(leaving||dismissTop()||window.SSDUX?.isPaused())return;
+  if(mode==='list'){goHome();return}
+  if(mode==='name'&&$('mkGoBtn')&&!mk._fromQuick){mk.step=1;renderMake();return}
+  if(isPlayingNow()){
+    confirmNav('대기실로 돌아갈까요?','지금 나가면 게임이 종료되거나 기권 처리될 수 있어요.','대기실로 이동',returnToLobby);
+  }else returnToLobby();
+});
+window.addEventListener('hashchange',e=>{if(e.newURL===location.href)fromHash()});
+if('scrollRestoration' in history)history.scrollRestoration='manual';
+if(window.SSDUX?.isInstalled())ensureBackEntry();
 if(window.SSDUX){if(SSDUX.setPauseHandler)SSDUX.setPauseHandler(shiftActiveTime);SSDUX.init()}
 clearInput();
 if(!fromHash()){

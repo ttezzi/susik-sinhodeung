@@ -22,12 +22,9 @@ const displayTime = `${yyyy}-${mm}-${dd} ${HH}:${MM} (KST)`;
 const verTag = `${yyyy}${mm}${dd}-${HH}${MM}`;
 
 // 1. 하단 배포 시각 갱신
-const footerRe = /<footer class="ver">최근 배포: [^<]+<\/footer>/;
-if (!footerRe.test(html)) {
-  console.error('실패: index.html에서 배포 시각 footer(.ver)를 찾지 못했습니다.');
-  process.exit(1);
-}
-html = html.replace(footerRe, `<footer class="ver">최근 배포: ${displayTime}</footer>`);
+const stampRe = /<time class="ver"[^>]*>update [0-9]{8}-[0-9]{4}<\/time>/;
+if (!stampRe.test(html)) throw new Error('업데이트 시각 표시를 찾지 못했습니다.');
+html = html.replace(stampRe, `<time class="ver" title="한국 시각" datetime="${yyyy}-${mm}-${dd}T${HH}:${MM}+09:00">update ${verTag}</time>`);
 
 // 2. 로컬 스크립트 버전 쿼리 갱신
 for (const file of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js']) {

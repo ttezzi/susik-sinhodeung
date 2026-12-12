@@ -106,7 +106,7 @@ function ok(name, cond, detail) {
   }
   console.log('\n[처음 화면 · 혼자하기 · 규칙]');
   const S = await mk('혼자', phone); await S.goto(base);
-  ok('첫 화면에 악마 이미지, 대화명과 입장 버튼만 보인다', await shown(S, '.intro-hero') && await shown(S, '#homeName') && /대기실 입장하기/.test(await txt(S, '#enterBtn')) && !(await shown(S, 'header')) && !(await shown(S, '.box')) && !(await shown(S, '.set')) && !(await shown(S, '.rbox')));
+  ok('첫 화면에는 입장 양식과 업데이트 시각이 보이고 게임규칙은 접혀 있다', await shown(S, '.intro-hero') && await shown(S, '#homeName') && /대기실 입장하기/.test(await txt(S, '#enterBtn')) && !(await shown(S, 'header')) && !(await shown(S, '.box')) && !(await shown(S, '.set')) && await shown(S, '#ruleToggle') && /^update \d{8}-\d{4}$/.test(await txt(S,'.guide .ver')) && !(await shown(S, '.rbox')));
   await click(S, '#enterBtn');
   ok('빈 대화명으로는 입장하지 않는다', /대화명을 적어 주세요/.test(await txt(S, '#homeError')) && await shown(S, '#homeName'));
   await setVal(S, '#homeName', '혼자'); await S.focus('#homeName'); await S.keyboard.press('Enter');

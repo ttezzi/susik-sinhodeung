@@ -134,6 +134,7 @@ rC.m['0'] = 1;
 st = R.replay(42, 3, 3, [rA, rB, rC], [false, false, false]);
 ok('모두 암기 완료하면 2장 선택(pick) 단계로 전환된다', st.phase === 'pick' && st.round === 0 && st.need.length === 3);
 
+ok('암기와 선택은 같은 순서의 카드 16장을 사용한다', st.deal.grid.length === 16 && JSON.stringify(st.deal.grid) === JSON.stringify(R.dealRound(42, 0).grid));
 const best0 = R.bestChoice(st.deal.grid, st.deal.board);
 rA.p['0'] = best0.pair;
 rB.p['0'] = best0.pair; // 공동 1등 테스트
@@ -141,9 +142,12 @@ rC.p['0'] = [best0.pair[0] === 0 ? 1 : 0, best0.pair[1] === 15 ? 14 : 15];
 st = R.replay(42, 3, 3, [rA, rB, rC], [false, false, false]);
 ok('모두 선택하면 결과 공개(reveal) 단계로 전환되고 공동 1등 모두 +1점을 얻는다', st.phase === 'reveal' && st.winners.includes(0) && st.winners.includes(1) && st.score[0] === 1 && st.score[1] === 1);
 
+const roundScore = st.score.slice();
 rA.n['0'] = 2; // 다음 라운드 진행
 st = R.replay(42, 3, 3, [rA, rB, rC], [false, false, false]);
 ok('다음 라운드 신호가 오면 2라운드 암기 단계로 넘어간다', st.phase === 'memorize' && st.round === 1);
+
+ok('라운드가 넘어가도 상단에 표시할 누적 점수가 유지된다', st.score.every((v,i) => v === roundScore[i]));
 
 // 2~3라운드 빠르게 진행(C가 도중에 이탈한 상황 포함)
 for (const r of [1, 2]) {

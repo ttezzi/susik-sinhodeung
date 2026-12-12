@@ -397,11 +397,6 @@
   function leftFrac() { var d = view(), lim = stepMs(d); return lim ? msLeft() / lim : 1; }
 
   function clearRevealTimer() { if (P.revT) { clearTimeout(P.revT); P.revT = null; } }
-  function announceRoundWin(d) {
-    if (!d || d.me === undefined || d.me < 0 || !d.winners) return;
-    var won = d.winners.indexOf(d.me) >= 0;
-    A.say(won ? '이번 라운드 승리! +1점' : d.winners.map(function (i) { return d.seats[i].n; }).join(', ') + ' 님 라운드 승리', won ? 'win' : '');
-  }
   function scheduleReveal() {
     clearRevealTimer();
     if (!on()) return;
@@ -418,7 +413,6 @@
       var ord2 = revealOrder(curD.round, curD.seats.length, curD.picks);
       P.revStep = Math.min(ord2.length, P.revStep + 1);
       if (root.SSDUX) root.SSDUX.sfx('card');
-      if (P.revStep >= ord2.length) announceRoundWin(curD);
       render();
       if (P.revStep < ord2.length) scheduleReveal();
     }, ms);
@@ -442,7 +436,7 @@
       if (root.SSDUX) root.SSDUX.sfx('card');
       A.say('카드가 뒤집혔어요! 공유 카드 3장과 어울리는 2장을 고르세요');
     } else if (d.phase === 'reveal') {
-      A.say('카드를 한 장씩 번갈아 오픈합니다!');
+      A.say('');
     } else if (d.phase === 'end' && was) {
       A.say(d.alone ? '다른 사람이 모두 나가서 게임이 끝났어요' : '기억포커 게임 종료!', 'win');
     }
@@ -650,16 +644,6 @@
       + (selOrder ? '<b class="pksel">' + selOrder + '</b>' : '')
       + '</div>';
   }
-  function stepsHtml(d) {
-    var ord = ['memorize', 'pick', 'reveal', 'end'];
-    var lbl = ['① 16장 암기', '② 2장 선택', '③ 족보 대결', '④ 최종 결과'];
-    var idx = ord.indexOf(d.phase);
-    var pill = d.phase === 'end' ? '게임 종료' : ((d.round + 1) + ' / ' + d.rounds + ' 라운드');
-    return '<div class="pksteps">' + lbl.map(function (t, i) {
-      var st = i < idx ? ' done' : i === idx ? ' cur' : '';
-      return '<span class="pkstp' + st + '">' + (i < idx ? '✓ ' : '') + t + '</span>';
-    }).join('') + '<span class="pkstp-pill">' + pill + '</span></div>';
-  }
   function render() {
     if (!on()) return;
     var d = view(), e = A.esc, S = P.role === 'S', me = d.me, who = '', ctrl = '', board = '';
@@ -675,11 +659,6 @@
       var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === P.pid && !S ? ' me' : '') + '">' + avTag(s.a, s.n, 'sm') + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
       board = '<div class="curtain"><p class="invite">' + (P.role === 'A' ? '기억포커 방을 만들었어요' : '기억포커 방') + '</p><div class="code" data-code="' + e(P.code) + '">' + e(P.rn || P.code) + '</div><div class="pl" id="pkPl">' + pl + '</div>'
         + '<small>' + n + '/' + P.max + '명 · ' + P.rounds + '라운드 · 암기 ' + P.memSec + '초 · ' + (P.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (P.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
-        + '<div class="pkguide"><b>진행 순서 한눈에 보기</b>'
-        + '<span>① 4×4 카드 <b>16장</b>을 ' + P.memSec + '초 동안 기억하세요.</span>'
-        + '<span>② 카드가 모두 뒤집히고 <b>공유 카드 3장</b>이 공개됩니다.</span>'
-        + '<span>③ 기억을 떠올려 가장 강한 족보를 만들 <b>2장</b>을 고르세요.</span>'
-        + '<span>④ 5장 포커 족보가 가장 높은 사람이 라운드 <b>+1점</b>!</span></div>'
         + (P.role === 'A' ? '<button type="button" class="go" data-pk="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + (S ? '' : copy) + '</div>';
     }
     if (board) { A.paint('', board, back, info, false, {}); return; }
@@ -690,11 +669,10 @@
     var sc = '<div class="pksc" id="pkSc">' + seats.map(function (s, i) {
       var stTag = '', dispSc = d.score[i];
       if (d.phase === 'reveal' && !revDone && d.winners.indexOf(i) >= 0) dispSc = Math.max(0, dispSc - 1);
-      if (d.phase === 'pick') stTag = d.picks[i] ? ' <small class="ok">완료 ✓</small>' : ' <small>선택 중</small>';
-      else if (d.phase === 'reveal' && revDone && d.winners.indexOf(i) >= 0) stTag = ' <small class="win">👑 +1</small>';
-      else if (d.left[i]) stTag = ' <small>나감</small>';
+      if (d.left[i]) stTag = ' <small>나감</small>';
       else if (isAway(s.p)) stTag = ' <small>끊김</small>';
-      return '<span class="pkp' + (i === me ? ' me' : '') + (d.phase === 'reveal' && revDone && d.winners.indexOf(i) >= 0 ? ' win' : '') + (d.left[i] || isAway(s.p) ? ' away' : '') + '">'
+      else if (d.phase === 'pick' && d.picks[i]) stTag = '<small class="ok" aria-label="선택 완료">✓</small>';
+      return '<span class="pkp' + (i === me ? ' me' : '') + (d.left[i] || isAway(s.p) ? ' away' : '') + '">'
         + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + dispSc + '</b>' + stTag + '</span>';
     }).join('') + '</div>';
 
@@ -721,7 +699,6 @@
       var readyMe = me >= 0 && !P.rec.m[String(d.round)];
       who = '카드 16장을 기억하세요!' + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 암기 시간 ' + P.memSec + '초</small>';
       topG = { id: 'pkGauge', f: leftFrac(), ms: msLeft(), label: '암기 남은 시간' };
-      roleBox = '<div class="pkrole mem"><span class="pkrb">🧠 STEP 1 · 암기 단계</span><strong>16장의 숫자·무늬·위치를 외우세요!</strong><small>시간이 끝나면 카드가 모두 뒤집히고 공유 카드 3장이 공개됩니다.</small></div>';
       gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
         return '<div class="pkslot">' + cardFaceHtml(cid, doDeal ? ' pkdeal' : '', '', doDeal ? ('--di:' + i) : '') + '</div>';
       }).join('') + '</div>';
@@ -729,12 +706,9 @@
       else if (!S) actHtml = '<p class="pknote">암기 완료! 다른 참가자를 기다리는 중…</p>';
     } else if (d.phase === 'pick') {
       var needMe = d.need.indexOf(me) >= 0;
-      who = (needMe ? '기억으로 카드 2장을 고르세요 (' + P.sel.length + '/2)' : S ? '참가자들이 2장을 고르는 중' : '선택 완료 · 다른 사람을 기다리는 중')
+      who = (needMe ? '카드 2장을 고르세요 (' + P.sel.length + '/2)' : S ? '참가자들이 2장을 고르는 중' : '선택 완료 · 다른 사람을 기다리는 중')
         + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 공유 카드 3장 + 내 2장 = 5장 족보</small>';
       topG = { id: 'pkGauge', f: leftFrac(), ms: msLeft(), label: '카드 선택 남은 시간' };
-      roleBox = needMe
-        ? '<div class="pkrole pick"><span class="pkrb">🎯 STEP 2 · 2장 선택</span><strong>위 공유 카드 3장과 가장 강한 족보를 만들 2장을 고르세요!</strong><small>엎어진 카드 중 2장을 눌러 선택한 뒤 [선택 확정]을 누르세요.</small></div>'
-        : '<div class="pkrole wait"><span class="pkrb">✓ 선택 완료</span><strong>2장을 확정했어요! 모두 고르면 족보가 공개됩니다.</strong></div>';
       var myLocked = !needMe && me >= 0 && d.picks[me] ? d.picks[me] : null;
       gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
         var ord = myLocked ? (myLocked.indexOf(i) + 1) : (P.sel.indexOf(i) + 1);
@@ -748,7 +722,6 @@
           + (P.sel.length ? '<button type="button" class="ghost" data-pk="clear">선택 초기화</button>' : '') + '</div>';
       }
     } else if (d.phase === 'reveal' || d.phase === 'end') {
-      var wNames = d.winners.map(nm).join(', ');
       var shownCount = revDone ? revOrd.length : P.revStep;
       var shownEvents = revOrd.slice(0, shownCount);
       var lastEv = (!revDone && shownCount > 0) ? shownEvents[shownCount - 1] : null;
@@ -775,10 +748,9 @@
             + (nextEv ? '<small>다음 차례: <b>' + nm(nextEv.seat) + '</b> 님의 ' + (nextEv.slot + 1) + '번째 카드</small>' : '') + '</div>';
         }
       } else if (d.phase === 'reveal') {
-        who = (d.round + 1) + '라운드 결과 · ' + wNames + ' 님 승리!<small>' + (d.round + 1) + '/' + d.rounds + '라운드 완료</small>';
-        roleBox = '<div class="pkrole rev"><span class="pkrb">🏆 ' + (d.round + 1) + '라운드 결과</span><strong>' + wNames + ' 님 승리! (+1점)</strong>'
-          + (d.best ? '<small>이번 판 최강 조합: <b>' + (d.best.pair[0] + 1) + '번(' + cardText(d.deal.grid[d.best.pair[0]]) + ') + ' + (d.best.pair[1] + 1) + '번(' + cardText(d.deal.grid[d.best.pair[1]]) + ')</b> → ' + d.best.hand.name + ' (' + d.best.hand.detail + ')</small>' : '')
-          + '</div>';
+        who = (d.round + 1) + '/' + d.rounds + '라운드<small id="pkSc">'
+          + seats.map(function (s, i) { return '<span style="display:inline-block">' + nm(i) + ' <b>' + d.score[i] + '</b></span>'; }).join(' : ') + '</small>';
+        sc = '';
       } else {
         var top = []; rk.forEach(function (r, i) { if (r === 1) top.push(nm(i)); });
         who = (d.alone ? '게임 끝 (다른 사람이 모두 나감)' : '게임 끝 · ' + top.join(', ') + ' 님 우승!')
@@ -787,7 +759,7 @@
       // 족보 순위표 (게이머별 2줄 카드: 오픈 중엔 턴 순서 고정, 완료 시 족보 순위 정렬)
       var startSeat = seats.length ? (d.round % seats.length) : 0;
       var pRows = seats.map(function (s, i) {
-        return { i: i, ord: (i - startSeat + seats.length) % seats.length, n: s.n, a: s.a, p: d.picks[i], h: d.hands[i], w: revDone && d.winners.indexOf(i) >= 0 };
+        return { i: i, ord: (i - startSeat + seats.length) % seats.length, n: s.n, a: s.a, p: d.picks[i], h: d.hands[i] };
       }).filter(function (x) { return x.p && x.h; });
       if (revDone) pRows.sort(function (a, b) { return compareHands(b.h, a.h) || a.i - b.i; });
       else pRows.sort(function (a, b) { return a.ord - b.ord; });
@@ -806,8 +778,8 @@
           : '오픈 대기 중';
         var handHtml = bothOpen ? ('<strong class="pkrh">' + x.h.name + ' <small>' + x.h.detail + '</small></strong>')
           : ('<strong class="pkrh wait">' + (op[0] ? '1/2 오픈' : '대기 중') + '</strong>');
-        return '<div class="pkrrow' + (x.w ? ' win' : '') + (isTurn ? ' active' : '') + (x.i === me ? ' me' : '') + '">'
-          + '<div class="pkr-top"><span class="pkrn">' + avTag(x.a, x.n, 'xs') + ' ' + (x.w ? '👑 ' : isTurn ? '▶ ' : '') + e(x.n) + '</span>' + handHtml + '</div>'
+        return '<div class="pkrrow' + (isTurn ? ' active' : '') + (x.i === me ? ' me' : '') + '">'
+          + '<div class="pkr-top"><span class="pkrn">' + avTag(x.a, x.n, 'xs') + ' ' + (isTurn ? '▶ ' : '') + e(x.n) + '</span>' + handHtml + '</div>'
           + '<div class="pkr-bot">' + mc1 + mc2 + '<small class="pkrpos">' + posTxt + '</small></div>'
           + '</div>';
       }).join('') + '</div>';
@@ -842,26 +814,13 @@
       }
     }
 
-    var guideHtml = '<details class="pkrank"><summary>🃏 포커 족보 순위표 (동점 시 ♠ &gt; ♥ &gt; ♦ &gt; ♣)</summary>'
-      + '<ol><li><b>로열 스트레이트 플러시</b><span>같은 무늬 10·J·Q·K·A</span></li>'
-      + '<li><b>스트레이트 플러시</b><span>같은 무늬 연속 5장</span></li>'
-      + '<li><b>포카드</b><span>같은 숫자 4장</span></li>'
-      + '<li><b>풀하우스</b><span>같은 숫자 3장 + 2장</span></li>'
-      + '<li><b>플러시</b><span>같은 무늬 5장</span></li>'
-      + '<li><b>스트레이트</b><span>연속 숫자 5장 (A-2-3-4-5 포함)</span></li>'
-      + '<li><b>트리플</b><span>같은 숫자 3장</span></li>'
-      + '<li><b>투페어</b><span>같은 숫자 2장 × 2쌍</span></li>'
-      + '<li><b>원페어</b><span>같은 숫자 2장</span></li>'
-      + '<li><b>하이카드</b><span>가장 높은 숫자 (A 최고)</span></li></ol>'
-      + '<p class="pksuitnote">※ 족보와 숫자가 모두 같으면 <b>무늬 서열(♠ &gt; ♥ &gt; ♦ &gt; ♣)</b>로 승부를 가릅니다.</p></details>';
-
     if (!S && !P.solo && d.phase !== 'end') ctrl += copy;
     if (P.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-pk="tolist">나가기</button>';
     ctrl += back;
 
     var fullBoard = '<div class="pklayout">'
       + '<div class="pkleft">' + gridHtml + '</div>'
-      + '<div class="pkright">' + stepsHtml(d) + sc + roleBox + commHtml + actHtml + resHtml + guideHtml + '</div>'
+      + '<div class="pkright">' + sc + roleBox + commHtml + actHtml + resHtml + '</div>'
       + '</div>';
     A.paint(who, fullBoard, ctrl, info, false, {}, topG);
     if (topG) A.setGauge('pkGauge', leftFrac(), msLeft());
@@ -912,7 +871,6 @@
       clearRevealTimer();
       P.revStep = a === 'revall' ? ordR.length : Math.min(ordR.length, P.revStep + 1);
       if (root.SSDUX) root.SSDUX.sfx('card');
-      if (P.revStep >= ordR.length) announceRoundWin(dR);
       render();
       if (P.revStep < ordR.length) scheduleReveal();
       return;
@@ -979,28 +937,21 @@
   var CSS = 'body.poker .pad,body.poker .set{display:none}'
     + 'body.poker .who{min-height:56px;display:flex;flex-direction:column;justify-content:center}'
     + '.pklayout{display:flex;flex-direction:column}.pkleft,.pkright{display:contents}'
-    + '.pksteps{order:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;max-width:560px;margin:0 auto 10px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#0c0c11}'
-    + '.pksc{order:2}.pkrole{order:3}.pkcomm{order:4}.pkgrid{order:5}.pkacts,.pknote{order:6}.pkres{order:7}.pkrank{order:8}'
-    + '.pkstp{font-size:12px;color:var(--sub);padding:3px 8px;border-radius:12px;border:1px solid transparent}'
-    + '.pkstp.done{color:#8ad4af;border-color:rgba(53,201,139,.25)}'
-    + '.pkstp.cur{color:#17130a;background:linear-gradient(180deg,var(--gold2),var(--gold));font-weight:900}'
-    + '.pkstp-pill{margin-left:auto;font-size:11px;font-weight:700;color:var(--gold2);padding:3px 8px;border-radius:12px;background:rgba(200,164,92,.14);border:1px solid rgba(200,164,92,.35)}'
-    + '.pksc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}'
-    + '.pkp{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid var(--line);border-radius:18px;font-size:14px;color:var(--ink)}'
+    + '.pksc{order:2}.pkrole{order:3}.pkcomm{order:4}.pkgrid{order:5}.pkacts,.pknote{order:6}.pkres{order:7}'
+    + 'body.poker .who #pkSc{display:block;color:var(--ink);font-size:15px;line-height:1.5}#pkSc b{color:var(--gold2)}.pksc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}'
+    + '.pkp{position:relative;display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid var(--line);border-radius:18px;font-size:14px;color:var(--ink)}'
     + '.pkp b{color:var(--gold2);font:900 16px/1 var(--serif);margin-left:3px}.pkp i{font-style:normal;color:var(--sub);margin-right:5px;font-size:12px}'
-    + '.pkp small{color:var(--sub);font-size:11px}.pkp small.ok{color:#7fe0b3}.pkp small.win{color:var(--gold2);font-weight:700}'
-    + '.pkp.me{border-color:var(--gold)}.pkp.win{background:rgba(200,164,92,.14);border-color:var(--gold2)}.pkp.away{opacity:.5}'
+    + '.pkp small{color:var(--sub);font-size:11px}.pkp small.ok{position:absolute;top:-5px;right:-3px;background:#123c2d;color:#7fe0b3;border-radius:50%;width:14px;line-height:14px}'
+    + '.pkp.me{border-color:var(--gold)}.pkp.away{opacity:.5}'
     + '.pkrole{max-width:560px;min-height:72px;align-content:center;margin:0 auto 10px;padding:10px 13px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:6px;background:var(--panel2);text-align:left;display:grid;gap:3px}'
-    + '.pkrole.mem{border-left-color:var(--gold2);background:linear-gradient(135deg,rgba(200,164,92,.12),var(--panel2))}'
-    + '.pkrole.pick{border-left-color:var(--g);background:linear-gradient(135deg,rgba(53,201,139,.12),var(--panel2))}'
     + '.pkrole.rev{border-left-color:var(--gold2)}.pkrole.wait{border-left-color:#6b665c}'
-    + '.pkrb{font-size:11px;font-weight:900;color:var(--gold2)}.pkrole.pick .pkrb{color:#7fe0b3}'
+    + '.pkrb{font-size:11px;font-weight:900;color:var(--gold2)}'
     + '.pkrole strong{font:900 16px/1.3 var(--serif);color:var(--ink)}.pkrole small{font-size:12.5px;color:var(--sub);line-height:1.45}.pkrole small b{color:var(--gold2)}'
     + '.pkcomm{max-width:560px;margin:0 auto 12px;padding:12px;border:1px solid var(--gold);border-radius:8px;background:linear-gradient(180deg,#171510,#111117);display:grid;gap:8px;justify-items:center}'
     + '.pkclbl{font-size:12px;font-weight:900;letter-spacing:.06em;color:var(--gold2)}'
     + '.pkcrow{display:flex;gap:12px;justify-content:center}'
-    + '.pkgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:560px;margin:0 auto 14px;touch-action:manipulation}'
-    + '.pkslot{padding:0;border:0;background:transparent;display:block;width:100%}'
+    + '.pkgrid{display:grid;width:100%;min-width:0;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:560px;margin:0 auto 14px;touch-action:manipulation}'
+    + '.pkgrid .pkc{width:100%;min-width:0;box-sizing:border-box}.pkslot{appearance:none;min-width:0;padding:0;border:0;background:transparent;display:block;width:100%}'
     + '.pkc{position:relative;aspect-ratio:3/4.1;border-radius:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;transition:transform .12s,box-shadow .12s,border-color .12s}'
     + '.pkc.big{width:98px;height:134px;aspect-ratio:auto}'
     + '.pkc.face{background:linear-gradient(160deg,#fbf9f3,#ece5d5);border:2px solid #c9bea5;color:#171722;box-shadow:0 4px 10px rgba(0,0,0,.35)}'
@@ -1028,7 +979,7 @@
     + '.pktag.me{background:var(--g);color:#082016;border-color:var(--g)}'
     + '.pkres{max-width:560px;margin:0 auto 12px;display:grid;gap:7px}'
     + '.pkrrow{display:grid;gap:7px;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:#101016;text-align:left}'
-    + '.pkrrow.win{border-color:var(--gold2);background:rgba(200,164,92,.11)}.pkrrow.active{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2)}.pkrrow.me{border-left:4px solid var(--g)}'
+    + '.pkrrow.active{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2)}.pkrrow.me{border-left:4px solid var(--g)}'
     + '.pkr-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}'
     + '.pkrn{display:inline-flex;align-items:center;gap:4px;font-size:15px;font-weight:900;color:var(--ink)}'
     + '.pkrh{color:var(--gold2);font:900 15px/1.2 var(--serif);text-align:right}.pkrh small{font:400 12px/1.2 sans-serif;color:var(--sub);margin-left:4px}.pkrh.wait{color:var(--sub);font:700 12px/1.2 sans-serif}'
@@ -1038,17 +989,8 @@
     + '.pkrpos{font-size:12px;color:var(--sub);margin-left:2px}'
     + '.pkacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}'
     + '.pknote{text-align:center;color:var(--sub);font-size:14px;margin:8px 0}'
-    + '.pkguide{display:grid;gap:5px;text-align:left;max-width:440px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45}'
-    + '.pkguide b{color:var(--gold2)}.pkguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
-    + '.pkrank{max-width:560px;margin:12px auto 0;text-align:left}'
-    + '.pkrank summary{cursor:pointer;list-style:none;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:12.5px;font-weight:700;color:var(--sub);text-align:center}'
-    + '.pkrank summary::-webkit-details-marker{display:none}.pkrank[open] summary{border-color:var(--gold);color:var(--gold2);margin-bottom:6px}'
-    + '.pkrank ol{margin:0;padding:8px 12px 8px 26px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;display:grid;gap:4px;font-size:12.5px}'
-    + '.pkrank li{color:var(--ink)}.pkrank li b{color:var(--gold2);margin-right:6px}.pkrank li span{color:var(--sub)}'
-    + '.pksuitnote{margin:6px 0 0;font-size:12px;color:var(--sub);text-align:center}.pksuitnote b{color:var(--gold2)}'
     + '@media (max-width:767px){'
     + 'body.poker .who{min-height:44px;font-size:15px;margin-bottom:5px}body.poker .who small{font-size:11px;margin-top:1px}'
-    + '.pksteps{margin:0 auto 5px;padding:4px 6px;gap:3px;flex-wrap:nowrap;overflow-x:auto}.pkstp{font-size:10.5px;padding:2px 6px;white-space:nowrap}.pkstp-pill{font-size:10px;padding:2px 6px;white-space:nowrap}'
     + '.pksc{gap:4px;margin-bottom:5px}.pkp{padding:3px 8px;font-size:12px;gap:4px}.pkp b{font-size:13.5px}'
     + '.pkrole{min-height:0;margin:0 auto 6px;padding:5px 9px;gap:1px}.pkrb{display:none}.pkrole strong{font-size:12.5px;line-height:1.25}.pkrole:not(.rev) small{display:none}.pkrole.rev small{font-size:11px;line-height:1.3}'
     + '.pkcomm{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto 6px;padding:6px 8px}.pkclbl{font-size:11px;letter-spacing:0;writing-mode:horizontal-tb;max-width:44px;text-align:center;line-height:1.25}.pkcrow{gap:6px}'
@@ -1060,11 +1002,11 @@
     + '.pktags{bottom:2px;left:2px;right:2px;gap:1px}.pktag{font-size:9px;padding:0 3px}'
     + '.pkacts{margin:6px 0 4px;gap:6px}.pkacts .go,.pkacts .ghost{min-height:40px;font-size:14px;padding:0 14px}'
     + '.pknote{font-size:12.5px;margin:4px 0}.pkres{gap:5px;margin:0 auto 6px}.pkrrow{padding:7px 9px;gap:4px}.pkrn,.pkrh{font-size:13px}.pkmc{min-width:36px;padding:3px 6px;font-size:13px}'
-    + '.pkrank{margin:6px auto 0}.pkrank summary{padding:6px 10px;font-size:11.5px}}'
+    + '}'
     + '@media (min-width:768px){body.poker .wrap{max-width:980px}body.poker .box{padding:12px 14px 10px}'
     + '.pklayout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}'
     + '.pkleft,.pkright{display:grid;gap:8px;align-content:start}'
-    + '.pksteps,.pksc,.pkrole,.pkres,.pkcomm,.pkgrid,.pkacts,.pknote,.pkrank{order:initial;max-width:none;width:100%;margin:0}'
+    + '.pksc,.pkrole,.pkres,.pkcomm,.pkgrid,.pkacts,.pknote{order:initial;max-width:none;width:100%;margin:0}'
     + '.pkgrid{max-width:min(440px,calc((100dvh - 205px) * 0.70));margin:0 auto;gap:8px}'
     + '.pkcr{font-size:clamp(22px,2.8vw,34px)}.pkcs{font-size:clamp(20px,2.4vw,30px)}'
     + '.pkcomm{padding:9px 10px;gap:6px}.pkcrow{gap:8px}.pkc.big{width:76px;height:104px}.pkc.big .pkcr{font-size:28px}.pkc.big .pkcs{font-size:25px}'

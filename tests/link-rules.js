@@ -31,16 +31,16 @@ console.log('[말 놓기]');
   ok('말이 있는 칸에는 못 놓는다', !R.canPlace(st, 0, 0));
   ok('막힌 칸에는 못 놓는다', !R.canPlace(st, 10, 0));
   ok('같은 색 세 번째 말은 못 놓는다', !R.canPlace(st, 5, 3));
-  ok('판 밖이나 없는 색은 못 놓는다', !R.canPlace(st, 49, 0) && !R.canPlace(st, 5, 14) && !R.canPlace(st, 1.5, 0));
+  ok('판 밖이나 없는 색은 못 놓는다', !R.canPlace(st, 49, 0) && !R.canPlace(st, 5, 16) && !R.canPlace(st, 1.5, 0));
   const e = R.mkState([]);
   ok('판의 첫 차례는 1개', R.needOf(e, 0) === 1 && R.turnOk(e, [0, 0], 1) && !R.turnOk(e, [0, 0, 1, 1], 1));
   const e1 = board([[0, 0]]);
   ok('그 뒤로는 짝 말 1개 + 새 색 1개 (새 색 2개는 불가)', R.needOf(e1, 1) === 2 && R.turnOk(e1, [1, 0, 2, 1], 2) && R.turnOk(e1, [2, 1, 1, 0], 2) && !R.turnOk(e1, [1, 1, 2, 2], 2) && !R.turnOk(e1, [1, 0], 2));
   ok('한 차례에 같은 색 두 개는 안 된다', !R.turnOk(e1, [1, 1, 2, 1], 2));
   ok('한 차례에 같은 칸 두 번은 안 된다', !R.turnOk(e1, [1, 0, 1, 1], 2));
-  const f = R.mkState([]); for (let k = 0; k < 13; k++) { R.put(f, k * 2, k); R.put(f, k * 2 + 1, k); } R.put(f, 40, 13);
-  ok('남은 색이 하나면 짝 말 1개만 놓는다', R.needOf(f, 5) === 1 && R.turnOk(f, [41, 13], 1));
-  R.put(f, 41, 13);
+  const f = R.mkState([]); for (let k = 0; k < 15; k++) { R.put(f, k * 2, k); R.put(f, k * 2 + 1, k); } R.put(f, 40, 15);
+  ok('남은 색이 하나면 짝 말 1개만 놓는다', R.needOf(f, 5) === 1 && R.turnOk(f, [41, 15], 1));
+  R.put(f, 41, 15);
   ok('말을 다 놓았으면 놓을 것이 없다', R.needOf(f, 6) === 0);
 }
 
@@ -225,9 +225,9 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
   const d7 = R.replay(5, [], [], { n: 7, nb: 4 });
   ok('설정을 다시 7×7·벽 4개로 넘기면 예전과 같은 판이 나온다', d7.st.at.length === 49 && d7.st.at.filter(v => v === -2).length === 4);
 
-  // 9×9 · 10×10 판 · 랜덤 벽 · 다양한 맵 모양(10종 + 랜덤) · 알파벳 표기(A~N)
-  ok('말 표기가 알파벳 A~N으로 설정되어 있다',
-    R.NAMES.join('') === 'ABCDEFGHIJKLMN' && R.NAMES.length === R.NC);
+  // 9×9 · 10×10 판 · 랜덤 벽 · 다양한 맵 모양(10종 + 랜덤) · 알파벳 표기(A~P)
+  ok('말 표기가 알파벳 A~P으로 설정되어 있다',
+    R.NAMES.join('') === 'ABCDEFGHIJKLMNOP' && R.NAMES.length === R.NC);
   R.setBoard(9, 4, 'sq');
   const b9 = R.genBoard(77);
   st = R.mkState(b9);
@@ -240,9 +240,30 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
   ok('10×10 판은 100칸이고 벽 4개가 판 안에 놓인다', R.size() === 10 && st.at.length === 100 && b10.length === 4 && b10.every(c => c >= 0 && c < 100) && R.boardOk(b10));
   ok('10×10 판의 경계·이웃 계산: 99번까지 놓을 수 있고 100번은 판 밖이며, 9번과 10번은 이웃이 아니다', R.canPlace(st, b10.includes(99) ? 98 : 99, 0) && !R.canPlace(st, 100, 0) && !R.adj(9, 10) && R.adj(0, 10));
 
+  const cfg12 = { n: 12, nb: 0, sh: 'sq' }, logs = { A: [{ t: [] }], B: [{ t: [] }] };
+  const wide = () => R.replay(8, logs.A, logs.B, cfg12);
+  let d12 = wide();
+  const paths = {};
+  for (let k = 0; k <= 24; k++) {
+    const move = k ? [6 * k - 1, k - 1] : [];
+    if (k < 24) {
+      move.push(k * 6, k);
+      paths[k] = Array.from({ length: 6 }, (_, i) => k * 6 + i);
+    }
+    logs[d12.mover][0].t.push(move);
+    d12 = wide();
+  }
+  ok('12×12에서 A~X 24쌍을 놓고 각 6칸씩 연결하는 기록을 복구한다',
+    R.NC === 24 && R.NAMES.join('') === 'ABCDEFGHIJKLMNOPQRSTUVWX' && new Set(R.HEX).size === 24
+    && d12.st.cnt.every(n => n === 2) && d12.need === 0 && R.checkProof(d12.st, R.sanePf({p: paths, x: {}})).ok);
+  const large = R.genPuzzle(1212, 'hard');
+  ok('12×12 벽 없는 어려움 퍼즐에서 16쌍 초과 해답을 만들 수 있다', large.pairs > 16 && R.checkProof(large.st, large.sol).ok);
+  R.setBoard(10, 0);
+  ok('일반 판으로 돌아오면 P까지 놓을 수 있다', R.NC === 16 && R.canPlace(R.mkState([]), 0, 15) && !R.canPlace(R.mkState([]), 0, 16));
+
   const ALL_SHAPES = ['sq', 'oct', 'plus', 'ring', 'notch', 'hshape', 'ushape', 'lshape', 'stair', 'twin', 'rnd'];
   let shapeOk = true;
-  for (const n of [7, 8, 9, 10]) {
+  for (const n of [7, 8, 9, 10, 12]) {
     for (const sh of ALL_SHAPES) {
       for (const nb of [0, 4, 8, -1]) {
         R.setBoard(n, nb, sh);
@@ -254,7 +275,7 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
       }
     }
   }
-  ok('7×7·8×8·9×9·10×10과 11종 맵 모양·벽 개수(랜덤 포함)에서 유효한 판이 만들어진다', shapeOk);
+  ok('7×7·8×8·9×9·10×10·12×12와 11종 맵 모양·벽 개수(랜덤 포함)에서 유효한 판이 만들어진다', shapeOk);
 
   // 랜덤 벽(-1)은 씨앗에 따라 벽 개수가 달라지고 같은 씨앗이면 같다
   R.setBoard(8, -1, 'sq');
@@ -291,7 +312,7 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
 
   // 퍼즐 생성: 모든 크기·모양·난이도에서 해답 보장
   let pzOk = true;
-  for (const n of [7, 8, 9, 10]) {
+  for (const n of [7, 8, 9, 10, 12]) {
     for (const sh of ALL_SHAPES) {
       for (const diff of ['easy', 'normal', 'hard']) {
         R.setBoard(n, -1, sh);
@@ -300,7 +321,7 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
       }
     }
   }
-  ok('퍼즐 생성기는 7·8·9·10판 × 11개 모양 × 3개 난이도 모두 해답이 보장된 퍼즐을 만든다', pzOk);
+  ok('퍼즐 생성기는 7·8·9·10·12판 × 11개 모양 × 3개 난이도 모두 해답이 보장된 퍼즐을 만든다', pzOk);
 
   // AI 판단: 정상 판에서는 합법적인 수를 두고, 불가능 판에서는 불가능을 선언한다
   R.setBoard(7, 4, 'sq');

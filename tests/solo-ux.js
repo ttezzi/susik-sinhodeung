@@ -87,6 +87,77 @@ module.exports = async function ({br, base, ok, errs}) {
       !!document.querySelector('#lkGrid') && !SSDPoker.active()));
     await q.close();
 
+    const mobile=await lobby();
+    const back=async selector=>{
+      await mobile.evaluate(()=>history.back());
+      await mobile.waitForSelector(selector,{visible:true});
+    };
+    await back('body.home #homeName');
+    ok('뒤로가면 대화명과 접힌 규칙, 업데이트 시각이 보인다',await mobile.evaluate(()=>
+      document.querySelector('#homeName').value==='검수자' && document.querySelector('#rulesBox').hidden &&
+      /^update \d{8}-\d{4}$/.test(document.querySelector('.ver').innerText)));
+    await mobile.tap('#ruleToggle');
+    for(const game of ['word','link','wall','omok','math','poker']){
+      await mobile.tap('#tab-'+game);
+      await mobile.waitForSelector('#rules-'+game,{visible:true});
+    }
+    ok('게임별 탭에서 선택한 규칙만 펼치고 기억포커의 순서와 족보를 볼 수 있다',await mobile.evaluate(()=>
+      document.querySelectorAll('[data-rpan]:not([hidden])').length===1 &&
+      document.querySelectorAll('#rules-poker ol:first-of-type li').length===4 &&
+      document.querySelectorAll('#rules-poker .poker-ranks li').length===10));
+    await back('#ruleToggle[aria-expanded="false"]');
+    await mobile.tap('#enterBtn');
+    await mobile.tap('[data-ltab="quick"]');
+    await mobile.tap('[data-qai="poker"]');
+    await mobile.tap('#mkGoBtn');
+    await mobile.waitForSelector('[data-pk="memok"]');
+    const cardRects=()=>mobile.$$eval('#pkGrid .pkc',cards=>cards.map(card=>{
+      const r=card.getBoundingClientRect();
+      return [r.x,r.y,r.width,r.height].map(Math.round);
+    }));
+    await new Promise(r=>setTimeout(r,1300));
+    const face=await cardRects();
+    await mobile.tap('[data-pk="memok"]');
+    await mobile.waitForSelector('[data-pk="card"]');
+    await new Promise(r=>setTimeout(r,1000));
+    const flipped=await cardRects();
+    ok('암기와 선택 시 카드 16장의 크기와 위치가 유지된다',face.length===16 && face.every(r=>r[2]>=60 && r[3]>=50)
+      && JSON.stringify(face)===JSON.stringify(flipped),JSON.stringify([face[0],flipped[0]]));
+    await mobile.tap('[data-pk="card"][data-i="0"]');
+    await back('#navPop [data-na="no"]');
+    await back('body.poker #pkGrid');
+    await mobile.waitForSelector('#navPop',{hidden:true});
+    ok('게임 중 뒤로가기는 이동 확인을 띄우고 취소하면 고른 카드가 유지된다',await mobile.$eval('#pkGrid .sel .pksel',e=>e.innerText==='1'));
+    await mobile.tap('[data-pk="card"][data-i="15"]');
+    await mobile.tap('[data-pk="pickok"]');
+    await mobile.waitForSelector('[data-pk="revall"]');
+    await mobile.tap('[data-pk="revall"]');
+    await mobile.waitForSelector('[data-pk="next"]');
+    ok('1라운드 종료 후 상단에 누적 점수만 한 번 표시된다',await mobile.evaluate(()=>
+      document.querySelectorAll('#who #pkSc b').length===2 && document.querySelectorAll('#pkSc').length===1 &&
+      !/승리|👑/.test(document.querySelector('.box').innerText+document.querySelector('#msg').innerText)));
+    await back('#navPop [data-na="yes"]');
+    await mobile.tap('[data-na="yes"]');
+    await mobile.waitForSelector('[data-ltab="quick"]');
+    await back('body.home #homeName');
+    await mobile.close();
+
+    const wide=await lobby();
+    await wide.tap('[data-qai="link"]');
+    await wide.tap('[data-mk="lkMode"][data-v="puzzle"]');
+    await wide.tap('[data-mk="bn"][data-v="12"]');
+    await wide.tap('[data-mk="nb"][data-v="0"]');
+    await wide.tap('[data-mk="diff"][data-v="hard"]');
+    await wide.evaluate(()=>{window.__lkSeed=1212});
+    await wide.tap('#mkGoBtn');
+    await wide.waitForSelector('#lkGrid[data-n="12"]');
+    await wide.reload();
+    await wide.waitForSelector('#lkGrid[data-n="12"]');
+    ok('확장 퍼즐은 새로고침해도 16쌍 넘는 말과 144칸을 유지한다',await wide.evaluate(()=>
+      document.querySelectorAll('#lkGrid [data-c]').length===144 && document.querySelectorAll('#lkGrid .lkst').length>32
+      && SSDUX.getRecentSolo().cfg.bn===12 && document.documentElement.scrollWidth<=innerWidth));
+    await wide.close();
+
     for (const [game,key] of Object.entries({math:'ssd-solo',link:'ssd-lk-solo',word:'ssd-wd-solo',
       poker:'ssd-pk-solo',wall:'ssd-wl-solo',omok:'ssd-om-solo'})) {
       const setup=await lobby();
