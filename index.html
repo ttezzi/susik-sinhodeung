@@ -34,6 +34,9 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--gold2);outlin
 .tg-lbl{color:var(--sub);font-weight:700;letter-spacing:.04em}
 .tg-tm{color:var(--gold2);font:900 14px/1 var(--serif);font-variant-numeric:tabular-nums}
 .tg-tm.low{color:#f0707a}
+.tg-warning{justify-self:start;border:1px solid #f0707a;border-radius:6px;background:#411b23;color:#ffd9dd;padding:2px 7px;font-size:11px;font-weight:800}
+.tg-warning:empty{display:none}
+.topgauge.tg-urgent{box-shadow:inset 0 -2px #f0707a}
 .topgauge .gauge{width:100%;margin:0;height:10px}
 .wrap{max-width:600px;margin:0 auto;padding:22px 14px calc(48px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -537,7 +540,7 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-12T10:23+09:00">update 20261212-1023</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-13T12:06+09:00">update 20261213-1206</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
@@ -627,13 +630,13 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261212-1023"></script>
-<script src="ux.js?v=20261212-1023"></script>
-<script src="link.js?v=20261212-1023"></script>
-<script src="word.js?v=20261212-1023"></script>
-<script src="poker.js?v=20261212-1023"></script>
-<script src="wall.js?v=20261212-1023"></script>
-<script src="omok.js?v=20261212-1023"></script>
+<script src="net.js?v=20261213-1206"></script>
+<script src="ux.js?v=20261213-1206"></script>
+<script src="link.js?v=20261213-1206"></script>
+<script src="word.js?v=20261213-1206"></script>
+<script src="poker.js?v=20261213-1206"></script>
+<script src="wall.js?v=20261213-1206"></script>
+<script src="omok.js?v=20261213-1206"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -935,7 +938,7 @@ const practice={
     '양 끝의 말도 길이에 포함해요. 같은 색끼리 6칸 이상, 상하좌우로만 잇고 다른 길과 겹치지 않게 해요.'],
   word:['힌트 1개　·　96점','첫 힌트가 96점을 받았어요. 이제 어떤 일이 일어날까요?',
     ['비밀 단어가 공개돼요','다음 힌트를 적어요','이 힌트가 공개돼요'],2,
-    '95점 이상이면 힌트가 바로 공개돼요. 공격자는 공개된 힌트를 보고 비밀 단어를 맞혀요.'],
+    '유사도 95점 이상이면 그 힌트 1개가 바로 공개돼요. 모두 95점 미만이면 힌트 단계가 끝날 때 최고점 힌트 1개만 공개돼요.'],
   poker:['공유 카드　♠7　♥7　♣K','어떤 두 장을 골라야 가장 강한 족보가 될까요?',
     ['♠A　♦A','♦7　♣7','♠K　♥K'],1,
     '7 네 장을 모으면 포카드예요. K 두 장으로 만드는 풀하우스와 A 두 장으로 만드는 투페어를 모두 이겨요.'],
@@ -1573,7 +1576,7 @@ function render(lastRow){
     if(phase==='end'&&mode==='local'&&!holdLocEnd)ctrl=`<div class="peekv">A의 수식 ${esc(P[0].secret)} · B의 수식 ${esc(P[1].secret)}</div><button type="button" class="ghost" data-act="respop">결과 보기</button>`;
   }
   info=mode==='solo'?`남은 기회 ${TRIES-(P[0]?P[0].g.length:0)} · 연속 성공 ${streak}`:'한 기기로 둘이';
-  const topG=mode==='solo'&&phase==='play'&&soloLim?{id:'sGauge',f:soloLeft(),ms:soloRem(),label:'단계 남은 시간'}:null;
+  const topG=mode==='solo'&&phase==='play'&&soloLim?{id:'sGauge',clock:P[0].g.length,f:soloLeft(),ms:soloRem(),label:'단계 남은 시간'}:null;
   paint(who,board,ctrl,info,inputOn,ks,topG);
   if(phase==='end'&&mode==='solo'){
     const sKey=soloKey;
@@ -1938,19 +1941,34 @@ function syncOnlineTimer(d){
 const dRem=()=>ON.gAt?Math.max(0,limMs(ON.lim)-(Date.now()-ON.gAt)):limMs(ON.lim);
 const dLeft=()=>ON.gAt?Math.max(0,1-(Date.now()-ON.gAt)/limMs(ON.lim)):1;
 const gauge=(id,f)=>`<span class="gauge${f<.2?' low':''}" id="${id}"><i style="width:${(f*100).toFixed(1)}%"></i></span>`;
+let topClockKey=null,topClockWarned=false;
 function setGauge(id,f,ms){
   const g=$(id);if(!g)return;
   g.classList.toggle('low',f<.2);
   if(g.firstChild)g.firstChild.style.width=(f*100).toFixed(1)+'%';
-  if(typeof ms==='number'){const tm=$('tgTime');if(tm){tm.textContent=dclock(ms);tm.classList.toggle('low',f<.2)}}
+  if(typeof ms==='number'){
+    const tm=$('tgTime'),tg=$('topGauge'),warning=$('tgWarning');
+    if(tm){tm.textContent=dclock(Math.ceil(ms/1000)*1000);tm.classList.toggle('low',f<.2)}
+    if(!tg||tg.hidden||!warning||g.parentElement!==warning.parentElement)return;
+    const urgent=topClockKey!==null&&ms>0&&ms<=10000;
+    tg.classList.toggle('tg-urgent',urgent);
+    const label=urgent?'⚠ 종료 임박':'';
+    if(warning.textContent!==label)warning.textContent=label;
+    if(urgent&&!topClockWarned&&!(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())){
+      topClockWarned=true;
+      if(window.SSDUX)SSDUX.sfx('time-warning');
+    }
+  }
 }
 function setTopGauge(g){
   const tg=$('topGauge');if(!tg)return;
-  if(!g){tg.hidden=true;tg.innerHTML='';tg.dataset.k='';return}
+  if(!g){tg.hidden=true;tg.innerHTML='';tg.dataset.k='';topClockKey=null;topClockWarned=false;tg.classList.remove('tg-urgent');return}
+  const clock=g.clock==null?null:g.id+'|'+g.clock;
+  if(clock!==topClockKey){topClockKey=clock;topClockWarned=false}
   const key=g.id+'|'+g.label;
   if(tg.dataset.k!==key){
     tg.dataset.k=key;
-    tg.innerHTML=`<div class="tg-in"><div class="tg-meta"><span class="tg-lbl">${g.label}</span><span class="tg-tm" id="tgTime"></span></div>${gauge(g.id,g.f)}</div>`;
+    tg.innerHTML=`<div class="tg-in"><div class="tg-meta"><span class="tg-lbl">${g.label}</span><span class="tg-tm" id="tgTime"></span></div>${gauge(g.id,g.f)}<span id="tgWarning" class="tg-warning" role="status" aria-live="polite"></span></div>`;
   }
   tg.hidden=false;
   setGauge(g.id,g.f,g.ms);
@@ -2121,7 +2139,7 @@ function renderWatch(){
     dKey(end?'':`w${ep}-${n1}-${n2}-${a.ready&&b.ready?1:0}`);
     if(ON.ctl)ctrl=`<button type="button" class="${end?'go':'ghost'}" data-act="wnew">새 게임</button>`;
     who=`${st}<small>${time} · ${set} · 단계마다 ${ON.lim}분${awayA?` · ${esc(na)} 님 연결 끊김`:''}${awayB?` · ${esc(nb)} 님 연결 끊김`:''}</small>`;
-    if(!end)topG={id:'dGauge',f:dLeft(),ms:dRem(),label:'단계 남은 시간'};
+    if(!end)topG={id:'dGauge',clock:ON.gKey||null,f:dLeft(),ms:dRem(),label:'단계 남은 시간'};
     const sub=(p,n)=>end&&p.reveal?`${n}번 추측 · 수식 ${esc(String(p.reveal).slice(0,9))}`:p.ready?`${n}/${TRIES}번 · 수식은 비밀`:'수식을 정하는 중';
     // 두 사람이 모두 마치지 않은 단계는 숫자와 색을 가려 둔다
     const open=Math.min(n1,n2),hide=(gs)=>gs.map((g,i)=>i<open?g:' '.repeat(L));
@@ -2158,11 +2176,11 @@ function renderOnline(lastRow){
     board=`<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">${avHtml(myAv(),ON.name||me,'sm')}${esc(ON.name||me)}${tag(me)}</span><span class="pn">${avHtml(d.o&&d.o.av,on,'sm')}${on}${tag(or)}</span></div><small>${tip}</small>${awayTip}${iHost?'<button type="button" class="go" data-act="dstart">시작</button>':''}</div>`;
   }else if(d.phase==='set'){
     who=`${avHtml(myAv(),ON.name||me,'sm')}내 수식을 정하세요<small>${time} · 내 수식은 내 폰에만 있어요</small>`;
-    topG={id:'dGauge',f:dLeft(),ms:dRem(),label:'수식 정하기 남은 시간'};
+    topG={id:'dGauge',clock:ON.gKey||null,f:dLeft(),ms:dRem(),label:'수식 정하기 남은 시간'};
     board=`<div class="row" id="row0">${tilesInput()}</div>`;inputOn=true;
   }else if(d.phase==='waitset'){
     who=`${avHtml(d.o&&d.o.av,on,'sm')}${other}이 수식을 정하는 중…<small>${time}</small>`;
-    topG={id:'dGauge',f:dLeft(),ms:dRem(),label:'수식 정하기 남은 시간'};
+    topG={id:'dGauge',clock:ON.gKey||null,f:dLeft(),ms:dRem(),label:'수식 정하기 남은 시간'};
     board=`<div class="curtain"><small>내 수식: 꾹 눌러 보기</small></div>`;
     ctrl=`<button type="button" class="peek" id="peek">내 수식 보기 (꾹 누르기)</button><div class="peekv" id="peekv"></div>`;
   }else{
@@ -2171,7 +2189,7 @@ function renderOnline(lastRow){
     if(d.phase==='play'){
       inputOn=d.myTurn;
       who=(d.myTurn?`${avHtml(myAv(),ON.name||me,'sm')}내 차례 · ${avHtml(o.av,on,'xs')}${other}의 수식 맞히기`:`${avHtml(o.av,on,'sm')}${other} 차례 · 기다려 주세요`)+`<small>${time} · 나 ${d.myG.length}/${TRIES}번 · 상대 ${og.length}/${TRIES}번</small>`;
-      topG={id:'dGauge',f:dLeft(),ms:dRem(),label:d.myTurn?'내 차례 남은 시간':'상대 차례 남은 시간'};
+      topG={id:'dGauge',clock:ON.gKey||null,f:dLeft(),ms:dRem(),label:d.myTurn?'내 차례 남은 시간':'상대 차례 남은 시간'};
     }else{
       who=holding?`신호 확인 중…<small>${time}</small>`:(d.forfeit?`${d.result===me?'상대가 나가서 승리':'나가 있어서 패배'}<small>${time} · 게임 중에 방에서 나간 사람이 져요</small>`:`게임 끝<small>${time} · ${other}의 수식 ${esc(o.reveal||'?')} · 내 수식 ${esc(ON.secret)}</small>`);
     }
@@ -2561,7 +2579,7 @@ const n=v.all.length;
   }else if(RC.view){
     if(v.phase==='run'){
       board=`<div class="curtain"><p>${pz?'시간을 멈췄어요':cd?'곧 시작해요':'진행 시간'}</p><div class="bigt" id="rcTime">${tnow}</div><small>${v.inR.length}명 도전 중 · 우승자가 정해지면 풀이 과정을 보여 줘요</small><button type="button" class="${pz?'go':'ghost'}" data-act="rcpause">${pz?'다시 시작':'시간 멈춤'}</button></div>`;
-      if(!cd)topG={id:'rcGauge',f:rcAllLeft(v),ms:rcAllRem(v),label:'전체 남은 시간'};
+      if(!cd)topG={id:'rcGauge',clock:'all:'+v.h.round,f:rcAllLeft(v),ms:rcAllRem(v),label:'전체 남은 시간'};
     }else{
       const w=v.winner,sec=RC.secret;
       const others=v.all.filter(p=>!p.wait&&(!w||p.pid!==w.pid));
@@ -2585,7 +2603,7 @@ const n=v.all.length;
     }else{
       inputOn=rcCan(v);ks=rcHold?keyStates(RC.guesses.slice(0,-1),RC.res.slice(0,-1)):keyStates(RC.guesses,RC.res);
       const left=`<span id="rcTime">${tnow}</span> · ${v.inR.length}명 도전 중`;
-      if(RC.done===null&&!RC.out)topG={id:'rcGauge',f:rcStepLeft(v),ms:rcStepRem(v),label:'단계 남은 시간'};
+      if(RC.done===null&&!RC.out)topG={id:'rcGauge',clock:'step:'+RC.round+':'+RC.guesses.length,f:rcStepLeft(v),ms:rcStepRem(v),label:'단계 남은 시간'};
       who=rcHold?`신호 확인 중…<small>${left}</small>`:RC.done!==null?`${avHtml(myAv(),RC.name,'sm')}풀었어요! ${RC.guesses.length}번 · ${fmt(RC.done)}<small>다른 선수를 기다려요 · ${left}</small>`
         :RC.out?`${RC.timeUp?'시간이 끝났어요':'기회를 다 썼어요'}<small>다른 선수를 기다려요 · ${left}</small>`
         :`${avHtml(myAv(),RC.name,'sm')}적은 횟수로 풀수록 유리해요<small>${left} · ${RC.guesses.length}/${TRIES}번 · 단계마다 ${Math.round(lim/60000)||RC.limit}분</small>`;

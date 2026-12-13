@@ -633,6 +633,9 @@
         // 내 차례 알림 차임
         tone(587, 0.11, 'sine', 0.07, 0);
         tone(880, 0.16, 'sine', 0.07, 0.1);
+      } else if (kind === 'time-warning') {
+        tone(900, 0.10, 'triangle', 0.10, 0);
+        tone(1100, 0.14, 'triangle', 0.10, 0.16);
       } else if (kind === 'tick') {
         tone(980, 0.035, 'sine', 0.04, 0);
       } else if (kind === 'win') {

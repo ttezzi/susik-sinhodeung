@@ -23,6 +23,40 @@ function ok(name, cond, detail) {
 
 console.log('=== 1단계: 정적 · 빌드 무결성 검수 ===');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+function checkTimerWarning() {
+  const body = html.slice(html.indexOf('let topClockKey='), html.indexOf('setInterval(()=>{', html.indexOf('let topClockKey=')));
+  const noop=()=>{}, container={}, alerts=[];
+  const bar={parentElement:container,firstChild:{style:{}},classList:{toggle:noop}};
+  const badge={parentElement:container,textContent:''};
+  const clock={classList:{toggle:noop},textContent:''};
+  const top={hidden:true,dataset:{},classList:{toggle:noop,remove:noop}};
+  const el={topGauge:top,tgTime:clock,tgWarning:badge,test:bar};
+  let paused=false;
+  const ux={sfx:k=>alerts.push(k),isPaused:()=>paused};
+  const {setTopGauge:t,setGauge:g}=new Function('$','dclock','window','SSDUX','gauge',body+';return {setTopGauge,setGauge}')(
+    id=>el[id], String,{SSDUX:ux},ux,()=> '');
+  const show=(clock,ms,label='Timer')=>t({id:'test',clock,ms,label,f:.1});
+  show('phase1',10001);
+  if(alerts.length||badge.textContent) return false;
+  show('phase1',10000);
+  if(alerts.join()!=='time-warning'||!badge.textContent||clock.textContent!=='10000') return false;
+  g('test',.1,9999);
+  if(clock.textContent!=='10000')return false;
+  show('phase1',9000,'Rerendered timer');
+  if(alerts.length!==1) return false;
+  g('test',0,0);
+  if(badge.textContent||alerts.length!==1) return false;
+  show(null,9000);
+  if(badge.textContent||alerts.length!==1)return false;
+  paused=true;show('phase2',9000);
+  if(alerts.length!==1)return false;
+  paused=false;g('test',.1,8900);
+  if(alerts.length!==2)return false;
+  t(null);g('test',.1,7000);
+  return alerts.length===2&&top.hidden&&!top.innerHTML;
+}
+ok('10-second warning: exact boundary, one sound per phase, paused and untimed guards',checkTimerWarning());
+
 const scriptMatch = html.match(/<script>\s*\{([\s\S]*?)\}\s*<\/script>/);
 ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
   if (!scriptMatch) return false;

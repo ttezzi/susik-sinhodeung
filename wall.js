@@ -1499,10 +1499,10 @@
     var topG = null;
     if (d.phase === 'setup') {
       who = topBadge + ' · 말 배치 (' + (d.setupStep + 1) + '/' + d.setupTotal + ')';
-      topG = { id: 'wlGauge', f: leftFrac(), ms: msLeft(), label: '말 배치 남은 시간' };
+      topG = { id: 'wlGauge', clock: W.gKey||null, f: leftFrac(), ms: msLeft(), label: '말 배치 남은 시간' };
     } else if (d.phase === 'play') {
       who = topBadge + ' · ' + (d.turn + 1) + '수째';
-      topG = { id: 'wlGauge', f: leftFrac(), ms: msLeft(), label: myTurn ? '내 차례 남은 시간' : '차례 남은 시간' };
+      topG = { id: 'wlGauge', clock: W.gKey||null, f: leftFrac(), ms: msLeft(), label: myTurn ? '내 차례 남은 시간' : '차례 남은 시간' };
     } else {
       who = topBadge + ' · 게임 종료';
     }

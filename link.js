@@ -1098,7 +1098,7 @@
           : single >= 0 ? '내 차례 · 이제 새 색 1개를 골라 두 번 누르세요'
           : '내 차례 · 색을 고르고 놓을 칸을 두 번 누르세요';
         who = (my ? myTitle : name(d.mover) + ' 님 차례' + (S ? ' · 말 ' + d.need + '개' : ' · 기다려 주세요')) + '<small>' + sub + away + '</small>';
-        topG = { id: 'lkGauge', f: leftFrac(), ms: msLeft(), label: my ? '내 차례 남은 시간' : '차례 남은 시간' };
+        topG = { id: 'lkGauge', clock: LK.gKey||null, f: leftFrac(), ms: msLeft(), label: my ? '내 차례 남은 시간' : '차례 남은 시간' };
         if (my) {
           pend = LK.pend;
           draft = LK.draft;
@@ -1123,7 +1123,7 @@
         if (mp) { pf = LK.pf; act = LK.act; draw = !waitAck; }
         else if (LK.solo === 'ai' && d.prover === 'B') { act = LK.aiAct; }
         who = (mp ? (waitAck ? '불가능 선언 도착 · 팝업을 확인하세요' : '증명하세요 · 색마다 선을 이어요') : name(d.prover) + ' 님이 증명하는 중') + '<small>' + sub + ' · ' + name(d.caller) + ' 님이 불가능을 선언' + away + '</small>';
-        topG = { id: 'lkGauge', f: waitAck ? 1 : leftFrac(), ms: waitAck ? curLim() : msLeft(), label: waitAck ? '증명 남은 시간 (확인 후 시작)' : '증명 남은 시간' };
+        topG = { id: 'lkGauge', clock: waitAck?null:(LK.gKey||null), f: waitAck ? 1 : leftFrac(), ms: waitAck ? curLim() : msLeft(), label: waitAck ? '증명 남은 시간 (확인 후 시작)' : '증명 남은 시간' };
         below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, act, mp && !waitAck) + '</div><small class="lktip">' + (mp ? '색을 고른 뒤 그 색 말에서 시작해 칸을 끌거나 하나씩 눌러 선을 이으세요. 양 끝 말을 포함해 6칸 이상이어야 하고(6칸이 안 되면 짝에 이어지지 않아요), 선끼리 겹칠 수 없어요. 하나만 놓인 색은 선 끝에 짝을 놓아요.' : '모든 색을 겹치지 않는 6칸 이상의 선으로 이으면 증명 성공이에요.') + '</small>';
         if (mp) ctrl = waitAck ? '' : proveCtrl(d);
         else if (LK.solo === 'ai' && d.prover === 'B' && LK.aiDonePf) ctrl = '<button type="button" class="ghost" data-lk="aiskip">선 연결 바로 보기</button>';
@@ -1132,7 +1132,7 @@
         if (d.phase === 'pick') {
           var aiWaitNext = LK.solo === 'ai' && d.picker === 'B';
           who = res + '<small>' + sub + ' · ' + (mine(d.picker) ? '다음 라운드의 선공·후공을 고르세요' : aiWaitNext ? '이번 라운드 결과를 확인한 뒤 다음 라운드를 시작하세요' : name(d.picker) + ' 님이 선공·후공을 고르는 중') + away + '</small>';
-          if (!aiWaitNext) topG = { id: 'lkGauge', f: leftFrac(), ms: msLeft(), label: '선후공 선택 남은 시간' };
+          if (!aiWaitNext) topG = { id: 'lkGauge', clock: LK.gKey||null, f: leftFrac(), ms: msLeft(), label: '선후공 선택 남은 시간' };
           if (mine(d.picker)) ctrl = '<button type="button" class="go" data-lk="pkf">선공으로 시작</button><button type="button" class="go" data-lk="pks">후공으로 시작</button>';
           else if (aiWaitNext) ctrl = '<button type="button" class="go" data-lk="ainext">다음 라운드 진행</button>';
         } else {

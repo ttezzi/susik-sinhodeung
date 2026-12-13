@@ -1047,7 +1047,7 @@
     if (d.phase === 'pick') {
       var needMe = d.need.indexOf(me) >= 0;
       who = (needMe ? '비밀 단어 고르기' : S ? '낱말 선택 중' : '다른 사람 선택 대기 중') + '<small>' + sub + '</small>';
-      topG = { id: 'wdGauge', f: leftFrac(), ms: msLeft(), label: '낱말 선택 남은 시간' };
+      topG = { id: 'wdGauge', clock: W.gKey||null, f: leftFrac(), ms: msLeft(), label: '낱말 선택 남은 시간' };
       if (needMe && !form) {
         if (!W.deal.length) form = '<p class="wdnote">낱말 사전을 불러오는 중…</p>';
         else {
@@ -1061,7 +1061,7 @@
       sub += ' · ' + stg;
       if (d.phase === 'hint') {
         who = (setMe ? '힌트 입력 (' + st.s.length + '/' + HMAX + ')' : nm(d.setter) + ' 님이 힌트 선택 중') + '<small>' + sub + '</small>';
-        topG = { id: 'wdGauge', f: leftFrac(), ms: msLeft(), label: '힌트 남은 시간' };
+        topG = { id: 'wdGauge', clock: W.gKey||null, f: leftFrac(), ms: msLeft(), label: '힌트 남은 시간' };
         if (setMe && !form) {
           var hWords = W.hw[d.round + '.' + d.stage] || [], bIdx = bestHintIdx(st.s);
           form = data !== 'ok' ? '<p class="wdnote">낱말 사전을 불러오는 중…</p>'
@@ -1076,7 +1076,7 @@
         var needG = d.need.indexOf(me) >= 0;
         var canPiece = needG && d.pieces && d.pieces[me] > 0 && turn && !turn.usedPiece[me];
         who = (setMe ? '상대가 정답 추리 중' : needG ? nm(d.setter) + ' 님의 단어 맞히기' : S ? '정답 추리 중' : '정답 제출 완료') + '<small>' + sub + '</small>';
-        topG = { id: 'wdGauge', f: leftFrac(), ms: msLeft(), label: '추리 남은 시간' };
+        topG = { id: 'wdGauge', clock: W.gKey||null, f: leftFrac(), ms: msLeft(), label: '추리 남은 시간' };
         if (needG && !form) {
           form = '<div class="wdform"><input id="wdIn" class="namein" data-wdin="guess" maxlength="8" placeholder="정답 입력" autocomplete="off" autocapitalize="off" enterkeyhint="send">'
             + (canPiece && W.usePiece ? '<input id="wdIn2" class="namein" data-wdin="guess" maxlength="8" placeholder="두 번째 답 (피스 1개)" autocomplete="off" autocapitalize="off" enterkeyhint="send">' : '')

@@ -1357,7 +1357,7 @@
 
     var modeTag = O.solo === 'ai' ? ('AI 대전 (' + DIFF[O.diff] + ')') : (O.role === 'S' ? '관전 중' : A.esc(O.rn || '온라인 대전'));
     var topG = (d.phase === 'pick' || d.phase === 'bid')
-      ? { id: 'omGauge', f: leftFrac(), ms: msLeft(), label: d.phase === 'pick' ? '3점 출제 남은 시간' : '비밀 배팅 남은 시간' }
+      ? { id: 'omGauge', clock: O.gKey||null, f: leftFrac(), ms: msLeft(), label: d.phase === 'pick' ? '3점 출제 남은 시간' : '비밀 배팅 남은 시간' }
       : null;
     who = '포인트 오목 · ' + modeTag + ' · ' + (d.round + 1) + 'R';
 

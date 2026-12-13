@@ -698,7 +698,7 @@
     if (d.phase === 'memorize') {
       var readyMe = me >= 0 && !P.rec.m[String(d.round)];
       who = '카드 16장을 기억하세요!' + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 암기 시간 ' + P.memSec + '초</small>';
-      topG = { id: 'pkGauge', f: leftFrac(), ms: msLeft(), label: '암기 남은 시간' };
+      topG = { id: 'pkGauge', clock: P.gKey||null, f: leftFrac(), ms: msLeft(), label: '암기 남은 시간' };
       gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
         return '<div class="pkslot">' + cardFaceHtml(cid, doDeal ? ' pkdeal' : '', '', doDeal ? ('--di:' + i) : '') + '</div>';
       }).join('') + '</div>';
@@ -708,7 +708,7 @@
       var needMe = d.need.indexOf(me) >= 0;
       who = (needMe ? '카드 2장을 고르세요 (' + P.sel.length + '/2)' : S ? '참가자들이 2장을 고르는 중' : '선택 완료 · 다른 사람을 기다리는 중')
         + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 공유 카드 3장 + 내 2장 = 5장 족보</small>';
-      topG = { id: 'pkGauge', f: leftFrac(), ms: msLeft(), label: '카드 선택 남은 시간' };
+      topG = { id: 'pkGauge', clock: P.gKey||null, f: leftFrac(), ms: msLeft(), label: '카드 선택 남은 시간' };
       var myLocked = !needMe && me >= 0 && d.picks[me] ? d.picks[me] : null;
       gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
         var ord = myLocked ? (myLocked.indexOf(i) + 1) : (P.sel.indexOf(i) + 1);
