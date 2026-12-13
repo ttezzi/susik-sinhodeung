@@ -432,10 +432,10 @@ function ok(name, cond, detail) {
   ok('관전 화면의 "다음 문제"로도 다음 판이 시작되고, 늦게 온 사람도 함께 푼다', await padOn(Late) && await padOn(H));
   const sec3 = await H.evaluate(() => window.__secret);
   await until(H, '#msg', /이번 단계를 넘겼어요/, 20000);
-  const skip1 = await rowsOf(H, '#board');
-  ok('단계 시간이 끝나면 그 단계는 빈 줄(?)로 넘어가고 다음 단계를 풀 수 있다', skip1.length >= 1 && skip1[0] === '?r ?r ?r ?r ?r ?r' && await padOn(H), skip1[0]);
+  const blankTimeoutRow = await H.$$eval('#row0 .t', els => els.every(el => !el.textContent && !el.matches('.g,.y,.r')));
+  ok('아무 것도 쓰지 않은 시간 초과는 색 없는 빈 줄로 남고 다음 차례를 풀 수 있다', blankTimeoutRow && await padOn(H));
   await until(H, '#msg', /아무도 못 맞혔어요/, 60000); await until(M, '#msg', /아무도 못 맞혔어요/, 60000);
-  ok('여섯 단계를 모두 넘기면 더 입력할 수 없고 판이 끝난다', !(await padOn(H)) && !(await padOn(M)) && !(await padOn(Late)) && (await rowsOf(H, '#board')).length === 6);
+  ok('여섯 단계를 모두 넘기면 더 입력할 수 없고 판이 끝난다', !(await padOn(H)) && !(await padOn(M)) && !(await padOn(Late)) && await H.$$eval('#board .row .t', els=>els.length===36&&els.every(el=>!el.textContent&&!el.matches('.g,.y,.r'))));
   ok('아무도 못 풀면 관전 화면에 정답만 나온다', (await until(V, '.curtain p', /아무도 못 맞혔어요/, 30000)) && (await txt(V, '.box .code')) === sec3);
   for (const p of [H, M, V, Late]) await p.close();
 

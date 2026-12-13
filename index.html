@@ -36,6 +36,11 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--gold2);outlin
 .tg-tm.low{color:#f0707a}
 .topgauge.tg-urgent .gauge{box-shadow:inset 0 0 0 1px #f0707a;animation:tg-gauge-blink .85s ease-in-out infinite}
 @keyframes tg-gauge-blink{0%,100%{opacity:1}50%{opacity:.38}}
+body:not(.ux-paused) .topgauge.tg-critical{background-color:#341a1f;border-bottom-color:#f0707a;animation:tg-bar-pulse 1s ease-in-out infinite}
+body.tg-critical:not(.ux-paused){background-color:#25141b;animation:tg-page-pulse 1s ease-in-out infinite}
+body.ux-paused .topgauge.tg-urgent .gauge{animation:none}
+@keyframes tg-bar-pulse{0%,100%{background-color:#341a1f}50%{background-color:#57242c}}
+@keyframes tg-page-pulse{0%,100%{background-color:var(--bg)}50%{background-color:#2c161e}}
 .topgauge .gauge{width:100%;margin:0;height:10px}
 .wrap{max-width:600px;margin:0 auto;padding:22px 14px calc(48px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -466,9 +471,6 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 .lesson [role=status]{color:var(--gold2)}
 .lesson button{min-height:43px}
 .mk-acts [data-practice]{white-space:nowrap;min-height:32px}
-.t:is(.g,.y,.r){position:relative}
-.t:is(.g,.y,.r)::after{position:absolute;right:2px;bottom:1px;font:900 clamp(8px,1.9vw,11px)/1 sans-serif}
-.t.g::after{content:"✓"}.t.y::after{content:"↔"}.t.r::after{content:"×"}
 </style>
 </head>
 <body class="home">
@@ -539,7 +541,7 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-13T20:00+09:00">update 20261213-2000</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-13T21:26+09:00">update 20261213-2126</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
@@ -555,7 +557,7 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
     <ul>
       <li>숨은 <b>참인 수식</b>을 6번 안에 맞히면 성공이에요. (<span class="dot" style="background:var(--g)"></span><b>초록 ✓</b> 자리·기호 일치 / <span class="dot" style="background:var(--y)"></span><b>노랑 ↔</b> 다른 자리 / <span class="dot" style="background:var(--r)"></span><b>빨강 ×</b> 없음)</li>
       <li><b>=</b>는 한 번만, 수식은 = 의 한쪽에만 쓰고 반대쪽은 숫자 하나예요. (7+5=12 ○, 12=7+5 ○, 3+4=6+1 ✕)</li>
-      <li>추측은 식이 성립하지 않아도 채점되며, 초록으로 맞힌 칸은 다음 줄에 자동 입력돼요. 4단계 설정 시 1~4단계 문제가 모두 출제돼요.</li>
+      <li>확인을 누르거나 시간이 끝나면 입력한 칸만 채점해요. 빈 칸은 색을 칠하지 않고, 초록으로 맞힌 칸은 다음 줄에 자동 입력돼요. 4단계 설정 시 1~4단계 문제가 모두 출제돼요.</li>
       <li><b>둘이하기</b>는 한 단계 결과가 두 사람이 모두 마쳤을 때 함께 열려요. <b>여러 명이 하기</b>는 적은 횟수 → 짧은 시간 순으로 우승해요.</li>
       <li>키보드 입력 지원: 숫자, + − * / =, ← → 칸 이동, Enter(확인), Backspace(지우기)</li>
     </ul>
@@ -629,13 +631,13 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261213-2000"></script>
-<script src="ux.js?v=20261213-2000"></script>
-<script src="link.js?v=20261213-2000"></script>
-<script src="word.js?v=20261213-2000"></script>
-<script src="poker.js?v=20261213-2000"></script>
-<script src="wall.js?v=20261213-2000"></script>
-<script src="omok.js?v=20261213-2000"></script>
+<script src="net.js?v=20261213-2126"></script>
+<script src="ux.js?v=20261213-2126"></script>
+<script src="link.js?v=20261213-2126"></script>
+<script src="word.js?v=20261213-2126"></script>
+<script src="poker.js?v=20261213-2126"></script>
+<script src="wall.js?v=20261213-2126"></script>
+<script src="omok.js?v=20261213-2126"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -649,6 +651,7 @@ const LENS=[5,6,7,8,9],LIMS=[3,4,5],SOLO_LIMS=[0,1,2,3,4,5],TRIES=6,NAMES=['A','
 const KEYS=['1','2','3','4','5','6','7','8','9','0','+','−','×','÷','='];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let draftTouched=[];
 let L=6,lv=1,soloLim=3,soloStepAt=0,soloKey='',localGid=0,mode='home',streak=0,cur=[],sel=0,dailyMathDate='',dailyMathSaved=null;
 let P=[],turn=0,phase='play',setIdx=0,passTo='play';
 const ON={room:null,R:null,code:'',role:'A',epoch:0,secret:'',guesses:[],res:[],qr:'',status:'',unsub:null,pid:'',oppPid:'',lockCode:'',name:'',go:-1,seenGo:-1,t0:0,tEnd:0,wReq:-1,wEp:-1,wLobby:-1,wT0:0,wEnd:0,ctl:false,made:false,auto:false,ng:0,ngSeen:-1,wPhase:'',lim:3,gKey:'',gAt:0,rn:'',ph:'',left:false,oppLeft:false,awayAt:0,fw:-1,joinAt:0,shownR:0};
@@ -778,15 +781,27 @@ function check(g){
   if(r!==Number(rhs))return '계산이 맞지 않아요 ('+lhs+' = '+r+')';
   return '';
 }
+const isMathTile=x=>typeof x==='string'&&x.length===1&&KEYS.includes(x);
 function score(g,sec){
-  const res=Array(L).fill('r'),cnt={};
-  for(let i=0;i<L;i++){if(g[i]===sec[i])res[i]='g';else cnt[sec[i]]=(cnt[sec[i]]||0)+1}
-  for(let i=0;i<L;i++){if(res[i]!=='g'&&cnt[g[i]]>0){res[i]='y';cnt[g[i]]--}}
+  const res=Array(L).fill('-'),cnt=Object.create(null);
+  for(let i=0;i<L;i++){
+    if(isMathTile(g[i])&&g[i]===sec[i])res[i]='g';
+    else if(sec[i])cnt[sec[i]]=(cnt[sec[i]]||0)+1;
+  }
+  for(let i=0;i<L;i++){
+    if(res[i]==='g'||!isMathTile(g[i]))continue;
+    if(cnt[g[i]]>0){res[i]='y';cnt[g[i]]--}else res[i]='r';
+  }
   return res.join('');
 }
+function mathDraft(){
+  const submitted=cur.some((x,i)=>isMathTile(x)&&draftTouched[i]);
+  const complete=submitted&&cur.every(isMathTile);
+  return cur.map((x,i)=>isMathTile(x)&&(complete||draftTouched[i])?x:'?').join('');
+}
 const allG=r=>r==='g'.repeat(L);
-function keyStates(gs,rs){const ks={},rank={r:1,y:2,g:3};gs.forEach((g,j)=>{const r=rs[j];if(!r)return;[...g].forEach((ch,i)=>{if(!ks[ch]||rank[r[i]]>rank[ks[ch]])ks[ch]=r[i]})});return ks}
-function clearInput(){cur=Array(L).fill('');sel=0}
+function keyStates(gs,rs){const ks={},rank={r:1,y:2,g:3};gs.forEach((g,j)=>{const r=rs[j];if(!r)return;[...g].forEach((ch,i)=>{if(rank[r[i]]&&(!ks[ch]||rank[r[i]]>rank[ks[ch]]))ks[ch]=r[i]})});return ks}
+function clearInput(){cur=Array(L).fill('');draftTouched=Array(L).fill(false);sel=0}
 /* 지금 풀고 있는 판의 추측 기록 [추측들, 결과들] */
 function hist(){
   if(mode==='race')return [RC.guesses,RC.res];
@@ -796,7 +811,7 @@ function hist(){
 /* 이미 초록으로 확인된 칸 */
 function greens(){const [gs,rs]=hist(),k=Array(L).fill('');gs.forEach((g,j)=>{const r=rs[j]||'';for(let i=0;i<L;i++)if(r[i]==='g')k[i]=g[i]});return k}
 /* 다음 줄에 초록 칸을 미리 넣어 둔다 */
-function fillGreens(){cur=greens();const i=cur.findIndex(x=>!x);sel=i<0?0:i}
+function fillGreens(){cur=greens();draftTouched=Array(L).fill(false);const i=cur.findIndex(x=>!x);sel=i<0?0:i}
 
 /* ---------- 그리기 ---------- */
 function renderSettings(){
@@ -810,7 +825,15 @@ function renderSettings(){
   $('lvDesc').textContent=`${L}칸 · ${lv}단계 ${c.name} · 기호 ${c.ops.join(' ')} · 예) ${c.ex}`+(lv>1?` · 1~${lv}단계 출제`:'')+(lv===4?' (7칸 이상)':'')+(mode==='race'||mode==='online'?` · 단계마다 ${curLim}분`:mode==='solo'?(curLim?` · 단계마다 ${curLim}분`:' · 시간 제한 없음'):'')+(guest?' · 방장이 정한 설정':'');
 }
 const SCORE_LABELS={g:'자리 일치',y:'다른 자리',r:'없음'};
-function tilesDone(g,res,lit){let h='';for(let i=0;i<L;i++){const r=res?res[i]:'';h+=`<div class="t ${r||'f wait'}${lit&&r?' lit':''}" ${r?'role="img" aria-label="'+esc(g[i]||'')+' '+SCORE_LABELS[r]+'"':''} style="animation-delay:${i*170}ms">${esc(g[i]||'')}</div>`}return h}
+function tilesDone(g,res,lit){
+  let h='';
+  for(let i=0;i<L;i++){
+    const ch=isMathTile(g[i])?g[i]:'';
+    const v=ch&&SCORE_LABELS[res&&res[i]]?res[i]:'';
+    h+=`<div class="t${v?' '+v:ch?' f wait':''}${lit&&v?' lit':''}"${v?' role="img" aria-label="'+esc(ch)+' '+SCORE_LABELS[v]+'"':''} style="animation-delay:${i*170}ms">${esc(ch)}</div>`;
+  }
+  return h;
+}
 function tilesInput(){let h='';const k=greens();for(let i=0;i<L;i++){const ch=cur[i]||'';h+=`<button type="button" class="t${ch?' f':''}${ch&&k[i]===ch?' pre':''}${i===sel?' sel':''}" data-cell="${i}" aria-label="${i+1}번 칸">${esc(ch)}</button>`}return h}
 function tilesEmpty(){return '<div class="t"></div>'.repeat(L)}
 function boardRows(gs,rs,inputOn,lastRow){
@@ -1475,10 +1498,12 @@ function clearReveal(){
   revSfx.forEach(clearTimeout);revSfx=[];
   revHoldKey='';
 }
-function playRowFlip(n){
+function playRowFlip(str){
   revSfx.forEach(clearTimeout);revSfx=[];
   if(!window.SSDUX)return;
-  for(let i=0;i<n;i++)revSfx.push(setTimeout(()=>{if(window.SSDUX)SSDUX.sfx('tap')},i*170+150));
+  for(let i=0;i<str.length;i++)if(isMathTile(str[i])){
+    revSfx.push(setTimeout(()=>{if(window.SSDUX)SSDUX.sfx('tap')},i*170+150));
+  }
 }
 function holdMathReveal(key,onDone){
   if(revT){clearTimeout(revT);revT=null}
@@ -1695,7 +1720,7 @@ function openDailyPop(){
   });
 }
 function shake(){const row=$('row'+(inputPhase()==='set'?0:(mode==='race'?RC.guesses.length:mode==='online'?ON.guesses.length:P[turn].g.length)));if(row){row.classList.remove('shake');void row.offsetWidth;row.classList.add('shake')}}
-function submitLocal(str){
+function submitLocal(str,timedOut=false){
   if(phase==='set'){
     P[setIdx].secret=str;clearInput();say('');
     if(setIdx===0){setIdx=1;turn=1;passTo='set'}else{turn=0;passTo='play'}
@@ -1704,7 +1729,7 @@ function submitLocal(str){
   const p=P[turn],tgt=mode==='solo'?p.secret:P[1-turn].secret,res=score(str,tgt);
   p.g.push(str);p.r.push(res);clearInput();if(mode==='solo')fillGreens();
   const rowIdx=p.g.length-1;
-  playRowFlip(L);
+  playRowFlip(str);
   if(mode==='solo'){
     const sKey=soloKey;
     if(allG(res)){
@@ -1717,7 +1742,7 @@ function submitLocal(str){
       const ans=p.secret;
       holdMathReveal(sKey,()=>{say(`아쉬워요. 정답은 ${ans}`,'bad');render()});
       say('신호 확인 중…');
-    }else{soloStepAt=soloLim?Date.now():0;say('')}
+    }else{soloStepAt=soloLim?Date.now():0;say(timedOut?mathTimeoutText(str):'',timedOut?'bad':'')}
   }else{
     const aw=P[0].r.some(allG),bw=P[1].r.some(allG);
     if(turn===0){
@@ -1740,22 +1765,23 @@ function press(k){
   if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
   const ph=inputPhase();if(!ph)return;
   if(k==='ok'){
-    const str=cur.join('');
-    // 내 수식을 정할 때만 참인 식인지 검사한다. 맞히는 추측은 식이 성립하지 않아도 되고, 신호등과 정답 여부만 본다
-    const err=cur.some(x=>!x)?'칸을 모두 채워 주세요':(ph==='set'?check(str):'');
+    const str=ph==='set'?cur.join(''):mathDraft();
+    // 출제할 때만 수식의 완성과 계산을 검증한다. 추측은 적은 칸만 채점한다.
+    const err=ph==='set'?(cur.some(x=>!x)?'칸을 모두 채워 주세요':check(str))
+      :(!Array.from(str).some(isMathTile)?'채점할 숫자나 기호를 먼저 입력해 주세요':'');
     if(err){say(err,'bad');shake();return}
     if(window.SSDUX)SSDUX.sfx('card');
     if(mode==='race')rcSubmit(str);else if(mode==='online')submitOnline(str);else submitLocal(str);
     return;
   }
   if(window.SSDUX)SSDUX.sfx('tap');
-  if(k==='del'){if(cur[sel])cur[sel]='';else if(sel>0){sel--;cur[sel]=''}say('')}
+  if(k==='del'){if(cur[sel]){cur[sel]='';draftTouched[sel]=false}else if(sel>0){sel--;cur[sel]='';draftTouched[sel]=false}say('')}
   else if(k==='clr'){if(ph==='play')fillGreens();else clearInput();say('')}
   else if(k==='left'){sel=Math.max(0,sel-1)}
   else if(k==='right'){sel=Math.min(L-1,sel+1)}
   else{
     if(OPS.includes(k)&&!LV[lv].ops.includes(k))return;
-    cur[sel]=k;
+    cur[sel]=k;draftTouched[sel]=true;
     let nx=-1;for(let i=sel+1;i<L;i++)if(!cur[i]){nx=i;break}
     if(nx<0)for(let i=0;i<L;i++)if(!cur[i]){nx=i;break}
     sel=nx<0?Math.min(L-1,sel+1):nx;
@@ -1868,7 +1894,7 @@ function scoreOppGuesses(){
   const o=opp();
   if(!o||!ON.secret||(+o.epoch||0)!==ON.epoch)return false;
   const og=strs(o.guesses,TRIES);let ch=false;
-  while(ON.res.length<og.length){const g=og[ON.res.length];ON.res.push(g.length===L?score(g,ON.secret):'r'.repeat(L));ch=true}
+  while(ON.res.length<og.length){const g=og[ON.res.length];ON.res.push(score(g,ON.secret));ch=true}
   return ch;
 }
 function tick(){
@@ -1907,7 +1933,7 @@ function tick(){
   if(d.phase==='play'||d.phase==='end'){
     const rLen=d.myR?d.myR.length:0;
     if(ON.shownR<0)ON.shownR=rLen;
-    else if(rLen>ON.shownR){ON.shownR=rLen;revRow=rLen-1;playRowFlip(L)}
+    else if(rLen>ON.shownR){ON.shownR=rLen;revRow=rLen-1;playRowFlip(d.myG[revRow]||'')}
   }
   const endKey=`on-${ON.code}-${ON.epoch}`;
   if(d.phase==='end'){
@@ -1940,28 +1966,35 @@ function syncOnlineTimer(d){
 const dRem=()=>ON.gAt?Math.max(0,limMs(ON.lim)-(Date.now()-ON.gAt)):limMs(ON.lim);
 const dLeft=()=>ON.gAt?Math.max(0,1-(Date.now()-ON.gAt)/limMs(ON.lim)):1;
 const gauge=(id,f)=>`<span class="gauge${f<.2?' low':''}" id="${id}"><i style="width:${(f*100).toFixed(1)}%"></i></span>`;
-let topClockKey=null,topClockWarned=false;
+let topClockKey=null,topClockLastSecond=Infinity;
+function clearClockWarning(tg){
+  tg.classList.remove('tg-urgent','tg-critical');
+  document.body.classList.remove('tg-critical');
+}
 function setGauge(id,f,ms){
   const g=$(id);if(!g)return;
   g.classList.toggle('low',f<.2);
   if(g.firstChild)g.firstChild.style.width=(f*100).toFixed(1)+'%';
   if(typeof ms==='number'){
-    const tm=$('tgTime'),tg=$('topGauge');
-    if(tm){tm.textContent=dclock(Math.ceil(ms/1000)*1000);tm.classList.toggle('low',f<.2)}
+    const tm=$('tgTime'),tg=$('topGauge'),second=Math.ceil(ms/1000);
+    if(tm){tm.textContent=dclock(second*1000);tm.classList.toggle('low',f<.2)}
     if(!tg||tg.hidden||!g.parentElement||g.parentElement.parentElement!==tg)return;
-    const active=topClockKey!==null&&ms>0;
+    const active=topClockKey!==null&&ms>0&&!(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused());
+    const critical=active&&ms<=10000;
     tg.classList.toggle('tg-urgent',active&&ms<=20000);
-    if(active&&ms<=10000&&!topClockWarned&&!(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())){
-      topClockWarned=true;
-      if(window.SSDUX)SSDUX.sfx('time-warning');
+    tg.classList.toggle('tg-critical',critical);
+    document.body.classList.toggle('tg-critical',critical);
+    // Play once per displayed second; do not replay a second after re-render or pause.
+    if(critical&&second<topClockLastSecond&&window.SSDUX){
+      topClockLastSecond=second;SSDUX.sfx('time-warning');
     }
   }
 }
 function setTopGauge(g){
   const tg=$('topGauge');if(!tg)return;
-  if(!g){tg.hidden=true;tg.innerHTML='';tg.dataset.k='';topClockKey=null;topClockWarned=false;tg.classList.remove('tg-urgent');return}
+  if(!g){tg.hidden=true;tg.innerHTML='';tg.dataset.k='';topClockKey=null;topClockLastSecond=Infinity;clearClockWarning(tg);return}
   const clock=g.clock==null?null:g.id+'|'+g.clock;
-  if(clock!==topClockKey){topClockKey=clock;topClockWarned=false}
+  if(clock!==topClockKey){topClockKey=clock;topClockLastSecond=Infinity}
   const key=g.id+'|'+g.label;
   if(tg.dataset.k!==key){
     tg.dataset.k=key;
@@ -1975,10 +2008,7 @@ setInterval(()=>{
   if(mode==='solo'&&phase==='play'&&soloLim&&soloStepAt){
     setGauge('sGauge',soloLeft(),soloRem());
     if(Date.now()-soloStepAt>=limMs(soloLim)){
-      const p=P[0];p.g.push('?'.repeat(L));p.r.push('r'.repeat(L));clearInput();fillGreens();
-      if(p.g.length>=TRIES){phase='end';soloStepAt=0;streak=0;say(`시간이 끝났어요. 정답은 ${p.secret}`,'bad')}
-      else{soloStepAt=Date.now();say('시간이 끝나 이번 단계를 넘겼어요','bad')}
-      save();saveSolo();render(p.g.length-1);
+      submitLocal(mathDraft(),true);
     }
     return;
   }
@@ -1998,7 +2028,7 @@ setInterval(()=>{
   // 단계 시간이 끝났다: 수식을 못 정했으면 컴퓨터가 정해 주고, 추측을 못 했으면 이번 차례를 넘긴다
   const d=derive();
   if(d.phase==='set'){ON.secret=gen()||'';if(ON.secret){scoreOppGuesses();clearInput();say('시간이 끝나 컴퓨터가 내 수식을 정했어요');syncOnlineTimer(derive());push();render()}}
-  else if(d.phase==='play'&&d.myTurn){ON.guesses.push('?'.repeat(L));clearInput();say('시간이 끝나 이번 차례를 넘겼어요');syncOnlineTimer(derive());push();render(ON.guesses.length-1)}
+  else if(d.phase==='play'&&d.myTurn)submitOnline(mathDraft(),true);
 },250);
 async function getRoom(){
   if(!ON.room&&window.SSDRoom){
@@ -2075,12 +2105,13 @@ function onlineNewGame(){
   if((!o||ON.oppAway)&&ON.role==='A'){ON.oppPid='';ON.lastOpp=null;ON.oppAway=false} // 상대가 나갔으면 새 사람을 받을 수 있게 고정을 푼다
   resetOnline(Math.max(ON.epoch,o?+o.epoch||0:0)+1);say('새 게임을 시작했어요');push();render();
 }
-function submitOnline(str){
+function mathTimeoutText(str){return Array.from(str).some(isMathTile)?'시간이 끝나 입력한 칸만 채점했어요':'시간이 끝나 이번 단계를 넘겼어요'}
+function submitOnline(str,timedOut=false){
   const d=derive();
   if(d.phase==='set'){ON.secret=str;scoreOppGuesses();clearInput();say('');syncOnlineTimer(derive());push();render();return}
-  if(d.phase==='play'&&d.myTurn){ON.guesses.push(str);clearInput();say(ON.role==='A'?'상대가 이번 단계를 마치면 결과가 열려요':'상대 폰에서 채점 중…');syncOnlineTimer(derive());push();render(ON.guesses.length-1)}
+  if(d.phase==='play'&&d.myTurn){ON.guesses.push(str);clearInput();say(timedOut?mathTimeoutText(str):ON.role==='A'?'상대가 이번 단계를 마치면 결과가 열려요':'상대 폰에서 채점 중…');syncOnlineTimer(derive());push();render(ON.guesses.length-1)}
 }
-const okRes=r=>/^[gyr]+$/.test(r||'')?r:'';
+const okRes=r=>/^[gyr-]+$/.test(r||'')?r:'';
 function watchPanel(name,sub,gs,rs){
   let h=`<div class="wp"><p class="who">${name}의 추측<small>${sub}</small></p><div class="board">`; // name은 이미 esc 처리된 값
   for(let r=0;r<TRIES;r++)h+='<div class="row">'+(r<gs.length?tilesDone(gs[r],okRes(rs[r]),false):tilesEmpty())+'</div>';
@@ -2222,7 +2253,7 @@ function rcRestore(t){
   RC.pid=typeof t.pid==='string'?t.pid:'';RC.name=typeof t.name==='string'?t.name.slice(0,8):'';
   RC.round=+t.round||0;RC.seed=+t.seed||0;RC.phase=t.phase==='run'?'run':'lobby';RC.startAt=+t.startAt||0;
   RC.secret=RC.round&&RC.seed?gen(seeded(RC.seed))||'':'';
-  RC.guesses=strs(t.guesses,TRIES);RC.res=RC.guesses.map(g=>g.length===L&&RC.secret?score(g,RC.secret):'r'.repeat(L));
+  RC.guesses=strs(t.guesses,TRIES);RC.res=RC.guesses.map(g=>RC.secret?score(g,RC.secret):'-'.repeat(L));
   RC.done=typeof t.done==='number'?t.done:null;RC.out=!!t.out;RC.wait=!!t.wait;RC.skip=typeof t.skip==='number'?t.skip:-1;RC.pausedAt=+t.pausedAt||0;RC.stepAt=+t.stepAt||0;RC.max=Math.max(2,Math.min(8,+t.max||8));RC.rn=typeof t.rn==='string'?t.rn:'';RC.ph=typeof t.ph==='string'?t.ph:'';RC.ok=pids(t.ok);RC.okSeen=pids(t.okSeen);RC.ht=+t.ht||1;RC.htSeen=+t.htSeen||1;if(LIMS.includes(t.limit))RC.limit=t.limit;RC.timeUp=!!t.timeUp;
   clearInput();if(RC.guesses.length)fillGreens();
 }
@@ -2346,21 +2377,21 @@ function rcSettings(){
   if(!RC.host){renderSettings();return}
   RC.phase='lobby';say(`${L}칸 · ${lv}단계 · 단계마다 ${RC.limit}분`);rcPush();render();
 }
-function rcSubmit(str){
+function rcSubmit(str,timedOut=false){
   if(!rcCan(rcView()))return;
   const r=score(str,RC.secret);
   RC.guesses.push(str);RC.res.push(r);
   RC.stepAt=Date.now();
   const rowIdx=RC.guesses.length-1;
-  playRowFlip(L);
+  playRowFlip(str);
   if(allG(r)){
     RC.done=Date.now()-RC.startAt;
     const rKey=`rc-${RC.code}-${RC.round}`;
     holdMathReveal(rKey,()=>{rcSay(rcView());render()});
     fillGreens();say('신호 확인 중…');rcPush();render(rowIdx);return;
   }
-  if(RC.guesses.length>=TRIES)RC.out=true;
-  fillGreens();say('');rcSay(rcView());rcPush();render(rowIdx);
+  if(RC.guesses.length>=TRIES){RC.out=true;RC.timeUp=timedOut}
+  fillGreens();say(timedOut?mathTimeoutText(str):'',timedOut?'bad':'');rcSay(rcView());rcPush();render(rowIdx);
 }
 function rcSay(v){
   if(RC.view||RC.wait)return;
@@ -2443,11 +2474,9 @@ function rcTimer(){
     if(v.phase!==RC.lastPhase){rcSay(v);rcPush();render();return}
     if(v.phase!=='run')return;
     const st=rcSt(),now=rcNow(),cd=now<st;
-    // 단계 시간이 끝나면 그 단계는 빈 줄로 넘어간다(기회 한 번을 쓴 것으로 친다)
+    // 제한시간에 도달하면 써 둔 칸을 채점하고 빈 칸은 건너뛴다.
     if(!RC.view&&!RC.wait&&!cd&&!RC.pausedAt&&RC.round===v.h.round&&RC.done===null&&!RC.out&&RC.stepAt&&now-RC.stepAt>=v.lim){
-      RC.guesses.push('?'.repeat(L));RC.res.push('r'.repeat(L));RC.stepAt=Date.now();
-      if(RC.guesses.length>=TRIES){RC.out=true;RC.timeUp=true}
-      fillGreens();say('시간이 끝나 이번 단계를 넘겼어요','bad');rcSay(rcView());rcPush();render(RC.guesses.length-1);return;
+      rcSubmit(mathDraft(),true);return;
     }
     if(cd!==RC.cd){render();return}
     const el=$('rcTime');if(el)el.textContent=cd?String(Math.ceil((st-now)/1000)):clock(now-st);
@@ -2576,7 +2605,7 @@ const n=v.all.length;
   }else if(RC.view){
     if(v.phase==='run'){
       board=`<div class="curtain"><p>${pz?'시간을 멈췄어요':cd?'곧 시작해요':'진행 시간'}</p><div class="bigt" id="rcTime">${tnow}</div><small>${v.inR.length}명 도전 중 · 우승자가 정해지면 풀이 과정을 보여 줘요</small><button type="button" class="${pz?'go':'ghost'}" data-act="rcpause">${pz?'다시 시작':'시간 멈춤'}</button></div>`;
-      if(!cd)topG={id:'rcGauge',clock:'all:'+v.h.round,f:rcAllLeft(v),ms:rcAllRem(v),label:'전체 남은 시간'};
+      if(!cd)topG={id:'rcGauge',clock:pz?null:'all:'+v.h.round,f:rcAllLeft(v),ms:rcAllRem(v),label:'전체 남은 시간'};
     }else{
       const w=v.winner,sec=RC.secret;
       const others=v.all.filter(p=>!p.wait&&(!w||p.pid!==w.pid));
@@ -2584,7 +2613,7 @@ const n=v.all.length;
       const list=`<div class="pl">${v.rank.slice(1).concat(others.filter(p=>p.done===null)).map(line).join('')}</div>`;
       if(w){
         who=`${avHtml(w.av,w.name,'sm')}${esc(w.name)} 우승!<small>${w.tries}번 만에 · ${fmt(w.done)} · 정답 ${esc(sec)}</small>`;
-        const rows=w.gs.map(g=>`<div class="row">${tilesDone(g,g.length===L&&sec?score(g,sec):'',false)}</div>`).join('');
+        const rows=w.gs.map(g=>`<div class="row">${tilesDone(g,sec?score(g,sec):'',false)}</div>`).join('');
         board=`<div class="wsteps">${rows}</div>${list}<div class="ctrl"><button type="button" class="go" data-act="${RC.host?'rcnext':'rcreq'}">다음 문제</button></div>`;
       }else{
         board=`<div class="curtain"><p>아무도 못 맞혔어요</p><div class="code">${esc(sec)}</div><small>정답</small><button type="button" class="go" data-act="${RC.host?'rcnext':'rcreq'}">다음 문제</button></div>${list}`;

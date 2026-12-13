@@ -24,42 +24,61 @@ function ok(name, cond, detail) {
 console.log('=== 1단계: 정적 · 빌드 무결성 검수 ===');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 function checkTimerWarning() {
-  const body = html.slice(html.indexOf('let topClockKey='), html.indexOf('setInterval(()=>{', html.indexOf('let topClockKey=')));
-  const noop=()=>{}, alerts=[], classes=new Set();
-  const top={hidden:true,dataset:{},classList:{toggle:(k,v)=>v?classes.add(k):classes.delete(k),remove:k=>classes.delete(k)}};
+  const i=html.indexOf('let topClockKey='),src=html.slice(i,html.indexOf('setInterval(()=>{',i));
+  const noop=()=>{}, alerts=[], classes=new Set(), bodyClasses=new Set();
+  const cl=set=>({toggle:(k,v)=>v?set.add(k):set.delete(k),remove:(...keys)=>keys.forEach(k=>set.delete(k))});
+  const top={hidden:true,dataset:{},classList:cl(classes)};
   const bar={parentElement:{parentElement:top},firstChild:{style:{}},classList:{toggle:noop}};
-  const clock={classList:{toggle:noop},textContent:''};
-  const el={topGauge:top,tgTime:clock,test:bar};
+  const clock={classList:{toggle:noop},textContent:''},el={topGauge:top,tgTime:clock,test:bar};
   let paused=false;
   const ux={sfx:k=>alerts.push(k),isPaused:()=>paused};
-  const {setTopGauge:t,setGauge:g}=new Function('$','dclock','window','SSDUX','gauge',body+';return {setTopGauge,setGauge}')(
-    id=>el[id], String,{SSDUX:ux},ux,()=> '');
+  const {setTopGauge:t,setGauge:g}=new Function('$','dclock','window','SSDUX','gauge','document',src+';return {setTopGauge,setGauge}')(
+    id=>el[id],String,{SSDUX:ux},ux,()=>'',{body:{classList:cl(bodyClasses)}});
   const show=(clock,ms,label='Timer')=>t({id:'test',clock,ms,label,f:.1});
   show('phase1',20001);
-  if(alerts.length||classes.has('tg-urgent')) return false;
+  if(alerts.length||classes.has('tg-urgent'))return false;
   show('phase1',20000);
-  if(alerts.length||!classes.has('tg-urgent')||top.innerHTML.includes('tgWarning')) return false;
+  if(alerts.length||!classes.has('tg-urgent')||top.innerHTML.includes('tgWarning'))return false;
   show('phase1',10001);
-  if(alerts.length||!classes.has('tg-urgent'))return false;
+  if(alerts.length||classes.has('tg-critical')||bodyClasses.size)return false;
   show('phase1',10000);
-  if(alerts.join()!=='time-warning'||!classes.has('tg-urgent')||clock.textContent!=='10000') return false;
+  if(alerts.join()!=='time-warning'||!classes.has('tg-critical')||!bodyClasses.has('tg-critical'))return false;
   g('test',.1,9999);
-  if(clock.textContent!=='10000')return false;
+  if(alerts.length!==1||clock.textContent!=='10000')return false;
   show('phase1',9000,'Rerendered timer');
-  if(alerts.length!==1) return false;
-  g('test',0,0);
-  if(classes.has('tg-urgent')||alerts.length!==1) return false;
-  show(null,9000);
-  if(classes.has('tg-urgent')||alerts.length!==1)return false;
-  paused=true;show('phase2',9000);
-  if(alerts.length!==1)return false;
-  paused=false;g('test',.1,8900);
   if(alerts.length!==2)return false;
+  paused=true;g('test',.1,8000);
+  if(alerts.length!==2||bodyClasses.size)return false;
+  paused=false;g('test',.1,8999);
+  if(alerts.length!==2)return false;
+  for(let ms=8000;ms>0;ms-=1000){g('test',.1,ms);g('test',.1,ms-1);}
+  if(alerts.length!==10||clock.textContent!=='1000')return false;
+  g('test',0,0);
+  if(classes.size||bodyClasses.size||alerts.length!==10)return false;
+  show(null,9000);
+  if(classes.size||bodyClasses.size||alerts.length!==10)return false;
+  show('phase2',9000);
+  if(alerts.length!==11)return false;
   t(null);g('test',.1,7000);
-  return alerts.length===2&&top.hidden&&!top.innerHTML;
+  const match=(name,needle)=>fs.readFileSync(path.join(root,name),'utf8').includes(needle);
+  return alerts.length===11&&top.hidden&&!top.innerHTML&&!classes.size&&!bodyClasses.size
+    && ['link','word','poker','wall','omok'].every((g,i)=>match(g+'.js',"id: '"+['lk','wd','pk','wl','om'][i]+"Gauge', clock:"))
+    && html.includes('@media (prefers-reduced-motion:reduce)')&&html.includes('@keyframes tg-page-pulse');
 }
-ok('20-second gauge blink, 10-second sound, one sound per phase, paused and untimed guards',checkTimerWarning());
-
+ok('공통 타이머: 20초 게이지, 10초부터 매초 경고음과 상단바·배경 점멸, 일시정지 및 해제',checkTimerWarning());
+function checkPartialMath(){
+  const a=html.indexOf('const isMathTile='), b=html.indexOf('function clearInput()',a);
+  const c=html.indexOf('const SCORE_LABELS='),d=html.indexOf('function tilesInput()',c);
+  const run=new Function('KEYS','L','cur','draftTouched','esc',html.slice(a,b)+html.slice(c,d)+';return {score,mathDraft,tilesDone,keyStates,allG}');
+  const x=run('0123456789+-×÷='.split(''),6,['1','','','+','','4'],[false,false,false,true,false,true],String);
+  const exact=x.score('1+3=04','1+3=04'),partial=x.score('1?+?04','1+3=04');
+  const tile=x.tilesDone('1?+?04',partial,true);
+  return exact==='gggggg'&&partial==='g-y-gg'&&x.score('??????','1+3=04')==='------'
+    &&x.score('?++???','1+3=04')==='-gr---'&&x.mathDraft()==='???+?4'
+    &&(tile.match(/role="img"/g)||[]).length===4&&!tile.includes('?')&&!tile.includes('undefined')
+    &&(!x.keyStates(['1?+?04'],[partial])['?'])&&!x.allG(partial)&&!html.includes('.t.g::after{content:');
+}
+ok('수식신호등 입력된 칸만 채점: 빈 칸과 이전 확정 자동입력은 제외, 안내 아이콘 제거',checkPartialMath());
 const scriptMatch = html.match(/<script>\s*\{([\s\S]*?)\}\s*<\/script>/);
 ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
   if (!scriptMatch) return false;
