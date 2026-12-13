@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* 자동 검수(QA) 스크립트:
    1. 정적 검사: HTML/JS 문법, 로컬 스크립트 파일 존재 및 캐시 버전 쿼리(?v=) 일치 확인
-   2. 규칙 단위 검사: 컬러링크(tests/link-rules.js), 연관단어(tests/word-rules.js)
+   2. 규칙 단위 검사: 컬러링크(tests/link-rules.js), 히든워드(tests/word-rules.js)
    3. 수식신호등 출제 검수: 1~4단계 누적 출제, 결정론, 식 유효성, 다양성
    4. UI·흐름 스모크 검수: 컬러링크 AI 대전(선공/후공·9×9·다양한 맵) 및 퍼즐 모드 실동작 확인 */
 const fs = require('fs');
@@ -25,29 +25,32 @@ console.log('=== 1단계: 정적 · 빌드 무결성 검수 ===');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 function checkTimerWarning() {
   const body = html.slice(html.indexOf('let topClockKey='), html.indexOf('setInterval(()=>{', html.indexOf('let topClockKey=')));
-  const noop=()=>{}, container={}, alerts=[];
-  const bar={parentElement:container,firstChild:{style:{}},classList:{toggle:noop}};
-  const badge={parentElement:container,textContent:''};
+  const noop=()=>{}, alerts=[], classes=new Set();
+  const top={hidden:true,dataset:{},classList:{toggle:(k,v)=>v?classes.add(k):classes.delete(k),remove:k=>classes.delete(k)}};
+  const bar={parentElement:{parentElement:top},firstChild:{style:{}},classList:{toggle:noop}};
   const clock={classList:{toggle:noop},textContent:''};
-  const top={hidden:true,dataset:{},classList:{toggle:noop,remove:noop}};
-  const el={topGauge:top,tgTime:clock,tgWarning:badge,test:bar};
+  const el={topGauge:top,tgTime:clock,test:bar};
   let paused=false;
   const ux={sfx:k=>alerts.push(k),isPaused:()=>paused};
   const {setTopGauge:t,setGauge:g}=new Function('$','dclock','window','SSDUX','gauge',body+';return {setTopGauge,setGauge}')(
     id=>el[id], String,{SSDUX:ux},ux,()=> '');
   const show=(clock,ms,label='Timer')=>t({id:'test',clock,ms,label,f:.1});
+  show('phase1',20001);
+  if(alerts.length||classes.has('tg-urgent')) return false;
+  show('phase1',20000);
+  if(alerts.length||!classes.has('tg-urgent')||top.innerHTML.includes('tgWarning')) return false;
   show('phase1',10001);
-  if(alerts.length||badge.textContent) return false;
+  if(alerts.length||!classes.has('tg-urgent'))return false;
   show('phase1',10000);
-  if(alerts.join()!=='time-warning'||!badge.textContent||clock.textContent!=='10000') return false;
+  if(alerts.join()!=='time-warning'||!classes.has('tg-urgent')||clock.textContent!=='10000') return false;
   g('test',.1,9999);
   if(clock.textContent!=='10000')return false;
   show('phase1',9000,'Rerendered timer');
   if(alerts.length!==1) return false;
   g('test',0,0);
-  if(badge.textContent||alerts.length!==1) return false;
+  if(classes.has('tg-urgent')||alerts.length!==1) return false;
   show(null,9000);
-  if(badge.textContent||alerts.length!==1)return false;
+  if(classes.has('tg-urgent')||alerts.length!==1)return false;
   paused=true;show('phase2',9000);
   if(alerts.length!==1)return false;
   paused=false;g('test',.1,8900);
@@ -55,7 +58,7 @@ function checkTimerWarning() {
   t(null);g('test',.1,7000);
   return alerts.length===2&&top.hidden&&!top.innerHTML;
 }
-ok('10-second warning: exact boundary, one sound per phase, paused and untimed guards',checkTimerWarning());
+ok('20-second gauge blink, 10-second sound, one sound per phase, paused and untimed guards',checkTimerWarning());
 
 const scriptMatch = html.match(/<script>\s*\{([\s\S]*?)\}\s*<\/script>/);
 ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
@@ -256,7 +259,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
 
   await SSDLink.leave();
 
-  // 연관단어 AI 대전 모듈 로드 및 실전 진행(선택 → 힌트 → AI 추리 → 채점 → 새로고침 복구) 검증
+  // 히든워드 AI 대전 모듈 로드 및 실전 진행(선택 → 힌트 → AI 추리 → 채점 → 새로고침 복구) 검증
   let wdClick = null;
   const origAdd = global.document.addEventListener;
   global.document.addEventListener = (ev, fn) => { if (ev === 'click') wdClick = fn; };
@@ -269,7 +272,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   global.document.addEventListener = origAdd;
   ok('SSDWord.startSolo 함수가 정상 노출되어 있다', typeof SSDWord.startSolo === 'function');
 
-  // 연관단어 UI/흐름 실제 초기화 + 진행 상태·공개 힌트·새로고침 복구 동작 검수
+  // 히든워드 UI/흐름 실제 초기화 + 진행 상태·공개 힌트·새로고침 복구 동작 검수
   let wdPaint = null;
   SSDWord.init({
     paint: (who, board, ctrl, info) => { wdPaint = { who, board, ctrl, info }; },
@@ -293,16 +296,18 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     myName: () => '검수자',
     leaveOthers: async () => {}
   });
+  window.__wdDeal = ['바다','나무','학교','병원','겨울'];
   await SSDWord.startSolo({ max: 3, diff: 'normal', lim: 3 });
   await new Promise(r => setTimeout(r, 80));
   ok('일상 연상 힌트는 중간 이상 점수로 반영되고 즉시 공개 기준은 95점이다',
     SSDWord.rules.score('우산','비') >= 60 && SSDWord.rules.score('도서관','김밥') < 20 && SSDWord.rules.CUT === 95);
+  delete window.__wdDeal;
   const wdPk1 = SSDWord.peek();
   const wdUiPickOk = wdPk1.phase === 'pick'
-    && wdPaint.info.includes('연관단어') && wdPaint.ctrl.includes('그만하기')
+    && wdPaint.info.includes('히든워드') && wdPaint.ctrl.includes('그만하기')
     && !/wdSteps|wdRole|wdLast|wdguide|wdhelp/.test(wdPaint.board)
     && (els.wdForm.innerHTML.match(/data-wd="pick"/g)||[]).length===5;
-  ok('연관단어 선택 화면에 중복 안내 없이 단어 5개와 그만하기가 표시된다', wdUiPickOk);
+  ok('히든워드 선택 화면에 중복 안내 없이 단어 5개와 그만하기가 표시된다', wdUiPickOk);
 
   // 1번 낱말 선택 → 내 출제(힌트) 단계 진입 → 힌트 1개 제출 → 그만 내기 → 공개된 힌트 보드 확인
   const fireWd = (a, ds = {}) => wdClick && wdClick({ target: { closest: () => ({ dataset: Object.assign({ wd: a }, ds), disabled: false }) } });
@@ -313,25 +318,29 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && els.wdSecret.innerHTML.includes(wdPk2.sec[0]) && els.wdForm.innerHTML.includes('data-wdin="hint"');
   ok('내가 출제자일 때 내 비밀 단어와 힌트 입력 칸이 보인다', wdHintRoleOk);
 
-  const hintCand = SSDWord.rules.pool().find(w=>SSDWord.rules.score(wdPk2.sec[0],w)<95);
+  const hintCand = '파도';
   els.wdIn = Object.assign(mkEl('wdIn'), { value: hintCand, dataset: { wdin: 'hint' } });
   fireWd('hint');
-  ok('힌트 입력 중에는 점수와 공개 예정 단어를 확인할 수 있다',
-    els.wdEndBar.innerHTML.includes(hintCand) && els.wdLive.innerHTML.includes('wdhb'));
-  fireWd('hend');
-  ok('추리 중 공개 힌트는 한 번만 보인다', SSDWord.peek().phase==='guess'
-    && els.wdLive.innerHTML.includes('wdbar') && els.wdLive.innerHTML.split(hintCand).length===2);
+  const wdStage1 = JSON.parse(store['ssd-wd-solo']).rec.h['0.0'];
+  ok('95% 미만 힌트 단어는 즉시 공개되며 출제자는 힌트를 계속 입력할 수 있다',
+    wdStage1.words[0] === hintCand && !wdStage1.end && els.wdLive.innerHTML.includes(hintCand)
+    && els.wdLive.innerHTML.includes('wdbar') && els.wdEndBar.innerHTML.includes('10개') && !els.wdEndBar.innerHTML.includes('data-wd="hend"'));
+  const stopCand = '해양';
+  els.wdIn.value = stopCand;
+  fireWd('hint');
+  ok('95% 이상에서 추리로 전환해도 먼저 공개한 힌트를 한 번만 표시한다', SSDWord.peek().phase==='guess'
+    && els.wdLive.innerHTML.includes(stopCand) && els.wdLive.innerHTML.split(hintCand).length===2);
   const wdSrcCheck = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
-  ok('연관단어 규칙은 하단 탭에 모으고 채점 팝업과 입력창 부분 갱신은 유지한다',
-    html.includes('data-rtab="word">연관단어') && html.includes('피스 2개')
+  ok('히든워드 규칙은 하단 탭에 모으고 채점 팝업과 입력창 부분 갱신은 유지한다',
+    html.includes('data-rtab="word">히든워드') && html.includes('피스 2개')
     && wdSrcCheck.includes('data-wd="resok"') && !wdSrcCheck.includes('data-wd="help"')
     && wdSrcCheck.includes('id="wdEndBar"') && wdSrcCheck.includes('wdmisses')
     && wdSrcCheck.includes('ph-guess') && wdSrcCheck.includes('wdst-tag'));
 
-  // 연관단어 AI 대전 새로고침 복구(ssd-wd-solo -> boot) 검증
+  // 히든워드 AI 대전 새로고침 복구(ssd-wd-solo -> boot) 검증
   const savedWd = store['ssd-wd-solo'];
   const bootedWd = !!savedWd && SSDWord.boot() && ['hint', 'guess', 'pick'].includes(SSDWord.peek().phase);
-  ok('연관단어 혼자하기(AI 대전) 새로고침 시 이전 진행 상태가 자동 복구된다', bootedWd);
+  ok('히든워드 혼자하기(AI 대전) 새로고침 시 이전 진행 상태가 자동 복구된다', bootedWd);
   await SSDWord.leave();
 
   // 기억포커 AI 대전 모듈 로드 및 실전 진행(암기 → 2장 선택 → AI 선택 → 족보 공개 → 새로고침 복구) 검증
@@ -610,7 +619,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const omokSrc = fs.readFileSync(path.join(root, 'omok.js'), 'utf8');
   ok('벽바둑 판 확대(640px) 및 확대·축소(scale/wlpulse) 애니메이션 제거가 유지되어 있다',
     wallSrc.includes('.wlwrap{width:100%;max-width:640px') && !wallSrc.includes('scale(') && !wallSrc.includes('wlpulse'));
-  ok('수식신호등·컬러링크·연관단어·기억포커·벽바둑·포인트 오목 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
+  ok('수식신호등·컬러링크·히든워드·기억포커·벽바둑·포인트 오목 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
     html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo') && omokSrc.includes('ssd-om-solo'));
   ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(6종 게임 선택 → 인원·옵션)가 구현되어 있다',
     html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"')

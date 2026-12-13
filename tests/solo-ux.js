@@ -147,12 +147,12 @@ module.exports = async function ({br, base, ok, errs}) {
     await words.tap('[data-mk="max"][data-v="3"]');
     await words.tap('#mkGoBtn');
     await words.waitForSelector('#wdPick');
-    ok('연관단어는 상단에 규칙과 진행 순서를 반복하지 않는다',await words.evaluate(()=>
-      document.querySelector('#info').textContent.includes('연관단어') &&
+    ok('히든워드는 상단에 규칙과 진행 순서를 반복하지 않는다',await words.evaluate(()=>
+      document.querySelector('#info').textContent.includes('히든워드') &&
       !document.querySelector('#wdSteps,#wdRole,#wdLast,[data-wd="help"]') &&
       document.querySelector('[data-wd="tolist"]').innerText==='그만하기'));
     await words.tap('#ruleToggle');
-    ok('하단 게임규칙은 현재 연관단어 탭을 펼친다',await words.evaluate(()=>
+    ok('하단 게임규칙은 현재 히든워드 탭을 펼친다',await words.evaluate(()=>
       document.querySelector('#tab-word').ariaSelected==='true' &&
       document.querySelector('#rules-word').innerText.includes('피스 2개')));
     await words.tap('#ruleToggle');
@@ -165,7 +165,9 @@ module.exports = async function ({br, base, ok, errs}) {
     });
     await words.type('#wdIn',hint);
     await words.tap('[data-wd="hint"]');
-    ok('출제자는 공개할 단어와 점수를 확인할 수 있다',await words.$eval('#wdEndBar',(e,v)=>e.innerText.includes(v),hint));
+    ok('출제자는 제출한 공개 단어와 점수를 보고 계속 입력한다',await words.evaluate(v=>
+      document.querySelector('#wdLive .wdc-w').textContent===v &&
+      !!document.querySelector('#wdIn[data-wdin="hint"]') && !document.querySelector('[data-wd="hend"]'),hint));
     // 내 첫 출제 완료 후 두 번째 출제자의 2차 추리 중, 상대가 먼저 답을 낸 상황을 재현한다.
     await words.evaluate(()=>{
       const game=JSON.parse(sessionStorage['ssd-wd-solo']);

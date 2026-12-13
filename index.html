@@ -34,9 +34,8 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--gold2);outlin
 .tg-lbl{color:var(--sub);font-weight:700;letter-spacing:.04em}
 .tg-tm{color:var(--gold2);font:900 14px/1 var(--serif);font-variant-numeric:tabular-nums}
 .tg-tm.low{color:#f0707a}
-.tg-warning{justify-self:start;border:1px solid #f0707a;border-radius:6px;background:#411b23;color:#ffd9dd;padding:2px 7px;font-size:11px;font-weight:800}
-.tg-warning:empty{display:none}
-.topgauge.tg-urgent{box-shadow:inset 0 -2px #f0707a}
+.topgauge.tg-urgent .gauge{box-shadow:inset 0 0 0 1px #f0707a;animation:tg-gauge-blink .85s ease-in-out infinite}
+@keyframes tg-gauge-blink{0%,100%{opacity:1}50%{opacity:.38}}
 .topgauge .gauge{width:100%;margin:0;height:10px}
 .wrap{max-width:600px;margin:0 auto;padding:22px 14px calc(48px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -540,14 +539,14 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-13T12:06+09:00">update 20261213-1206</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-13T20:00+09:00">update 20261213-2000</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
   <div class="rtabs" role="tablist" aria-label="게임 선택">
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-math" aria-controls="rules-math" data-rtab="math">수식신호등</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-link" aria-controls="rules-link" data-rtab="link">컬러링크</button>
-    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-word" aria-controls="rules-word" data-rtab="word">연관단어</button>
+    <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-word" aria-controls="rules-word" data-rtab="word">히든워드</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-poker" aria-controls="rules-poker" data-rtab="poker">기억포커</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-wall" aria-controls="rules-wall" data-rtab="wall">벽바둑</button>
     <button type="button" class="rtab" role="tab" aria-selected="false" id="tab-omok" aria-controls="rules-omok" data-rtab="omok">포인트 오목</button>
@@ -573,8 +572,8 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
     <h3>진행 순서</h3>
     <ol>
       <li><b>비밀 단어 선택</b> — 명사 5개 중 1개를 골라요. 2라운드에는 남은 4개 중 하나를 골라요.</li>
-      <li><b>힌트 제시</b> — 차례로 출제자가 돼요. 비밀 단어와 이미 쓴 힌트를 제외한 사전 속 명사를 차수마다 최대 10개까지 시험해요. 상대에게는 연관도 점수만 보여요.</li>
-      <li><b>힌트 공개</b> — 95점 이상이면 해당 힌트가 즉시 공개돼요. 그 전에 끝내면 가장 높은 점수의 힌트 1개가 공개돼요.</li>
+      <li><b>힌트 제시</b> — 차례로 출제자가 돼요. 비밀 단어와 이미 쓴 힌트를 제외한 사전 속 명사를 차수마다 최대 10개까지 내요. 제출한 힌트 단어와 유사도 점수는 즉시 모두에게 보여요.</li>
+      <li><b>힌트 공개</b> — 유사도가 95% 이상이면 즉시 추리로 넘어가요. 95% 미만이어도 계속 내고, 10개를 채우거나 시간이 끝나면 최고점 힌트를 강조해요.</li>
       <li><b>정답 추리</b> — 다른 참가자는 공개된 힌트를 보고 답을 제출해요. 채점 후 함께 공개되며, 모두 틀리면 같은 단어로 최대 3차까지 이어져요.</li>
     </ol>
     <h3>점수와 피스</h3>
@@ -630,13 +629,13 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261213-1206"></script>
-<script src="ux.js?v=20261213-1206"></script>
-<script src="link.js?v=20261213-1206"></script>
-<script src="word.js?v=20261213-1206"></script>
-<script src="poker.js?v=20261213-1206"></script>
-<script src="wall.js?v=20261213-1206"></script>
-<script src="omok.js?v=20261213-1206"></script>
+<script src="net.js?v=20261213-2000"></script>
+<script src="ux.js?v=20261213-2000"></script>
+<script src="link.js?v=20261213-2000"></script>
+<script src="word.js?v=20261213-2000"></script>
+<script src="poker.js?v=20261213-2000"></script>
+<script src="wall.js?v=20261213-2000"></script>
+<script src="omok.js?v=20261213-2000"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -938,7 +937,7 @@ const practice={
     '양 끝의 말도 길이에 포함해요. 같은 색끼리 6칸 이상, 상하좌우로만 잇고 다른 길과 겹치지 않게 해요.'],
   word:['힌트 1개　·　96점','첫 힌트가 96점을 받았어요. 이제 어떤 일이 일어날까요?',
     ['비밀 단어가 공개돼요','다음 힌트를 적어요','이 힌트가 공개돼요'],2,
-    '유사도 95점 이상이면 그 힌트 1개가 바로 공개돼요. 모두 95점 미만이면 힌트 단계가 끝날 때 최고점 힌트 1개만 공개돼요.'],
+    '힌트와 유사도는 제출 즉시 모두에게 보여요. 95% 이상이 나오거나, 10개를 채우거나, 시간이 끝나면 추리해요.'],
   poker:['공유 카드　♠7　♥7　♣K','어떤 두 장을 골라야 가장 강한 족보가 될까요?',
     ['♠A　♦A','♦7　♣7','♠K　♥K'],1,
     '7 네 장을 모으면 포카드예요. K 두 장으로 만드는 풀하우스와 A 두 장으로 만드는 투페어를 모두 이겨요.'],
@@ -987,7 +986,7 @@ function openPractice(game){
 const GAME_META={
   math:{name:'수식신호등',short:'숨은 참 수식을 6번 안에 추리',cap:'1~8인 · 솔로/온라인',quick:'솔로 연습'},
   link:{name:'컬러링크',short:'같은 색 두 말을 6칸 이상 길로 연결',cap:'2인 · AI · 퍼즐',quick:'AI 대전'},
-  word:{name:'연관단어',short:'힌트와 연관도로 비밀 단어 추리',cap:'2~7인 · AI',quick:'AI 대전'},
+  word:{name:'히든워드',short:'힌트와 연관도로 비밀 단어 추리',cap:'2~7인 · AI',quick:'AI 대전'},
   poker:{name:'기억포커',short:'16장 암기 후 2장 선택 · 5장 족보 대결',cap:'2~6인 · AI',quick:'AI 대전'},
   wall:{name:'벽바둑',short:'말 이동과 벽 설치로 영역 점령',cap:'2~3인 · AI',quick:'AI 대전'},
   omok:{name:'포인트 오목',short:'한 줄 3칸 비밀 배팅으로 정확히 5목',cap:'2인 · AI',quick:'AI 대전'}
@@ -1947,14 +1946,12 @@ function setGauge(id,f,ms){
   g.classList.toggle('low',f<.2);
   if(g.firstChild)g.firstChild.style.width=(f*100).toFixed(1)+'%';
   if(typeof ms==='number'){
-    const tm=$('tgTime'),tg=$('topGauge'),warning=$('tgWarning');
+    const tm=$('tgTime'),tg=$('topGauge');
     if(tm){tm.textContent=dclock(Math.ceil(ms/1000)*1000);tm.classList.toggle('low',f<.2)}
-    if(!tg||tg.hidden||!warning||g.parentElement!==warning.parentElement)return;
-    const urgent=topClockKey!==null&&ms>0&&ms<=10000;
-    tg.classList.toggle('tg-urgent',urgent);
-    const label=urgent?'⚠ 종료 임박':'';
-    if(warning.textContent!==label)warning.textContent=label;
-    if(urgent&&!topClockWarned&&!(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())){
+    if(!tg||tg.hidden||!g.parentElement||g.parentElement.parentElement!==tg)return;
+    const active=topClockKey!==null&&ms>0;
+    tg.classList.toggle('tg-urgent',active&&ms<=20000);
+    if(active&&ms<=10000&&!topClockWarned&&!(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())){
       topClockWarned=true;
       if(window.SSDUX)SSDUX.sfx('time-warning');
     }
@@ -1968,7 +1965,7 @@ function setTopGauge(g){
   const key=g.id+'|'+g.label;
   if(tg.dataset.k!==key){
     tg.dataset.k=key;
-    tg.innerHTML=`<div class="tg-in"><div class="tg-meta"><span class="tg-lbl">${g.label}</span><span class="tg-tm" id="tgTime"></span></div>${gauge(g.id,g.f)}<span id="tgWarning" class="tg-warning" role="status" aria-live="polite"></span></div>`;
+    tg.innerHTML=`<div class="tg-in"><div class="tg-meta"><span class="tg-lbl">${g.label}</span><span class="tg-tm" id="tgTime"></span></div>${gauge(g.id,g.f)}</div>`;
   }
   tg.hidden=false;
   setGauge(g.id,g.f,g.ms);
@@ -2785,7 +2782,7 @@ function fromHash(){
 function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);ON.shownR=-1;if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv;clearInput()}
 /* 컬러링크(link.js)에 이 파일의 도우미를 넘겨준다 */
 SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,setTopGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,myAv,avHtml,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
-/* 연관단어(word.js)에도 같은 도우미를 넘겨준다 */
+/* 히든워드(word.js)에도 같은 도우미를 넘겨준다 */
 SSDWord.init({paint,say,esc,getRoom,newCode,gauge,setGauge,setTopGauge,dclock,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),sync:()=>{syncChrome();bdSync()},getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,myAv,avHtml,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 /* 기억포커(poker.js)에도 같은 도우미를 넘겨준다 */
 SSDPoker.init({paint,say,esc,getRoom,newCode,gauge,setGauge,setTopGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,myAv,avHtml,leaveOthers:async()=>{if(SSDLink.active())await SSDLink.leave();if(SSDWord.active())await SSDWord.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});

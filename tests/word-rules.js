@@ -1,9 +1,12 @@
-/* 연관단어 규칙 검사. 브라우저 없이 node 만으로 돈다: node tests/word-rules.js */
+/* 히든워드 규칙 검사. 브라우저 없이 node 만으로 돈다: node tests/word-rules.js */
 const fs = require('fs'), path = require('path');
 const R = require('../word.js').rules;
 const root = path.join(__dirname, '..');
-const bin = fs.readFileSync(path.join(root, 'words/vec.bin'));
-R.setData(fs.readFileSync(path.join(root, 'words/vocab.txt'), 'utf8'), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), fs.readFileSync(path.join(root, 'words/pool.txt'), 'utf8'));
+const bin = fs.readFileSync(path.join(root, 'words/semantic-bge-v1.bin'));
+const vocab = fs.readFileSync(path.join(root, 'words/semantic-bge-v1.txt'), 'utf8');
+const bytes = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length);
+const poolText = fs.readFileSync(path.join(root, 'words/pool.txt'), 'utf8');
+R.setData(vocab, bytes, poolText);
 
 let pass = 0, fail = 0;
 function ok(name, cond) { if (cond) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name); } }
@@ -14,28 +17,40 @@ console.log('[낱말 자료와 유사도 점수]');
   ok('낱말 사전이 1만 개 이상이고 숨은 낱말 후보가 500개 이상이다', R.size() >= 10000 && pool.length >= 500);
   ok('숨은 낱말 후보는 모두 사전에 있는 두 글자 이상 한글 낱말이다', pool.every(w => R.has(w) && /^[가-힣]{2,}$/.test(w)) && new Set(pool).size === pool.length);
   ok('숨은 낱말 자신은 100점, 사전에 없는 말은 -1점이다', R.score('바다', '바다') === 100 && R.score('바다', '쀍쀍') === -1 && R.score('쀍쀍', '바다') === -1);
-  ok('가까운 낱말은 점수가 높고 먼 낱말은 낮다 (바다: 바닷물·파도 > 신청·감기)', R.score('바다', '바닷물') >= 90 && R.score('바다', '파도') >= 75 && R.score('바다', '신청') < 20 && R.score('바다', '감기') < 20);
-  ok('일상 연상 쌍(도서관-책/독서, 비행기-공항, 학교-선생님, 병원-의사, 겨울-눈, 어린이-유치원/놀이터)의 연관도가 높고 무관한 쌍은 낮다',
-    R.score('도서관', '책') >= 60 && R.score('도서관', '독서') >= 60 && R.score('도서관', '김밥') <= 15
-    && R.score('비행기', '공항') >= 60 && R.score('비행기', '젓가락') <= 20
-    && R.score('학교', '선생님') >= 60 && R.score('학교', '냉장고') <= 15
-    && R.score('병원', '의사') >= 75 && R.score('겨울', '눈') >= 55
-    && R.score('어린이', '유치원') >= 80 && R.score('어린이', '놀이터') >= 85 && R.score('어린이', '수영장') < 90);
-  ok('일상 연상어와 동물·계절 힌트의 점수는 높이고 무관한 힌트는 낮게 유지한다',
-    [['우산','비'],['토끼','당근'],['소풍','김밥'],['여름','모기'],['고양이','생선']].every(([a,b]) => R.score(a,b) >= 60)
-    && R.score('강아지','냉면') < 15 && R.CUT === 95);
-  ok('같은 낱말 쌍은 언제 물어도 같은 점수다', R.score('학교', '학원') === R.score('학교', '학원') && R.score('거울', '창문') === R.score('거울', '창문'));
-  let all = true, hi = true, cnt = [0, 0, 0, 0];
+  const f = (a,b) => R.score(a,b);
+  ok('바다에 가까운 힌트와 무관한 단어를 구분한다',
+    f('바다','해양') >= R.CUT && f('바다','바닷물') >= 83 && f('바다','파도') >= 60
+    && f('바다','신청') < 20 && f('바다','감기') < 20);
+  ok('일상 연상어를 살리되 서로 무관한 단어는 낮다',
+    [['우산','비'],['토끼','당근'],['소풍','김밥'],['여름','모기'],['고양이','생선'],
+      ['도서관','책'],['비행기','공항'],['학교','선생님'],['병원','의사'],['겨울','눈']].every(([a,b]) => f(a,b) >= 60)
+    && f('강아지','냉면') < 20 && f('도서관','김밥') < 20);
+  ok('손님–고객과 나무–소나무가 무관한 단어보다 높게 나온다',
+    f('손님','고객') >= 88 && f('손님','고객') > f('손님','생일') + 35
+    && f('나무','소나무') > f('나무','도토리') && f('나무','질책') < 25);
+  ok('다의어, 어형 유사 단어와 확실한 관계를 가려낸다',
+    f('배','선박') > f('배','사과') + 25 && f('은행','예금') > f('은행','나무') + 25
+    && f('사과','다과') < R.CUT && f('대학','대학교') >= R.CUT && f('겨울','겨울철') >= R.CUT);
+  ok('추가한 생활어를 채점한다', ['테슬라','전기차','키보드','콩','질책','뇌'].every(R.has)
+    && f('컴퓨터','키보드') > f('컴퓨터','김치') && f('사고','테슬라') >= 0);
+  ok('점수는 순서나 다시 읽는 시점과 무관하다',
+    f('학교','학원') === f('학원','학교') && f('거울','창문') === f('창문','거울'));
+  let all = true, cnt = [0, 0, 0, 0];
   for (const w of pool) {
-    const near = R.near(w, 30);
-    for (const x of near) { const s = R.score(w, x); if (s < 0 || s > 99 || s !== Math.round(s)) all = false; }
-    const n = near.filter(x => R.score(w, x) >= R.CUT).length; cnt[Math.min(3, n)]++;
-    if (n < 1) hi = false;
+    const near = R.near(w, 10);
+    for (const x of near) { const s = f(w,x); if (s < 0 || s > 99 || s !== Math.round(s)) all = false; }
+    const n = near.filter(x => f(w,x) >= R.CUT).length;
+    cnt[Math.min(3, n)]++;
   }
-  ok('다른 낱말의 점수는 0~99 사이의 정수다', all);
-  ok('숨은 낱말마다 95점 이상인 힌트가 하나 이상 있다(너무 가까운 힌트는 위험하다)', hi);
-  ok('95점 이상인 힌트가 셋 넘는 숨은 낱말은 드물다 (5% 미만)', cnt[3] / pool.length < 0.05);
-  ok('사전의 한가운데 낱말쯤이면 0점에 가깝다', (() => { let z = 0; const far = ['신청', '감기', '세금', '분류', '수정']; for (const f of far) if (R.score('고양이', f) <= 15) z++; return z >= 4; })());
+  const withCut = 1 - cnt[0] / pool.length;
+  ok('다른 낱말은 0~99점 정수이며, 특정 단어의 95% 도달을 강제하지 않는다',
+    all && withCut > 0.15 && withCut < 0.85 && cnt[3] / pool.length < 0.1);
+  console.log('  95% 이상 후보 수 (0개/1개/2개/3개 이상): ' + cnt.join('/'));
+  let wrong = false;
+  const lines = vocab.split('\n');
+  [lines[0], lines[1]] = [lines[1], lines[0]];
+  try { R.setData(lines.join('\n'), bytes, poolText); } catch { wrong = true; }
+  ok('벡터와 사전의 순서나 버전이 맞지 않으면 채점을 시작하지 않는다', wrong);
   const d1 = R.deal(), d2 = R.deal(() => 0);
   ok('낱말 다섯 개를 겹치지 않게 나눠 준다', d1.length === 5 && new Set(d1).size === 5 && d1.every(w => pool.includes(w)) && d2.join() === pool.slice(0, 5).join());
   const a = R.autoHint('바다', ['파도']);
@@ -47,7 +62,7 @@ console.log('[낱말 자료와 유사도 점수]');
 const rec = () => R.newRec();
 const H = (s, end, rv, ri) => ({ s, end: end ? 1 : 0, rv: rv || '', ri: ri === undefined ? -1 : ri });
 
-console.log('\n[연관단어 오답 공개와 정렬]');
+console.log('\n[히든워드 오답 공개와 정렬]');
 {
   const a=rec(), b=rec(), c=rec();
   for (const r of [a,b,c]) r.pk[0]=1;
@@ -75,6 +90,26 @@ console.log('\n[연관단어 오답 공개와 정렬]');
   ok('관전에서는 내 오답을 따로 만들지 않는다',R.missesOf(turn(),-1).mine.length===0 && R.missesOf(turn(),-1).others.length===5);
 }
 
+{
+  const a = { s: [], words: [] };
+  const rec = R.newRec(), other = R.newRec();
+  rec.pk[0] = other.pk[0] = 1; rec.h['0.0'] = a;
+  ok('비밀 단어를 실수로 제출해도 공개 기록에 남지 않는다', !R.recordHint(a, '정답', 100, '정답') && !JSON.stringify(rec).includes('정답'));
+  const seen = () => R.replay(2, [rec, other]).turns[0].stages[0];
+  R.recordHint(a, '파도', 61, '정답');
+  R.recordHint(a, '갈매기', 94, '정답');
+  ok('95% 미만 단어와 점수는 공유 기록에 바로 나오고 입력은 계속된다',
+    seen().words.join() === '파도,갈매기' && seen().s.join() === '61,94' && R.replay(2, [rec, other]).phase === 'hint');
+  R.recordHint(a, '바닷물', 95, '정답');
+  ok('정확히 95%에서 종료되고 먼저 낸 단서도 남는다',
+    R.replay(2, [rec, other]).phase === 'guess' && seen().words.join() === '파도,갈매기,바닷물' && seen().ri === 2 && !R.recordHint(a, '해변', 80, '정답'));
+  const b = { s: [], words: [] };
+  for (let i = 0; i < 9; i++) R.recordHint(b, '단서'+i, i === 2 ? 94 : i, '정답');
+  const beforeCap = !b.end;
+  R.recordHint(b, '마지막', 80, '정답');
+  ok('95% 미만 열 개에서 종료하고 최고점 강조와 함께 열 개 모두 남는다', beforeCap && b.end && b.words.length === 10 && b.ri === 2);
+}
+
 console.log('\n[판 진행: 고르기 → 힌트 → 답 → 채점]');
 {
   let a = rec(), b = rec(), c = rec(), d = R.replay(3, [a, b, c]);
@@ -84,7 +119,7 @@ console.log('\n[판 진행: 고르기 → 힌트 → 답 → 채점]');
   b.pk[0] = 1; d = R.replay(3, [a, b, c]);
   ok('모두 고르면 첫 번째 사람이 출제자가 되어 1차 힌트를 낸다', d.phase === 'hint' && d.setter === 0 && d.stage === 0 && d.turns.length === 1);
   a.h['0.0'] = H([40, 62], false); d = R.replay(3, [a, b, c]);
-  ok('힌트를 내는 동안에는 점수만 쌓이고 단계는 그대로다', d.phase === 'hint' && d.turns[0].stages[0].s.join() === '40,62' && d.turns[0].stages[0].rv === '');
+  ok('구버전 점수 전용 기록도 입력 상태를 복구할 수 있다', d.phase === 'hint' && d.turns[0].stages[0].s.join() === '40,62' && d.turns[0].stages[0].rv === '');
   a.h['0.0'] = H([40, 62], true, '파도', 1); d = R.replay(3, [a, b, c]);
   ok('힌트가 끝나면 공개된 힌트와 함께 답을 적는 단계가 된다', d.phase === 'guess' && d.need.join() === '1,2' && d.turns[0].stages[0].rv === '파도' && d.turns[0].stages[0].ri === 1);
   b.g['0.0.0'] = '바다'; d = R.replay(3, [a, b, c]);
@@ -195,5 +230,5 @@ console.log('\n[시즌 3 규칙: 피스(추가 정답권) · 자동완성 · AI]
   ok('AI 공격 추리는 유효한 후보 낱말을 돌려준다', ag.length === 2 && ag.every(w => R.has(w) && w !== '파도' && w !== '호수'));
 }
 
-console.log(`\n연관단어 규칙: 통과 ${pass} / 실패 ${fail}`);
+console.log(`\n히든워드 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

@@ -1,17 +1,17 @@
-/* 연관단어: 내 낱말은 숨기고 남의 낱말을 맞히는 2~7인 게임.
+/* 히든워드: 내 낱말은 숨기고 남의 낱말을 맞히는 2~7인 게임.
    - 앞부분 rules 는 화면 없이 도는 순수 함수다(tests/word-rules.js 가 node 로 검사한다)
-   - 낱말 자료(words/vocab.txt, words/vec.bin, words/pool.txt)는 tools/build-words.py 로 만든다
-   - 비밀 단어와 힌트 낱말은 출제자 기기 안에만 있다. 밖으로는 힌트의 유사도 점수와, 단계가 끝날 때 공개되는 힌트 하나만 나간다
+   - 낱말 사전과 BGE-M3 벡터는 tools/build-words.py, tools/build-word-semantic.py 로 만든다.
+   - 비밀 단어와 미제출 입력은 숨긴다. 제출한 힌트와 그 점수는 즉시 공개한다.
    - 각자 자기 기록(rec)만 올리고, 모든 기기가 rules.replay 로 같은 판을 만든다 */
 (function (root) {
   'use strict';
   var HMAX = 10, STAGES = 3, CUT = 95, ROUNDS = 2, DEAL = 5, MAXP = 7, PIECES = 2;
 
-  /* ---------- 낱말 자료와 연관도 엔진 (양방향 Z-보정 · 허브 억제 · 2홉 문맥 확장 · 일상 장면 연상) ---------- */
+  /* ---------- 낱말 자료와 BGE-M3 연관도 엔진 ---------- */
   var DB = null;
   var SCENES = [
     // 좁은 상황별 묶음으로 다의어와 일상적인 사물의 쓰임새를 보완한다.
-    '우산 비 소나기 장마 빗물 우비', '눈사람 겨울 눈 얼음', '바다 갈매기 항구 파도',
+    '우산 비 소나기 장마 빗물 우비', '나무 도토리 참나무 열매 숲', '눈사람 겨울 눈 얼음', '바다 갈매기 항구 파도',
     '장갑 손 손가락 손목', '신발 발 양말 운동화', '안경 눈 시력 렌즈', '모자 머리 햇빛',
     '냉장고 주방 음식 얼음 냉동', '생일 선물 촛불 축하 파티', '소풍 도시락 김밥 공원',
     '공항 여권 여행 비행기', '기차 역 여행 승객', '학교 급식 식당 학생', '등산 산 배낭 정상',
@@ -81,159 +81,78 @@
     '전기 전구 손전등 건전지 충전기 리모컨 텔레비전 라디오 선풍기 에어컨 발전소 자석'
   ];
   function setData(vocabTxt, buf, poolTxt) {
-    var words = String(vocabTxt).split('\n').filter(Boolean), n = words.length, vec = new Int8Array(buf), D = n ? Math.round(vec.length / n) : 0;
-    if (!n || !D || vec.length !== n * D) throw new Error('낱말 자료가 맞지 않아요');
-    var ix = Object.create(null), unit = new Float32Array(n * D), i, j, k, s, x, o, inv;
-    for (i = 0; i < n; i++) {
-      ix[words[i]] = i; o = i * D; s = 0;
-      for (j = 0; j < D; j++) { x = vec[o + j]; s += x * x; }
-      inv = 1 / (Math.sqrt(s) || 1);
-      for (j = 0; j < D; j++) unit[o + j] = vec[o + j] * inv;
+    var words = String(vocabTxt).split(/\r?\n/).filter(Boolean), n = words.length;
+    if (!n || buf.byteLength < 16) throw new Error('채점 자료가 맞지 않아요');
+    var header = new DataView(buf), D = header.getUint32(8, true), canonical = words.join('\n'), hash = 2166136261;
+    for (var k = 0; k < canonical.length; k++) hash = Math.imul(hash ^ canonical.charCodeAt(k), 16777619);
+    if (header.getUint32(0, false) !== 0x48574231 || header.getUint32(4, true) !== n
+        || D !== 256 || header.getUint32(12, true) !== (hash >>> 0) || buf.byteLength !== 16 + n * D) {
+      throw new Error('사전과 채점 자료 버전이 달라요');
     }
-    // 단어별 지역 평균·표준편차(허브 억제 및 양방향 Z-점수 계산용, 결정론 64개 표본)
-    var sN = Math.min(64, n), step = Math.max(1, Math.floor(n / sN)), samp = new Int32Array(sN);
-    for (k = 0; k < sN; k++) samp[k] = (k * step) % n;
-    var wMu = new Float32Array(n), wSd = new Float32Array(n);
-    for (i = 0; i < n; i++) {
-      o = i * D; var sum = 0, sum2 = 0;
-      for (k = 0; k < sN; k++) {
-        var os = samp[k] * D, dot = 0;
-        for (j = 0; j < D; j++) dot += unit[o + j] * unit[os + j];
-        sum += dot; sum2 += dot * dot;
-      }
-      var m = sum / sN;
-      wMu[i] = m;
-      wSd[i] = Math.sqrt(Math.max(1e-4, sum2 / sN - m * m));
+    var vec = new Int8Array(buf, 16), ix = Object.create(null), unit = new Float32Array(n * D);
+    for (var i = 0; i < n; i++) {
+      ix[words[i]] = i;
+      var offset = i * D, sum = 0;
+      for (var j = 0; j < D; j++) sum += vec[offset + j] * vec[offset + j];
+      if (!sum) throw new Error('채점 자료가 손상됐어요');
+      var inv = 1 / Math.sqrt(sum);
+      for (j = 0; j < D; j++) unit[offset + j] = vec[offset + j] * inv;
     }
-    // 일상 장면 연상 인덱스 구축
-    var sceneWords = [], wordScenes = new Array(n);
-    for (i = 0; i < n; i++) wordScenes[i] = [];
-    for (k = 0; k < SCENES.length; k++) {
-      var parts = SCENES[k].split(/\s+/), seen = Object.create(null), arr = [];
-      for (j = 0; j < parts.length; j++) {
-        var idx = ix[parts[j]];
-        if (idx !== undefined && !seen[idx]) { seen[idx] = 1; arr.push(idx); }
-      }
-      if (arr.length >= 2) {
-        var sid = sceneWords.length;
-        sceneWords.push(arr);
-        for (j = 0; j < arr.length; j++) wordScenes[arr[j]].push(sid);
-      }
-    }
-    DB = {
-      words: words, ix: ix, unit: unit, D: D, n: n, wMu: wMu, wSd: wSd,
-      sceneWords: sceneWords, wordScenes: wordScenes,
-      pool: String(poolTxt).split('\n').filter(function (w) { return ix[w] !== undefined; }),
-      prof: Object.create(null)
-    };
+    // 명명된 좁은 상황에만 약한 보정을 더한다. 이 보정으로 95%에 도달할 수는 없다.
+    var sceneBits = Array.from({ length: n }, function () { return []; }), scene = 0;
+    SCENES.forEach(function (parts) {
+      var ss = parts.split(/\s+/);
+      if (ss.length > 8) return;
+      ss.forEach(function (w) { if (ix[w] !== undefined) sceneBits[ix[w]].push(scene); });
+      scene++;
+    });
+    DB = { words: words, ix: ix, unit: unit, D: D, n: n, sceneBits: sceneBits,
+      pool: String(poolTxt).split(/\r?\n/).filter(function (w) { return ix[w] !== undefined; }),
+      prof: Object.create(null) };
   }
   function norm(w) { return String(w == null ? '' : w).replace(/\s+/g, '').slice(0, 12); }
   function has(w) { return !!DB && DB.ix[w] !== undefined; }
-  /* 비밀 단어 하나에 대한 전 낱말의 연관도 프로파일(양방향 Z-보정 + 2홉 문맥 확장 + 일상 장면 연상 + 복합어 보정) */
-  function profile(w) {
-    if (DB.prof[w]) return DB.prof[w];
-    var a = DB.ix[w], D = DB.D, n = DB.n, u = DB.unit, wMu = DB.wMu, wSd = DB.wSd;
-    var oa = a * D, muA = wMu[a], sdA = wSd[a], s0 = new Float32Array(n), i, j, k, oi, dot;
-    for (i = 0; i < n; i++) {
-      oi = i * D; dot = 0;
-      for (j = 0; j < D; j++) dot += u[oa + j] * u[oi + j];
-      s0[i] = dot;
-    }
-    // 허브 억제 양방향 Z-점수 상위 18개 이웃 추출 → 2홉 문맥 벡터 생성
-    var topK = Math.min(18, n - 1), topI = new Int32Array(topK), topV = new Float32Array(topK);
-    for (k = 0; k < topK; k++) topV[k] = -1e9;
-    for (i = 0; i < n; i++) {
-      if (i === a) continue;
-      var bz = 0.5 * ((s0[i] - muA) / sdA + (s0[i] - wMu[i]) / wSd[i]);
-      if (bz > topV[topK - 1]) {
-        var p = topK - 1;
-        while (p > 0 && bz > topV[p - 1]) { topV[p] = topV[p - 1]; topI[p] = topI[p - 1]; p--; }
-        topV[p] = bz; topI[p] = i;
-      }
-    }
-    var ctx = new Float32Array(D);
-    for (j = 0; j < D; j++) ctx[j] = u[oa + j];
-    for (k = 0; k < topK; k++) {
-      var ww = Math.max(0, s0[topI[k]]) * (0.35 / (1 + 0.18 * k)), ok = topI[k] * D;
-      for (j = 0; j < D; j++) ctx[j] += ww * u[ok + j];
-    }
-    // 일상 장면 연상 전파(장면 멤버 벡터를 문맥에 반영해 미등록 연관어까지 자동 확장)
-    var sids = DB.wordScenes[a], thBoost = null;
-    if (sids && sids.length) {
-      thBoost = new Float32Array(n);
-      var scCtx = new Float32Array(D), scCnt = 0;
-      for (k = 0; k < sids.length; k++) {
-        var mem = DB.sceneWords[sids[k]], tw = 1 / Math.pow(Math.max(8, mem.length), 0.35);
-        for (var m = 0; m < mem.length; m++) {
-          var idx = mem[m];
-          if (idx === a) continue;
-          thBoost[idx] += tw;
-          var om = idx * D;
-          for (j = 0; j < D; j++) scCtx[j] += u[om + j];
-          scCnt++;
-        }
-      }
-      if (scCnt > 0) {
-        var sn = 0;
-        for (j = 0; j < D; j++) sn += scCtx[j] * scCtx[j];
-        sn = 0.42 / (Math.sqrt(sn) || 1);
-        for (j = 0; j < D; j++) ctx[j] += scCtx[j] * sn;
-      }
-    }
-    var cn = 0;
-    for (j = 0; j < D; j++) cn += ctx[j] * ctx[j];
-    cn = 1 / (Math.sqrt(cn) || 1);
-    for (j = 0; j < D; j++) ctx[j] *= cn;
 
-    var wa = DB.words[a], comb = new Float32Array(n);
-    for (i = 0; i < n; i++) {
-      if (i === a) { comb[i] = 999; continue; }
-      oi = i * D; var c2 = 0;
-      for (j = 0; j < D; j++) c2 += ctx[j] * u[oi + j];
-      var zA = (s0[i] - muA) / sdA, zB = (s0[i] - wMu[i]) / wSd[i];
-      var zMut = 0.50 * zA + 0.50 * Math.max(zA, zB);
-      var val = 0.44 * s0[i] + 0.36 * c2 + 0.048 * zMut - 0.50 * wMu[i];
-      if (thBoost && thBoost[i] > 0) {
-        val += Math.min(0.32, 0.25 + 0.07 * Math.min(1, thBoost[i] - 0.35));
+  // 동일한 모델과 공통 환산표를 모든 정답에 사용한다(정답별 강제 상위 95% 없음).
+  var SCALE = [[0.00, 0], [0.08, 10], [0.15, 25], [0.24, 48], [0.34, 72], [0.43, 85], [0.49, 91], [0.62, 95], [0.77, 99]];
+  function scaleScore(raw) {
+    for (var k = 1; k < SCALE.length; k++) {
+      if (raw <= SCALE[k][0]) {
+        var a = SCALE[k - 1], b = SCALE[k];
+        var rounded = Math.round(a[1] + (b[1] - a[1]) * Math.max(0, raw - a[0]) / (b[0] - a[0]));
+        return raw < 0.62 ? Math.min(CUT - 1, rounded) : rounded;
       }
-      var wb = DB.words[i];
-      if ((wa.length >= 2 && wb.length > wa.length && wb.indexOf(wa) >= 0) || (wb.length >= 2 && wa.length > wb.length && wa.indexOf(wb) >= 0)) {
-        val += 0.08;
-      }
-      comb[i] = val;
     }
-    var ord = new Int32Array(n - 1), ptr = 0;
-    for (i = 0; i < n; i++) if (i !== a) ord[ptr++] = i;
-    ord.sort(function (p, q) { return comb[q] - comb[p] || p - q; });
-    var rank = new Int32Array(n);
-    for (i = 0; i < ord.length; i++) rank[ord[i]] = i;
-    var top = (comb[ord[0]] + comb[ord[1]] + comb[ord[2]]) / 3, med = comb[ord[ord.length >> 1]];
-    return (DB.prof[w] = { s: comb, ord: ord, rank: rank, top: top, med: med });
+    return 99;
   }
-  /* 유사도 점수 0~99 (비밀 단어 자신은 100, 모르는 낱말은 -1).
-     순위·분포 보정 곡선으로 진짜 연관어가 60~88점대에 고르게 분포하고, 초근접어 1~2개만 95점 이상이 된다 */
+  function scoreAt(a, b) {
+    if (a === b) return 100;
+    var u = DB.unit, D = DB.D, x = a * D, y = b * D, raw = 0;
+    for (var j = 0; j < D; j++) raw += u[x + j] * u[y + j];
+    var s = scaleScore(raw), as = DB.sceneBits[a], bs = DB.sceneBits[b];
+    var wa = DB.words[a], wb = DB.words[b];
+    // 두 글자 낱말이 같은 끝 글자만 갖는 경우(사과/다과 등), 중간 확신으로 즉시 종료하지 않는다.
+    if (s >= CUT && raw < 0.77 && wa.length === 2 && wb.length === 2 && wa[1] === wb[1]) s = CUT - 1;
+    if (s < 67 && as.some(function (i) { return bs.indexOf(i) >= 0; })) s = 67;
+    return s;
+  }
   function score(secret, hint) {
     if (!has(secret) || !has(hint)) return -1;
-    if (secret === hint) return 100;
-    var p = profile(secret), b = DB.ix[hint], v = p.s[b];
-    if (v <= p.med) return 0;
-    var lin = (v - p.med) / (p.top - p.med);
-    if (lin >= 1) return Math.min(99, Math.round(CUT * lin));
-    var rk = p.rank[b];
-    var rkBoost = rk < 1500 ? Math.pow(1 - Math.log(rk + 2) / Math.log(1502), 0.85) : 0;
-    var curved = Math.pow(Math.max(0, lin), 0.76);
-    var mix = 0.72 * curved + 0.28 * rkBoost;
-    var out = Math.round(94 * Math.min(0.99, mix));
-    // 중간 점수대의 연상어를 더 인정한다. 약한 관계와 즉시 공개 구간은 유지한다.
-    if (out > 30 && out < 90) out += Math.round(10 * (1 - Math.abs(out - 60) / 30));
-    if (lin >= 0.995) out = Math.min(99, Math.round(CUT * lin));
-    else if (rk <= 2 && lin > 0.92) out = Math.max(out, Math.round(CUT * lin));
-    return Math.max(0, Math.min(99, out));
+    return scoreAt(DB.ix[secret], DB.ix[hint]);
+  }
+  function profile(w) {
+    if (DB.prof[w]) return DB.prof[w];
+    var a = DB.ix[w], v = new Int8Array(DB.n), ord = new Int32Array(DB.n - 1), at = 0;
+    for (var b = 0; b < DB.n; b++) if (a !== b) { v[b] = scoreAt(a, b); ord[at++] = b; }
+    ord.sort(function (i, j) { return v[j] - v[i] || i - j; });
+    // AI 출제에 필요한 상위 후보만 보관해 기기 메모리를 아낀다.
+    return (DB.prof[w] = { ord: ord.slice(0, 100) });
   }
   /* 시간이 끝났는데 힌트를 하나도 안 냈을 때 컴퓨터가 대신 내는 힌트: 15~40번째로 가까운 낱말 */
   function autoHint(secret, used, rnd) {
     var p = profile(secret), c = [];
-    for (var i = 14; i < 40 && i < p.ord.length; i++) { var w = DB.words[p.ord[i]]; if (used.indexOf(w) < 0) c.push(w); }
+    for (var i = 14; i < 40 && i < p.ord.length; i++) { var w = DB.words[p.ord[i]]; if (used.indexOf(w) < 0 && score(secret, w) < CUT) c.push(w); }
+    if (!c.length) c = DB.pool.filter(function (w) { return w !== secret && used.indexOf(w) < 0 && score(secret, w) < CUT; });
     return c[Math.floor((rnd || Math.random)() * c.length)] || '';
   }
   function deal(rnd, n) {
@@ -322,6 +241,15 @@
   /* ---------- 판 만들기 ---------- */
   function obj(x) { return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
   function newRec() { return { v: 0, pk: [0, 0], h: {}, g: {}, g2: {}, j: {}, sk: {} }; }
+  function closeHintStage(H, at) { H.end = 1; H.ri = at; H.rv = H.words[at] || ''; }
+  // 네트워크에 보내는 기록에는 확정한 힌트만 넣는다.
+  function recordHint(H, word, v, secret) {
+    if (H.end || H.s.length >= HMAX || !word || word === secret || H.words.indexOf(word) >= 0 || !Number.isFinite(v) || v < 0) return false;
+    H.words.push(word); H.s.push(v);
+    if (v >= CUT) closeHintStage(H, H.s.length - 1);
+    else if (H.s.length === HMAX) closeHintStage(H, bestHintIdx(H.s));
+    return true;
+  }
   function clean(r) { r = obj(r); return { pk: Array.isArray(r.pk) ? r.pk : [], h: obj(r.h), g: obj(r.g), g2: obj(r.g2), j: obj(r.j), sk: obj(r.sk) }; }
   /* n 명의 기록으로 지금 판을 만든다. left[i] 가 참이면 그 사람은 나간 것이다.
      - 라운드마다 모두 비밀 단어를 정한다(pk). 안 정한 사람은 누군가 넘김(sk)을 올리면 그 라운드 출제를 건너뛴다
@@ -345,7 +273,11 @@
         for (var k = 0; k < STAGES; k++) {
           var H = obj(R[s].h[r + '.' + k]), J = R[s].j[r + '.' + k], mult = r ? 2 : 1;
           var sc = Array.isArray(H.s) ? H.s.slice(0, HMAX).map(function (x) { return Math.max(0, Math.min(100, Math.round(+x) || 0)); }) : [];
-          var st = { s: sc, ri: typeof H.ri === 'number' && H.ri >= 0 && H.ri < sc.length ? H.ri : -1, rv: H.end ? norm(H.rv) : '', end: !!H.end, g: {}, g2: {}, w: null, pts: 0 };
+          var ri = Number.isInteger(H.ri) && H.ri >= 0 && H.ri < sc.length ? H.ri : -1, rv = H.end ? norm(H.rv) : '';
+          var words = sc.map(function (_, i) { return Array.isArray(H.words) && typeof H.words[i] === 'string' ? norm(H.words[i]) : ''; });
+          // 구버전 기록은 공개됐던 단서만 복원한다.
+          if (H.end && rv && ri >= 0 && !words[ri]) words[ri] = rv;
+          var st = { s: sc, words: words, ri: ri, rv: rv, end: !!H.end, g: {}, g2: {}, w: null, pts: 0 };
           turn.stages.push(st); d.stage = k;
           for (i = 0; i < n; i++) if (i !== s) {
             var gKey = r + '.' + s + '.' + k;
@@ -403,7 +335,7 @@
   /* 등수: 점수가 같으면 같은 등수 */
   function ranks(score) { return score.map(function (v) { return 1 + score.filter(function (x) { return x > v; }).length; }); }
 
-  var rules = { HMAX: HMAX, STAGES: STAGES, CUT: CUT, MAXP: MAXP, PIECES: PIECES, setData: setData, norm: norm, has: has, score: score, autoHint: autoHint, deal: deal, suggest: suggest, aiPickHint: aiPickHint, aiGuess: aiGuess, newRec: newRec, replay: replay, missesOf: missesOf, answerSeats: answerSeats, ranks: ranks, near: function (w, k) { var o = profile(w).ord, out = [], i, lim = Math.min(k, o.length); for (i = 0; i < lim; i++) out.push(DB.words[o[i]]); return out; }, size: function () { return DB ? DB.n : 0; }, pool: function () { return DB ? DB.pool.slice() : []; } };
+  var rules = { HMAX: HMAX, STAGES: STAGES, CUT: CUT, MAXP: MAXP, PIECES: PIECES, recordHint: recordHint, setData: setData, norm: norm, has: has, score: score, autoHint: autoHint, deal: deal, suggest: suggest, aiPickHint: aiPickHint, aiGuess: aiGuess, newRec: newRec, replay: replay, missesOf: missesOf, answerSeats: answerSeats, ranks: ranks, near: function (w, k) { var o = profile(w).ord, out = [], i, lim = Math.min(k, o.length); for (i = 0; i < lim; i++) out.push(DB.words[o[i]]); return out; }, size: function () { return DB ? DB.n : 0; }, pool: function () { return DB ? DB.pool.slice() : []; } };
   var api = { rules: rules };
   root.SSDWord = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -421,7 +353,7 @@
     if (data === 'ok' || data === 'loading') return;
     data = 'loading';
     var get = function (u, bin) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return bin ? r.arrayBuffer() : r.text(); }); };
-    Promise.all([get('words/vocab.txt'), get('words/vec.bin', true), get('words/pool.txt')]).then(function (x) {
+    Promise.all([get('words/semantic-bge-v1.txt'), get('words/semantic-bge-v1.bin', true), get('words/pool.txt')]).then(function (x) {
       setData(x[0], x[1], x[2]); data = 'ok';
       if (!on()) return;
       if (W.solo) soloReady(); else tick();
@@ -572,9 +504,9 @@
       var bot = W.ai[d.setter - 1];
       var key = d.round + '.' + d.stage;
       var H = bot.rec.h[key];
-      if (!H || typeof H !== 'object') H = bot.rec.h[key] = { s: [], end: 0, rv: '', ri: -1 };
+      if (!H || typeof H !== 'object') H = bot.rec.h[key] = { s: [], words: [], end: 0, rv: '', ri: -1 };
       if (!Array.isArray(bot.hw[key])) bot.hw[key] = [];
-      var targetN = Math.min(HMAX, 3 + d.stage + (W.diff === 'hard' ? 1 : 0));
+      if (!Array.isArray(H.words)) H.words = bot.hw[key].slice(0, H.s.length);
       W.aiT = setTimeout(function () {
         W.aiT = null;
         if (!on() || W.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
@@ -583,18 +515,9 @@
         var used = [];
         for (var kk = 0; kk < STAGES; kk++) (bot.hw[d.round + '.' + kk] || []).forEach(function (x) { used.push(x); });
         var w = aiPickHint(bot.sec[d.round], used, W.diff);
-        if (w) {
-          var sc = score(bot.sec[d.round], w);
-          bot.hw[key].push(w); H.s.push(sc);
-          if (sc >= CUT) { H.end = 1; H.ri = H.s.length - 1; H.rv = w; }
-          else if (H.s.length >= targetN || H.s.length >= HMAX) {
-            var bestAt = 0; H.s.forEach(function (v, i) { if (v > H.s[bestAt]) bestAt = i; });
-            H.end = 1; H.ri = bestAt; H.rv = bot.hw[key][bestAt] || '';
-          }
-        } else {
-          var bestAt2 = 0; H.s.forEach(function (v, i) { if (v > H.s[bestAt2]) bestAt2 = i; });
-          H.end = 1; H.ri = H.s.length ? bestAt2 : -1; H.rv = H.s.length ? (bot.hw[key][bestAt2] || '') : '';
-        }
+        var secret = bot.sec[d.round];
+        if (w && recordHint(H, w, score(secret, w), secret)) bot.hw[key].push(w);
+        else closeHintStage(H, bestHintIdx(H.s));
         commit();
       }, 1050);
       return;
@@ -609,7 +532,10 @@
           var curD = view();
           if (curD.phase !== 'guess') return;
           var turn = curD.turns[curD.turns.length - 1];
-          var hints = turn.stages.filter(function (st) { return st.end && st.rv; }).map(function (st) { return { w: st.rv, s: st.ri >= 0 ? st.s[st.ri] : 70 }; });
+          var hints = [];
+          turn.stages.forEach(function (st) {
+            st.words.forEach(function (word, i) { if (word) hints.push({ w: word, s: st.s[i] }); });
+          });
           needBots.forEach(function (seat) {
             var bot = W.ai[seat - 1];
             var prevG = [];
@@ -699,24 +625,29 @@
   }
 
   /* ---------- 내 차례에 하는 일 ---------- */
-  function hOf(key) { var H = W.rec.h[key]; if (!H || typeof H !== 'object') H = W.rec.h[key] = { s: [], end: 0, rv: '', ri: -1 }; if (!Array.isArray(W.hw[key])) W.hw[key] = []; return H; }
+  function hOf(key) {
+    var H = W.rec.h[key];
+    if (!H || typeof H !== 'object') H = W.rec.h[key] = { s: [], words: [], end: 0, rv: '', ri: -1 };
+    if (!Array.isArray(W.hw[key])) W.hw[key] = [];
+    if (!Array.isArray(H.words)) H.words = W.hw[key].slice(0, H.s.length);
+    return H;
+  }
   function usedHints(r) { var u = []; for (var k = 0; k < STAGES; k++) (W.hw[r + '.' + k] || []).forEach(function (w) { u.push(w); }); return u; }
-  function closeHints(H, key, at) { H.end = 1; H.ri = at; H.rv = W.hw[key][at] || ''; }
   function addHint(d, word) {
-    var key = d.round + '.' + d.stage, H = hOf(key), sc = score(W.sec[d.round], word);
-    W.hw[key].push(word); H.s.push(sc);
-    if (sc >= CUT) closeHints(H, key, H.s.length - 1);
-    else if (H.s.length >= HMAX) endHints(d);
-    bump();
+    var key = d.round + '.' + d.stage, H = hOf(key), secret = W.sec[d.round], sc = score(secret, word);
+    if (recordHint(H, word, sc, secret)) { W.hw[key].push(word); bump(); }
     return sc;
   }
-  /* 힌트 내기를 끝낸다: 가장 점수가 높은 힌트 하나가 공개된다. 하나도 안 냈으면 컴퓨터가 하나 낸다 */
+  /* 시간이 끝나면 이미 공개한 힌트 중 최고점을 강조한다. 하나도 없으면 컴퓨터가 하나 낸다. */
   function endHints(d) {
-    var key = d.round + '.' + d.stage, H = hOf(key);
+    var key = d.round + '.' + d.stage, H = hOf(key), secret = W.sec[d.round];
     if (H.end) return;
-    if (!H.s.length && data === 'ok') { var a = autoHint(W.sec[d.round], usedHints(d.round)); if (a) { W.hw[key].push(a); H.s.push(score(W.sec[d.round], a)); } }
-    var at = -1; H.s.forEach(function (v, i) { if (at < 0 || v > H.s[at]) at = i; });
-    closeHints(H, key, at); bump();
+    if (!H.s.length && data === 'ok') {
+      var a = autoHint(secret, usedHints(d.round));
+      if (a && recordHint(H, a, score(secret, a), secret)) W.hw[key].push(a);
+    }
+    if (!H.end) closeHintStage(H, bestHintIdx(H.s));
+    bump();
   }
   function judge(d) {
     var st = cur(d), sec = W.sec[d.round], w = [];
@@ -840,7 +771,7 @@
     return true;
   }
   function heatOf(v) {
-    if (v >= CUT) return { cls: 'hot', label: '95↑ 즉시공개', emoji: '🚨' };
+    if (v >= CUT) return { cls: 'hot', label: '95% 이상', emoji: '🚨' };
     if (v >= 70) return { cls: 'high', label: '매우 가까움', emoji: '🔥' };
     if (v >= 45) return { cls: 'warm', label: '적당함', emoji: '🌤️' };
     return { cls: 'cool', label: '멀어요', emoji: '❄️' };
@@ -950,15 +881,16 @@
     var rows = [];
     for (var k = 0; k < turn.stages.length; k++) {
       var st = turn.stages[k];
-      if (st.end && st.rv) {
-        var v = st.ri >= 0 ? st.s[st.ri] : 0, ht = heatOf(v), w = Math.max(4, Math.min(100, v));
-        rows.push('<div class="wdclue ' + ht.cls + '">'
-          + '<span class="wdc-k">' + (k + 1) + '차</span>'
-          + '<b class="wdc-w">' + e(st.rv) + '</b>'
+      st.words.forEach(function (word, i) {
+        if (!word) return;
+        var v = st.s[i], ht = heatOf(v), w = Math.max(4, Math.min(100, v)), key = st.end && i === st.ri;
+        rows.push('<div class="wdclue ' + ht.cls + (key ? ' key' : '') + '">'
+          + '<span class="wdc-k">' + (k + 1) + '차' + (key ? (v >= CUT ? ' · 95% 도달' : ' · 최고점') : '') + '</span>'
+          + '<b class="wdc-w">' + e(word) + '</b>'
           + '<div class="wdc-bar"><span class="wdbar"><i style="width:' + w + '%"></i></span>'
           + '<small>' + ht.emoji + ' ' + ht.label + '</small></div>'
           + '<strong class="wdc-s">' + v + '<em>점</em></strong></div>');
-      }
+      });
     }
     var misses = missesOf(turn, d.me);
     function row(label, words) {
@@ -975,7 +907,7 @@
     var h = '<div class="wdst' + (!st.w ? ' cur' : ' done') + '" data-k="' + k + '"><em>' + (k + 1) + '차</em><div class="wdhs">';
     st.s.forEach(function (v, i) {
       var open = st.end && i === st.ri;
-      h += badge(v, mine ? e(words[i] || '') : open ? e(st.rv) : '', open ? ' open' : '');
+      h += badge(v, e(st.words[i] || (mine ? words[i] : '') || ''), open ? ' open' : '');
     });
     if (!st.s.length) h += '<small>' + (st.end ? '힌트 없음' : '힌트 입력 대기 중…') + '</small>';
     h += '</div>';
@@ -991,13 +923,6 @@
   }
   function liveHtml(d, turn, st, e) {
     var h = cluesBoardHtml(d, turn, e);
-    if (d.phase === 'hint' && st.s.length) {
-      var words = turn.s === d.me ? W.hw[turn.r + '.' + d.stage] || [] : [];
-      var best = bestHintIdx(st.s);
-      h += '<div class="wdhs">' + st.s.map(function (v, i) {
-        return badge(v, e(words[i] || ''), i === best ? ' best' : '');
-      }).join('') + '</div>';
-    }
     if (d.phase === 'guess' && st.g[d.me]) {
       h += '<p class="wdsec">내 답 <b>' + e(st.g[d.me]) + (st.g2[d.me] ? ' / ' + e(st.g2[d.me]) : '') + '</b></p>';
     }
@@ -1014,7 +939,7 @@
   function render() {
     if (!on()) return;
     var d = view(), e = A.esc, S = W.role === 'S', me = d.me, who = '', ctrl = '', board = '';
-    var info = W.solo === 'ai' ? ('연관단어 AI 대전 (' + DIFF[W.diff] + ') · ' + W.max + '인') : (S ? '관전 화면' : '연관단어') + ' · ' + (W.rn || '방 ' + W.code) + (S ? '' : ' · ' + W.name);
+    var info = W.solo === 'ai' ? ('히든워드 AI 대전 (' + DIFF[W.diff] + ') · ' + W.max + '인') : (S ? '관전 화면' : '히든워드') + ' · ' + (W.rn || '방 ' + W.code) + (S ? '' : ' · ' + W.name);
     var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
     var copy = '';
     if (d.phase === 'noroom') board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
@@ -1023,9 +948,9 @@
     else if (d.phase === 'lobby') {
       var hostPid = W.role === 'A' ? W.pid : W.hostPid, n = d.list.length;
       var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === W.pid && !S ? ' me' : '') + '">' + avTag(s.a, s.n, 'sm') + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
-      board = '<div class="curtain"><p class="invite">' + (W.role === 'A' ? '연관단어 방을 만들었어요' : '연관단어 방') + '</p><div class="code" data-code="' + e(W.code) + '">' + e(W.rn || W.code) + '</div><div class="pl" id="wdPl">' + pl + '</div>'
+      board = '<div class="curtain"><p class="invite">' + (W.role === 'A' ? '히든워드 방을 만들었어요' : '히든워드 방') + '</p><div class="code" data-code="' + e(W.code) + '">' + e(W.rn || W.code) + '</div><div class="pl" id="wdPl">' + pl + '</div>'
         + '<small>' + n + '/' + W.max + '명 · 힌트 시간 ' + W.lim + '분 · ' + (W.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (W.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
-        + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + (S ? '' : copy) + '<small class="wdsrc">낱말 자료: fastText (CC BY-SA 3.0) · open-korean-text (Apache 2.0)</small></div>';
+        + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + (S ? '' : copy) + '<small class="wdsrc">채점: BGE-M3 (MIT) · 사전: fastText (CC BY-SA 3.0) · open-korean-text (Apache 2.0)</small></div>';
     }
     if (board) { frame('', board, back, info, 'c|' + board + back + info, null); return; }
 
@@ -1043,7 +968,7 @@
     var topG = null, sub = (d.round + 1) + '라운드' + (d.round ? ' (점수 2배)' : ''), turn = d.turns[d.turns.length - 1], st = cur(d), form = '', endBar = '', live = '';
     var secret = !S && (d.phase === 'pick' || d.setter === me) && W.sec[d.round]
       ? '<p class="wdsec">내 비밀 단어 <b>' + e(W.sec[d.round]) + '</b></p>' : '';
-    if (data === 'fail' && !S) form = '<p class="wdnote bad">낱말 사전을 불러오지 못했어요. 인터넷을 확인해 주세요.</p><button type="button" class="go sm" data-wd="reload">사전 다시 불러오기</button>';
+    if (data === 'fail' && !S) form = '<p class="wdnote bad">낱말 사전과 채점 자료를 불러오지 못했어요. 인터넷을 확인해 주세요.</p><button type="button" class="go sm" data-wd="reload">채점 자료 다시 불러오기</button>';
     if (d.phase === 'pick') {
       var needMe = d.need.indexOf(me) >= 0;
       who = (needMe ? '비밀 단어 고르기' : S ? '낱말 선택 중' : '다른 사람 선택 대기 중') + '<small>' + sub + '</small>';
@@ -1058,19 +983,14 @@
       live = '';
     } else if (d.phase === 'hint' || d.phase === 'guess') {
       var setMe = d.setter === me, stg = (d.stage + 1) + '차/3';
-      sub += ' · ' + stg;
+      sub += ' · ' + stg + ' · ' + (S ? '관전' : setMe ? '내 역할: 출제자' : '내 역할: 맞히는 사람');
       if (d.phase === 'hint') {
         who = (setMe ? '힌트 입력 (' + st.s.length + '/' + HMAX + ')' : nm(d.setter) + ' 님이 힌트 선택 중') + '<small>' + sub + '</small>';
         topG = { id: 'wdGauge', clock: W.gKey||null, f: leftFrac(), ms: msLeft(), label: '힌트 남은 시간' };
         if (setMe && !form) {
-          var hWords = W.hw[d.round + '.' + d.stage] || [], bIdx = bestHintIdx(st.s);
           form = data !== 'ok' ? '<p class="wdnote">낱말 사전을 불러오는 중…</p>'
             : '<div class="wdform"><input id="wdIn" class="namein" data-wdin="hint" maxlength="8" placeholder="한글 명사 힌트 입력 (예: 과일)" autocomplete="off" autocapitalize="off" enterkeyhint="send"><button type="button" class="go" data-wd="hint">추가</button></div><div class="wdsug" id="wdSug"></div>';
-          if (data === 'ok') {
-            endBar = bIdx >= 0
-              ? '<button type="button" class="go wdend-go" data-wd="hend">✓ \'' + e(hWords[bIdx] || '') + '\' (' + st.s[bIdx] + '점) 공개하기</button>'
-              : '<button type="button" class="ghost wdend" data-wd="hend" disabled>힌트 공개</button>';
-          }
+          if (data === 'ok') endBar = '<p class="wdnote">낸 힌트는 바로 공개돼요. 95% 도달, 10개 제출, 시간 종료 중 하나가 되면 추리로 넘어가요.</p>';
         }
       } else {
         var needG = d.need.indexOf(me) >= 0;
@@ -1085,6 +1005,7 @@
         }
       }
       live = liveHtml(d, turn, st, e);
+      if (!live) live = '<div class="wdclues"><b>공개 힌트</b><small>아직 제출된 힌트가 없어요.</small></div>';
     } else {
       var top = []; rk.forEach(function (r, i) { if (r === 1) top.push(nm(i)); });
       who = (d.alone ? '게임 끝 (다른 사람이 모두 나감)' : '게임 끝 · ' + top.join(', ') + ' 님 1등') + '<small>' + seats.map(function (s, i) { return nm(i) + ' ' + d.score[i] + '점'; }).join(' · ') + '</small>';
@@ -1111,7 +1032,7 @@
     syncResPop(d, e);
     if (root.SSDUX && !S) {
       var myTurnWd = (d.phase === 'pick' && d.need.indexOf(me) >= 0) || (d.phase === 'hint' && d.setter === me) || (d.phase === 'guess' && d.need.indexOf(me) >= 0);
-      root.SSDUX.setTurnAlert(myTurnWd, '연관단어 내 차례!');
+      root.SSDUX.setTurnAlert(myTurnWd, '히든워드 내 차례!');
     }
     if (A.showResult) {
       if (!S && d.phase === 'end') {
@@ -1125,11 +1046,11 @@
         var meRk = me >= 0 ? rk[me] : 0;
         var topN = rk.filter(function (x) { return x === 1; }).length;
         var wdOut = me < 0 ? '' : (meRk === 1 ? (topN > 1 ? 'draw' : 'win') : 'lose');
-        var wdShare = '악마들의 계획 · 연관단어 (' + seats.length + '인)\n' + (me >= 0 ? (meRk + '위 · ' + d.score[me] + '점') : (topRaw.join(', ') + ' 우승'));
+        var wdShare = '악마들의 계획 · 히든워드 (' + seats.length + '인)\n' + (me >= 0 ? (meRk + '위 · ' + d.score[me] + '점') : (topRaw.join(', ') + ' 우승'));
         A.showResult({
           key: 'wdend-' + (W.code || 'solo') + '-' + W.epoch + '-' + d.score.join(','),
           title: d.alone ? '게임 끝 (다른 사람이 모두 나감)' : (topRaw.join(', ') + ' 님 우승!'),
-          sub: '연관단어 최종 순위',
+          sub: '히든워드 최종 순위',
           list: listHtml,
           stat: wdOut ? { game: 'word', outcome: wdOut, diff: W.solo === 'ai' ? W.diff : '' } : null,
           shareText: wdShare,
@@ -1177,7 +1098,7 @@
     if (a === 'tolist') {
       var d0 = view();
       if (A.confirmNav && W.role !== 'S' && ['pick', 'hint', 'guess'].indexOf(d0.phase) >= 0) {
-        A.confirmNav('게임을 그만할까요?', '지금 그만하면 진행 중인 연관단어 게임이 종료돼요.', '그만하기', function () { leave().then(function () { A.showList(); }); });
+        A.confirmNav('게임을 그만할까요?', '지금 그만하면 진행 중인 히든워드 게임이 종료돼요.', '그만하기', function () { leave().then(function () { A.showList(); }); });
         return;
       }
       leave().then(function () { A.showList(); }); return;
@@ -1215,7 +1136,6 @@
     if (a === 'piece') { W.usePiece = !W.usePiece; render(); return; }
     if (a === 'sug' && b && b.dataset.w) { var inp = $('wdIn'); if (inp) { inp.value = b.dataset.w; submit('hint'); } return; }
     if (a === 'hint' || a === 'guess') { submit(a); return; }
-    if (a === 'hend') { if (d.phase === 'hint' && d.setter === d.me && cur(d).s.length) { endHints(d); commit(); } }
   }
   document.addEventListener('input', function (e) {
     if (!on() || !e.target || e.target.id !== 'wdIn' || e.target.dataset.wdin !== 'hint' || data !== 'ok') return;
@@ -1261,6 +1181,7 @@
     + '.wdc-w{font:900 18px/1.1 var(--serif);color:var(--gold2)}'
     + '.wdc-bar{display:grid;gap:3px;min-width:72px}.wdc-bar small{font-size:11px;color:var(--sub)}'
     + '.wdbar{display:block;height:7px;border-radius:4px;background:#1c1c26;overflow:hidden}.wdbar i{display:block;height:100%;border-radius:4px;background:#6ba3d6}'
+    + '.wdclue.key{border-color:var(--gold)}'
     + '.wdclue.warm .wdbar i{background:var(--y)}.wdclue.high .wdbar i{background:#ff8a4c}.wdclue.hot .wdbar i{background:var(--r)}'
     + '.wdc-s{font:900 18px/1 var(--serif);color:var(--ink);font-variant-numeric:tabular-nums}.wdc-s em{font-style:normal;font-size:11px;color:var(--sub);margin-left:1px}'
     + '.wdclue.high .wdc-s{color:#ff9e66}.wdclue.hot .wdc-s{color:#ff8b93}'
@@ -1301,7 +1222,7 @@
     + '.wdlayout.ph-guess #wdLive{order:2}.wdlayout.ph-guess #wdForm{order:3}.wdlayout.ph-guess #wdEndBar{order:4}'
     + '@media (max-width:480px){.wdpick .chip{min-height:46px;font-size:16px;padding:0 13px}.wdform .namein{width:100%}.wdclue{grid-template-columns:auto 1fr auto;row-gap:4px}.wdc-bar{grid-column:1 / -1}}'
     + '@media (min-width:640px){.wdt{padding:12px 16px}}'
-    + '@media (min-width:768px){body.word .wrap{max-width:980px}.wdlayout.single{display:block;max-width:600px;margin:auto}.wdlayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}.wdleft,.wdright{display:grid;gap:8px;align-content:start}#wdSecret,#wdLive,#wdForm,#wdEndBar,#wdLog,.wdlayout.ph-guess #wdLive,.wdlayout.ph-guess #wdForm,.wdlayout.ph-guess #wdEndBar{order:initial}.wdclues,.wdt,.wdhist{max-width:none;width:100%;margin:0}#wdForm{margin:4px 0}.wdright{max-height:calc(100dvh - 255px);overflow-y:auto;padding-right:2px}}'
+    + '@media (min-width:768px){body.word .wrap{max-width:980px}.wdlayout.single{display:block;max-width:600px;margin:auto}.wdlayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}.wdleft,.wdright{display:grid;gap:8px;align-content:start}#wdSecret,#wdLive,#wdForm,#wdEndBar,#wdLog,.wdlayout.ph-guess #wdLive,.wdlayout.ph-guess #wdForm,.wdlayout.ph-guess #wdEndBar{order:initial}.wdclues,.wdt,.wdhist{max-width:none;width:100%;margin:0}#wdForm{margin:4px 0}.wdlayout.ph-guess:not(.single) .wdright{grid-column:1;grid-row:1}.wdlayout.ph-guess:not(.single) .wdleft{grid-column:2;grid-row:1}.wdright{max-height:calc(100dvh - 255px);overflow-y:auto;padding-right:2px}}'
     + '@media (min-width:1080px){body.word .wrap{max-width:1180px}.wdlayout{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px}.wdright{max-height:calc(100dvh - 240px)}}';
 
   api.init = function (h) {
@@ -1330,7 +1251,7 @@
     A.askName(function () { start('B', code, { ph: m[3] || '' }); });
     return true;
   };
-  /* 새로고침 복구: 온라인 방장 방 또는 진행 중이던 연관단어 AI 대전을 이어서 연다 */
+  /* 새로고침 복구: 온라인 방장 방 또는 진행 중이던 히든워드 AI 대전을 이어서 연다 */
   api.boot = function () {
     if (!A) return false;
     var s = readSession();
@@ -1358,7 +1279,7 @@
     var b = document.body.classList; b.remove('home', 'race', 'ctl', 'link', 'watch'); b.add('word');
     if (data !== 'ok') { loadData(); render(); }
     else soloReady();
-    A.say('이전 연관단어 AI 대전으로 돌아왔어요');
+    A.say('이전 히든워드 AI 대전으로 돌아왔어요');
     return true;
   };
   api.peek = function () { var d = view(); return { phase: d.phase, round: d.round, setter: d.setter, stage: d.stage, me: d.me, need: d.need, score: d.score, n: d.seats ? d.seats.length : 0, role: W.role, data: data, sec: W.sec.slice(), deal: W.deal.slice(), hints: cur(d) ? cur(d).s.slice() : [], rv: cur(d) ? cur(d).rv : '' }; };

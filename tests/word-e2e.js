@@ -1,4 +1,4 @@
-/* 연관단어 브라우저 검증. tests/e2e.js 가 끝부분에서 불러 쓴다(브라우저·서버·도우미를 같이 쓴다).
+/* 히든워드 브라우저 검증. tests/e2e.js 가 끝부분에서 불러 쓴다(브라우저·서버·도우미를 같이 쓴다).
    방장·선수 둘·관전 화면을 따로 띄워 두 라운드를 끝까지 진행한다. 캡처는 만들지 않는다. */
 module.exports = async function (h) {
   const { mk, ok, click, txt, until, shown, hasCls, setVal, toList, makeRoom, rowUntil, codeOf, sleep, phone, tv, base } = h;
@@ -10,11 +10,11 @@ module.exports = async function (h) {
   const send = async (pg, kind, word) => { await pg.waitForSelector(`#wdIn[data-wdin="${kind}"]`, { timeout: 20000 }); await setVal(pg, '#wdIn', word); await wd(pg, kind); };
   const pick = async (pg, word) => { await pg.waitForSelector('#wdPick', { timeout: 30000 }); const i = await pg.$$eval('#wdPick [data-wd="pick"]', (bs, w) => bs.findIndex(b => b.textContent === w), word); await click(pg, `#wdPick [data-i="${i}"]`); await wd(pg, 'pickok'); };
   const live = pg => txt(pg, '#wdLive');
-  const scores = pg => pg.$$eval('#wdLive .wdh', hs => hs.map(x => (x.querySelector('b').textContent) + ':' + x.dataset.s).join(' '));
+  const scores = pg => pg.$eval('#wdLive .wdclue', hs => hs.map(x => x.querySelector('.wdc-w').textContent + ':' + x.querySelector('.wdc-s').textContent.replace(/[^0-9]/g, '')).join(' '));
   // 시간 제한을 아주 짧게 바꿨다가, 단계가 넘어가면 바로 되돌린다
   const expire = (pg, key, ph) => pg.evaluate((key, ph) => { window[key] = 1; const iv = setInterval(() => { if (window.SSDWord.peek().phase !== ph) { delete window[key]; clearInterval(iv); } }, 15); }, key, ph);
 
-  console.log('\n[연관단어: 방 만들기 · 대기방 · 입장 · 관전]');
+  console.log('\n[히든워드: 방 만들기 · 대기방 · 입장 · 관전]');
   const H = await mk('한솔', phone), G = await mk('가온', phone), K = await mk('누리', phone), W = await mk('낱말관전', tv);
   await dealTo(H, ['바다', '하늘', '사랑', '김치', '시계']); await dealTo(G, ['학교', '의사', '겨울', '우산', '나무']); await dealTo(K, ['거울', '약속', '자동차', '고양이', '커피']);
   await H.goto(base);
@@ -23,17 +23,17 @@ module.exports = async function (h) {
   await H.waitForSelector('[data-mkgame="word"]', { timeout: 20000 });
   await click(H, '[data-mkgame="word"]');
   await H.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
-  ok('방 만들기에 연관단어가 있고, 인원은 7명까지 고를 수 있다', await shown(H, '#mkMax') && !(await shown(H, '[data-mk="max"][data-v="8"]')) && await shown(H, '[data-mk="max"][data-v="7"]') && !(await shown(H, '#mkBn')));
+  ok('방 만들기에 히든워드가 있고, 인원은 7명까지 고를 수 있다', await shown(H, '#mkMax') && !(await shown(H, '[data-mk="max"][data-v="8"]')) && await shown(H, '[data-mk="max"][data-v="7"]') && !(await shown(H, '#mkBn')));
   await click(H, '[data-mk="max"][data-v="3"]');
   await click(H, '[data-act="mkgo"]');
   await until(H, '#board', /대기방 목록에 올라갔어요/, 30000);
   const code = await codeOf(H);
-  ok('방을 만들면 대기 화면이 나오고 키패드·설정은 숨겨진다 (혼자서는 시작할 수 없다)', /연관단어 방을 만들었어요/.test(await txt(H, '#board')) && await hasCls(H, 'word') && !(await shown(H, '#pad')) && !(await shown(H, '.set')) && await H.$eval('[data-wd="go"]', b => b.disabled));
+  ok('방을 만들면 대기 화면이 나오고 키패드·설정은 숨겨진다 (혼자서는 시작할 수 없다)', /히든워드 방을 만들었어요/.test(await txt(H, '#board')) && await hasCls(H, 'word') && !(await shown(H, '#pad')) && !(await shown(H, '.set')) && await H.$eval('[data-wd="go"]', b => b.disabled));
   ok('낱말 자료의 출처를 화면에 밝힌다', /fastText \(CC BY-SA 3\.0\)/.test(await txt(H, '#board')) && /open-korean-text/.test(await txt(H, '#board')));
   await W.goto(base); await toList(W, '낱말관전');
-  const row1 = await rowUntil(W, code, /연관단어/, 30000).catch(() => '');
-  ok('대기방에 연관단어의 인원과 힌트 시간이 보인다', /연관단어/.test(row1) && /1\/3/.test(row1) && /힌트 3분/.test(row1) && /대기 중/.test(row1), row1);
-  await G.goto(base); await toList(G, '가온'); await rowUntil(G, code, /연관단어/, 30000);
+  const row1 = await rowUntil(W, code, /히든워드/, 30000).catch(() => '');
+  ok('대기방에 히든워드의 인원과 힌트 시간이 보인다', /히든워드/.test(row1) && /1\/3/.test(row1) && /힌트 3분/.test(row1) && /대기 중/.test(row1), row1);
+  await G.goto(base); await toList(G, '가온'); await rowUntil(G, code, /히든워드/, 30000);
   await click(G, `[data-act="lj"][data-code="${code}"]`);
   await until(H, '#wdPl', /가온/, 30000); await until(G, '#wdPl', /한솔 \(방장\)/, 30000);
   ok('입장하면 방장 화면에 이름이 보이고 주소는 #n-방코드가 된다. 시작은 방장만 누를 수 있다', new RegExp('#n-' + code + '$').test(G.url()) && !(await H.$eval('[data-wd="go"]', b => b.disabled)) && !(await G.$('[data-wd="go"]')));
@@ -46,7 +46,7 @@ module.exports = async function (h) {
   await until(W, '#board', /누리/, 30000);
   ok('목록에서 관전을 누르면 관전 화면이 열린다 (주소 #m-방코드)', await hasCls(W, 'watch') && new RegExp('#m-' + code + '$').test(W.url()) && /관전 화면/.test(await txt(W, '#info')) && /한솔 \(방장\)/.test(await txt(W, '#board')));
 
-  console.log('\n[연관단어: 1라운드 — 낱말 고르기 · 힌트 · 답 · 채점]');
+  console.log('\n[히든워드: 1라운드 — 낱말 고르기 · 힌트 · 답 · 채점]');
   await wd(H, 'go');
   await at(H, 'pick'); await at(G, 'pick'); await at(K, 'pick'); await at(W, 'pick');
   await H.waitForSelector('#wdPick', { timeout: 30000 });
@@ -65,14 +65,14 @@ module.exports = async function (h) {
   await waitFor(G, p => p.hints.length === 1, '첫 힌트 점수');
   await waitFor(W, p => p.hints.length === 1, '관전 화면의 첫 힌트 점수');
   const sH = await scores(H), sG = await scores(G), sW = await scores(W);
-  ok('힌트를 내면 출제자에게는 낱말과 점수가, 다른 사람과 관전 화면에는 점수만 보인다', sH === '파도:' + (await peek(H)).hints[0] && sG === '?:' + (await peek(H)).hints[0] && sW === sG && !/파도/.test(await txt(G, '#board')) && !/파도/.test(await txt(W, '#board')), sH + ' / ' + sG);
+  ok('95% 미만 단어도 제출 즉시 출제자·맞히는 사람·관전자에게 모두 보인다', sH === '파도:' + (await peek(H)).hints[0] && sG === sH && sW === sH && !(await G.$('#wdSecret .wdsec')) && (await peek(G)).phase === 'hint', sH + ' / ' + sG);
   await send(H, 'hint', '파도');
   ok('같은 힌트를 두 번 낼 수 없다', /이미 낸 힌트/.test(await txt(H, '#msg')) && (await peek(H)).hints.length === 1);
   ok('남은 시간 게이지가 선수와 관전 화면에 보인다', await shown(H, '#wdGauge') && await shown(G, '#wdGauge') && await shown(W, '#wdGauge') && /\d\d:\d\d/.test(await txt(G, '#tgTime')));
-  await send(H, 'hint', '바닷물');
+  await send(H, 'hint', '해양');
   await at(G, 'guess', 0, 0); await at(K, 'guess', 0, 0); await at(H, 'guess', 0, 0); await at(W, 'guess', 0, 0);
-  ok('95점 이상인 힌트가 즉시 공개되고 다른 힌트는 표시되지 않는다', (await txt(G, '.wdc-w'))==='바닷물' && (await txt(W, '.wdc-w'))==='바닷물' && (await txt(G,'.wdc-s'))==='99점' && !(await live(G)).includes('파도'));
-  ok('답은 출제자가 아닌 사람만 적는다', !!(await G.$('#wdIn[data-wdin="guess"]')) && !!(await K.$('#wdIn[data-wdin="guess"]')) && !(await H.$('#wdIn')) && /단어 맞히기/.test(await txt(G, '#who')) && /상대가 정답 추리 중/.test(await txt(H, '#who')));
+  ok('95% 이상에서 자동 종료되고 앞서 공개한 단서도 모든 화면에 남는다', (await txt(G, '.wdclue.key .wdc-w'))==='해양' && (await txt(W, '.wdclue.key .wdc-w'))==='해양' && Number.parseInt(await txt(G,'.wdclue.key .wdc-s'),10)>=95 && (await live(G)).includes('파도'));
+  ok('답은 출제자가 아닌 사람만 적는다', !!(await G.$('#wdIn[data-wdin="guess"]')) && !!(await K.$('#wdIn[data-wdin="guess"]')) && !(await H.$('#wdIn')) && await G.evaluate(() => document.querySelector('#wdLive').getBoundingClientRect().top < document.querySelector('#wdForm').getBoundingClientRect().top && !document.querySelector('#wdSecret .wdsec')) && /단어 맞히기/.test(await txt(G, '#who')) && /상대가 정답 추리 중/.test(await txt(H, '#who')));
   await send(G, 'guess', '바다');
   await waitFor(K, p => p.phase === 'guess' && p.need.join() === '2', '가온의 답');
   ok('먼저 낸 답은 모두 낼 때까지 다른 사람에게 보이지 않는다', /제출 ✓/.test(await txt(K,'#wdSc')) && !/바다/.test(await live(K)) && !/바다/.test(await live(W)) && /내 답 바다/.test(await live(G)) && /정답 제출 완료/.test(await txt(G,'#who')));
@@ -82,16 +82,16 @@ module.exports = async function (h) {
   ok('모두 답을 내면 함께 공개되고, 맞힌 사람이 1점을 얻으며 비밀 단어가 공개된다', /정답 바다/.test(logW) && /가온 바다 ○/.test(logW) && /누리 호수 ✕/.test(logW) && /가온 님 정답 \(\+1점\)/.test(logW) && (await peek(W)).score.join() === '0,1,0', logW.replace(/\s+/g, ' ').slice(0, 120));
   ok('다음 사람이 출제자가 된다', /힌트 입력/.test(await txt(G, '#who')) && /가온 님이 힌트 선택 중/.test(await txt(H, '#who')) && (await G.$eval('.wdp.set', e => e.textContent)).includes('가온'));
 
-  console.log('\n[연관단어: 못 맞히면 출제자 점수 · 새로고침 · 3차까지]');
+  console.log('\n[히든워드: 못 맞히면 출제자 점수 · 새로고침 · 3차까지]');
   await send(G, 'hint', '계단');
   await waitFor(H, p => p.hints.length === 1, '가온의 힌트');
   await G.reload();
   await at(G, 'hint', 1, 0);
   await G.waitForSelector('#wdIn[data-wdin="hint"]', { timeout: 30000 });
   ok('출제자가 새로고침해도 비밀 단어·낸 힌트·점수가 그대로다', (await scores(G)) === '계단:' + (await peek(G)).hints[0] && /내 비밀 단어 학교/.test(await txt(G,'#wdSecret')) && (await peek(G)).score.join() === '0,1,0' && new RegExp('#n-' + code + '$').test(G.url()));
-  await wd(G, 'hend');
+  await expire(G, '__wdHintMs', 'hint');
   await at(H, 'guess', 1, 0); await at(K, 'guess', 1, 0);
-  ok('힌트를 그만 내면 가장 점수가 높은 힌트가 공개된다', (await txt(H,'.wdc-w'))==='계단' && (await txt(H,'.wdc-s'))===(await peek(G)).hints[0]+'점');
+  ok('시간이 끝나면 이미 공개된 힌트의 최고점을 강조한다', (await txt(H,'.wdc-w'))==='계단' && (await txt(H,'.wdc-s'))===(await peek(G)).hints[0]+'점');
   await send(H, 'guess', '병원'); await send(K, 'guess', '회사');
   await at(G, 'hint', 1, 1); await at(H, 'hint', 1, 1); await at(W, 'hint', 1, 1);
   await at(K,'hint',1,1);
@@ -100,18 +100,18 @@ module.exports = async function (h) {
     && await K.$$eval('#wdLive .wdmisses em', els=>els.map(el=>el.textContent).join()==='회사,병원'));
   await send(G, 'hint', '계단');
   ok('앞 차에서 낸 힌트는 다시 낼 수 없다', /이미 낸 힌트/.test(await txt(G, '#msg')));
-  await send(G, 'hint', '교문'); await wd(G, 'hend');
+  await send(G, 'hint', '교문'); await expire(G, '__wdHintMs', 'hint');
   await at(H, 'guess', 1, 1); await at(K, 'guess', 1, 1);
   await send(H, 'guess', '대문'); await send(K, 'guess', '성문');
   await at(G, 'hint', 1, 2); await at(H, 'hint', 1, 2);
   ok('2차에서도 못 맞히면 출제자가 2점을 더 얻는다', (await peek(H)).score.join() === '0,4,0');
-  await send(G, 'hint', '학원');
+  await send(G, 'hint', '학원'); if ((await peek(G)).phase === 'hint') await expire(G, '__wdHintMs', 'hint');
   await at(H, 'guess', 1, 2); await at(K, 'guess', 1, 2);
   await send(H, 'guess', '학교'); await send(K, 'guess', '교실');
   await at(K, 'hint', 2, 0); await at(H, 'hint', 2, 0); await at(G, 'hint', 2, 0); await at(W, 'hint', 2, 0);
   ok('3차에서 맞히면 맞힌 사람이 1점을 얻고 출제자는 3차 점수를 얻지 못한다', (await peek(W)).score.join() === '1,4,0' && /정답 학교/.test(await txt(W, '#wdLog')));
 
-  console.log('\n[연관단어: 시간 초과]');
+  console.log('\n[히든워드: 시간 초과]');
   await expire(K, '__wdHintMs', 'hint');
   await at(H, 'guess', 2, 0); await at(G, 'guess', 2, 0);
   const auto = await peek(K);
@@ -119,18 +119,18 @@ module.exports = async function (h) {
   await expire(H, '__wdGuessMs', 'guess'); await expire(G, '__wdGuessMs', 'guess');
   await at(K, 'hint', 2, 1); await at(H, 'hint', 2, 1); await at(G, 'hint', 2, 1);
   ok('시간이 끝나 제출하지 못한 답은 오답 단어로 추가되지 않는다', (await peek(H)).score.join()==='1,4,1' && !(await H.$('.wdmisses')) && !(await K.$('.wdmisses')));
-  await send(K, 'hint', '액자'); if ((await peek(K)).phase==='hint') await wd(K, 'hend');
+  await send(K, 'hint', '액자'); if ((await peek(K)).phase==='hint') await expire(K, '__wdHintMs', 'hint');
   await at(H, 'guess', 2, 1); await at(G, 'guess', 2, 1);
   await send(H, 'guess', '거울'); await send(G, 'guess', '유리');
 
-  console.log('\n[연관단어: 2라운드 — 두 배 점수 · 나간 사람 · 끝]');
+  console.log('\n[히든워드: 2라운드 — 두 배 점수 · 나간 사람 · 끝]');
   await at(H, 'pick', -1, 0, 1); await at(G, 'pick', -1, 0, 1); await at(K, 'pick', -1, 0, 1); await at(W, 'pick', -1, 0, 1);
   await H.waitForSelector('#wdPick', { timeout: 30000 });
   ok('1라운드가 끝나면 2라운드 낱말을 고른다. 1라운드에 쓴 낱말은 다시 고를 수 없다', (await peek(H)).score.join() === '2,4,1' && await H.$eval('#wdPick [data-i="0"]', b => b.disabled && b.textContent === '바다') && !(await H.$eval('#wdPick [data-i="1"]', b => b.disabled)) && /점수 2배/.test(await txt(H, '#who')));
   await pick(H, '하늘'); await pick(G, '의사'); await pick(K, '약속');
   await at(H, 'hint', 0, 0, 1); await at(G, 'hint', 0, 0, 1); await at(K, 'hint', 0, 0, 1);
   ok('2라운드는 점수가 두 배라고 알려 준다', /점수 2배/.test(await txt(G, '#who')));
-  await send(H, 'hint', '구름'); if ((await peek(H)).phase==='hint') await wd(H, 'hend');
+  await send(H, 'hint', '구름'); if ((await peek(H)).phase==='hint') await expire(H, '__wdHintMs', 'hint');
   await at(G, 'guess', 0, 0, 1); await at(K, 'guess', 0, 0, 1);
   await send(G, 'guess', '하늘'); await send(K, 'guess', '하늘');
   await at(G, 'hint', 1, 0, 1); await at(H, 'hint', 1, 0, 1); await at(K, 'hint', 1, 0, 1); await at(W, 'hint', 1, 0, 1);
@@ -141,7 +141,7 @@ module.exports = async function (h) {
   await H.waitForFunction(() => /누리.*나감/.test(document.getElementById('wdSc').textContent), { timeout: 30000 });
   await G.waitForFunction(() => /누리.*나감/.test(document.getElementById('wdSc').textContent), { timeout: 30000 });
   ok('한 사람이 나가도 남은 사람끼리 계속한다 (나간 사람은 점수판에 "나감")', /나감/.test(await txt(G, '#wdSc')) && (await peek(G)).phase === 'hint');
-  await send(G, 'hint', '병원'); await wd(G, 'hend');
+  await send(G, 'hint', '병원'); await expire(G, '__wdHintMs', 'hint');
   await at(H, 'guess', 1, 0, 1);
   ok('나간 사람의 답은 기다리지 않는다', (await peek(H)).need.join() === '0' && /나감/.test(await txt(H,'#wdSc')));
   await send(H, 'guess', '의사');
@@ -165,13 +165,13 @@ module.exports = async function (h) {
   ok('목록으로 돌아갈 수 있다', !(await hasCls(G, 'word')) && !/#n-/.test(G.url()));
   await H.close(); await G.close(); await K.close(); await W.close();
 
-  console.log('\n[연관단어: 출제자가 사라졌을 때 · 답을 안 내고 사라졌을 때]');
+  console.log('\n[히든워드: 출제자가 사라졌을 때 · 답을 안 내고 사라졌을 때]');
   const A1 = await mk('마루', phone), B1 = await mk('보라', phone), C1 = await mk('다솜', phone);
   await dealTo(A1, ['바다', '하늘', '사랑', '김치', '시계']); await dealTo(B1, ['학교', '의사', '겨울', '우산', '나무']); await dealTo(C1, ['거울', '약속', '자동차', '고양이', '커피']);
   await A1.goto(base); await makeRoom(A1, '마루', { kind: 'word', max: 3 });
   await until(A1, '#board', /대기방 목록에 올라갔어요/, 30000);
   const c2 = await codeOf(A1);
-  for (const [pg, nm] of [[B1, '보라'], [C1, '다솜']]) { await pg.goto(base); await toList(pg, nm); await rowUntil(pg, c2, /연관단어/, 30000); await click(pg, `[data-act="lj"][data-code="${c2}"]`); await until(A1, '#wdPl', new RegExp(nm), 30000); }
+  for (const [pg, nm] of [[B1, '보라'], [C1, '다솜']]) { await pg.goto(base); await toList(pg, nm); await rowUntil(pg, c2, /히든워드/, 30000); await click(pg, `[data-act="lj"][data-code="${c2}"]`); await until(A1, '#wdPl', new RegExp(nm), 30000); }
   await wd(A1, 'go');
   await pick(A1, '바다'); await pick(B1, '학교'); await pick(C1, '거울');
   await at(A1, 'hint', 0, 0); await at(B1, 'hint', 0, 0); await at(C1, 'hint', 0, 0);
@@ -184,7 +184,7 @@ module.exports = async function (h) {
   await A1.setOfflineMode(false);
   await at(A1, 'hint', 1, 0, 0);
   ok('돌아온 사람은 넘어간 판을 그대로 따라온다 (자기 차례는 지나갔다)', /보라 님이 힌트 선택 중/.test(await txt(A1, '#who')) && !(await A1.$('#wdIn')));
-  await send(B1, 'hint', '교문'); await wd(B1, 'hend');
+  await send(B1, 'hint', '교문'); await expire(B1, '__wdHintMs', 'hint');
   await at(A1, 'guess', 1, 0); await at(C1, 'guess', 1, 0);
   // 다솜이 답을 안 내고 인터넷이 끊긴다. 출제자 쪽에서 답 시간이 지나면 낸 답만으로 채점한다
   await C1.setOfflineMode(true);
