@@ -33,9 +33,10 @@ module.exports = async function ({br, base, ok, errs}) {
   try {
     for (const name of ['가람','나래','다솜']) tabs.push(await player(name));
     const [host, guest, third] = tabs;
-    await host.waitForFunction(() => document.querySelectorAll('[data-invite]').length === 2);
+    await Promise.all(tabs.map(p => p.waitForFunction(() => document.querySelectorAll('[data-invite]').length === 2)));
     const chat = '#bdTools [data-bd-tab=chat]', invite = '#bdTools [data-bd-tab=invite]';
     await guest.tap(chat);
+    ok('대기실 채팅은 열자마자 입력할 수 있다', await guest.evaluate(() => document.activeElement.id === 'bdInput'));
     await guest.$eval('#bdInput', e => { e.value = '입력 중'; window.draft = e; });
     await host.tap(chat);
     await host.$eval('#bdInput', e => { e.value = '<img src=x> 안녕'; });
@@ -77,6 +78,25 @@ module.exports = async function ({br, base, ok, errs}) {
     await guest.bringToFront();
     await click(host,'[data-lk=go]');
     await guest.waitForSelector('#lkGrid');
+    const gameChat = '[data-uxchat=toggle]';
+    const chatFocused = () => guest.evaluate(() => document.activeElement.id === 'uxChatIn');
+    await guest.tap(gameChat);
+    ok('모바일 게임 채팅은 입력창에 포커스를 주지 않고 리액션을 보여 준다',
+      !await chatFocused() && await guest.$eval('[data-uxrx]', b => b.offsetWidth > 0 && !b.disabled));
+    await guest.tap('[data-uxrx]');
+    await host.waitForSelector('.ux-chat-card.remote.emoji');
+    await guest.tap(gameChat);
+    ok('리액션 전송 후 다시 열어도 키패드를 요청하지 않는다', !await chatFocused());
+    await guest.tap('#uxChatIn');
+    ok('메시지 입력창을 직접 터치하면 입력할 수 있다', await chatFocused());
+    await guest.keyboard.sendCharacter('좋은 경기');
+    await guest.tap('[data-uxchat=send]');
+    await host.waitForSelector('.ux-chat-card.remote:not(.emoji)');
+    ok('직접 입력한 메시지가 상대에게 전달된다',
+      await host.$eval('.ux-chat-card.remote:not(.emoji) .ux-chat-body', el => el.textContent === '좋은 경기'));
+    await guest.tap(gameChat);
+    ok('글을 보낸 다음에도 채팅을 열면 리액션부터 쓸 수 있다', !await chatFocused());
+    await guest.tap('[data-uxchat=close]');
     await click(host,'[data-lk=pal][data-k="0"]');
     for(let i=0;i<2;i++) await click(host,'.lkc[data-c="0"]');
     await guest.waitForSelector('[data-lk=call]');

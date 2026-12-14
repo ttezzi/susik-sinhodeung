@@ -1110,10 +1110,10 @@
     for (var i = 0; i < rbtns.length; i++) rbtns[i].disabled = q.left <= 0;
   }
 
-  function setChatOpen(flag) {
+  function setChatOpen(flag, focusInput) {
     chatOpen = !!flag && !!activeRoom;
     syncChatUi();
-    if (chatOpen && typeof document !== 'undefined') {
+    if (chatOpen && focusInput && typeof document !== 'undefined') {
       var inp = document.getElementById('uxChatIn');
       if (inp && !inp.disabled && inp.focus) try { inp.focus({ preventScroll: true }); } catch (e) {}
     }
@@ -1148,8 +1148,11 @@
         var ac = e.target.closest('[data-uxchat]');
         if (!ac) return;
         var act = ac.dataset.uxchat;
-        if (act === 'toggle') setChatOpen(!chatOpen);
-        else if (act === 'close') setChatOpen(false);
+        if (act === 'toggle') {
+          // 터치로 열 때는 리액션을 먼저 보여 주고 입력창을 탭할 때만 키패드를 띄운다.
+          var focusInput = e.pointerType === 'mouse' || (!e.pointerType && !navigator.maxTouchPoints);
+          setChatOpen(!chatOpen, focusInput);
+        } else if (act === 'close') setChatOpen(false);
         else if (act === 'send') {
           var inp = document.getElementById('uxChatIn');
           if (inp && sendChat(inp.value)) inp.value = '';
