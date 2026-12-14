@@ -256,10 +256,16 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && linkSrc.includes('불가능선언 하였습니다.') && linkSrc.includes('증명해주세요.')
     && linkSrc.includes('data-lk="callack"')
     && linkSrc.includes('!needCallAck(d)'));
+  ok('대기실 채팅과 초대는 방 목록 갱신과 별도로 유지되고 수락 시 기존 입장 절차를 따른다',
+    html.includes('id="bdForm"') && html.includes('id="bdPeople"') && html.includes("listAct('lj',room.code)") && html.includes('r.owner===id'));
+  ok('컬러링크 마지막 착수 표시는 공용 버튼과 별도이며 가로·세로 칸이 균등하다',
+    linkSrc.includes('.lkc.lknew::after') && !linkSrc.includes('.lkc.new') && /grid-template-columns:repeat.*minmax\(0,1fr\).*grid-template-rows:repeat.*minmax\(0,1fr\)/.test(linkSrc));
+  ok('컬러링크는 내 차례 키로 알림을 구분하고 증명 실패 시 완전 탐색 여부에 따라 판정한다',
+    linkSrc.includes("myTurnLk ? LK.gKey : ''") && linkSrc.includes("prev.why !== 'noproof'") && linkSrc.includes("result.exact ? 'impossible' : 'unknown'"));
   ok('컬러링크 증명 선 레이어(.lks z-index:2, .lkst z-index:3)가 모든 맵 모양에서 칸 배경 위에 표시된다', linkSrc.includes('.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2') && linkSrc.includes('.lkst{position:relative;z-index:3'));
   ok('컬러링크 판 고정: 2열 레이아웃 붕괴 방지(.lkright 상시 유지), 상단 높이 고정(body.link .who), 보드 터치 스크롤 차단(touch-action:none)이 적용되어 있다',
     !linkSrc.includes(':not(:has(.lkright))') && linkSrc.includes('body.link .who{min-height:') && linkSrc.includes('.lkwait{') && linkSrc.includes('overscroll-behavior:contain'));
-  ok('결과 팝업(showResult) 및 옵션 변경(askMake 프리셋) 함수가 index.html에 구현되어 있다', html.includes('function showResult(') && html.includes('function askMake(preset)') && html.includes('레벨 · 옵션 변경') && html.includes('대기실로 이동'));
+  ok('결과 팝업(showResult) 및 옵션 변경(askMake 프리셋) 함수가 index.html에 구현되어 있다', html.includes('function showResult(') && html.includes('function askMake(preset,invitee)') && html.includes('레벨 · 옵션 변경') && html.includes('대기실로 이동'));
   ok('악마 로고 SVG · 사이트명 홈 이동 · 게임 중 이동 확인 팝업(confirmNav)이 구현되어 있다', html.includes('class="brand" id="homeBtn"') && html.includes('function confirmNav(') && !html.includes('>처음으로</button>'));
   ok('당겨서 새로고침 차단(첫 페이지 home만 허용 · 게임 중 overscroll-behavior-y/touchmove 차단) 및 새로고침 경고(beforeunload)가 적용되어 있다', html.includes('overscroll-behavior-y:none') && html.includes('body.home{overscroll-behavior-y:auto}') && html.includes("if(mode==='home')return;") && html.includes("addEventListener('touchmove'") && html.includes("addEventListener('beforeunload'"));
 

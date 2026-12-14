@@ -98,6 +98,7 @@ function ok(name, cond, detail) {
   };
 
   await require('./solo-ux.js')({br, base, ok, errs});
+  if (srv) await require('./lobby-link-ux.js')({br, base, ok, errs});
   if (soloOnly) {
     ok('브라우저 오류가 없다', errs.length === 0, errs.join(' | '));
     await br.close();

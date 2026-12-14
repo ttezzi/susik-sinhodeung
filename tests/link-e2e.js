@@ -78,7 +78,7 @@ module.exports = async function (h) {
   await until(S, '#who', /내 차례 · 먼저 ‘나’ 짝을 놓으세요/, 20000);
   const ww = await until(W, '#who', /말 2개/, 20000);
   ok('확정하면 상대와 관전 화면에 말이 보이고 차례가 넘어간다', (await grid(S))[7] === '1' && (await grid(W))[7] === '1' && new RegExp(sn + ' 님 차례 · 말 2개').test(ww), ww);
-  ok('방금 놓은 말은 테두리로 표시된다', await S.$eval('.lkc[data-c="7"]', e => e.classList.contains('new')));
+  ok('방금 놓은 말은 테두리로 표시된다', await S.$eval('.lkc[data-c="7"]', e => e.classList.contains('lknew')));
   ok('둘째 차례부터는 앞 차례 색의 짝을 먼저 놓아야 한다 (새 색은 아직 고를 수 없다)', await dis(S, '[data-lk="pal"][data-k="1"]') === false && await dis(S, '[data-lk="pal"][data-k="0"]') === true && await dis(S, '[data-lk="pal"][data-k="3"]') === true);
   await cell(S, 12);
   ok('짝을 놓으면 새 색 1개를 더 놓아야 확정할 수 있다 (놓은 색은 다시 고를 수 없다)', (await grid(S))[12] === 'p1' && await dis(S, '[data-lk="put"]') === true && await dis(S, '[data-lk="pal"][data-k="1"]') === true && await dis(S, '[data-lk="pal"][data-k="3"]') === false && /이제 새 색 말 1개/.test(await txt(S, '#who')) && /놓기 확정 \(1\/2\)/.test(await txt(S, '#ctrl')));

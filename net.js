@@ -128,7 +128,7 @@
         seenEv.add(ev.id);
         if (seenEv.size > 80) { var first = seenEv.values().next().value; seenEv['delete'](first); }
         evListeners.slice().forEach(function (l) {
-          try { l.cb(ev.d, ev.from === me); } catch (e) { /* 화면 쪽 오류는 연결을 끊지 않는다 */ }
+          try { l.cb(ev.d, ev.from === me, ev.from); } catch (e) { /* 화면 쪽 오류는 연결을 끊지 않는다 */ }
         });
         return;
       }
@@ -259,11 +259,12 @@
     }, BEAT_MS);
 
     var room = {
+      id: me,
       peers: function () {
         var out = [];
         merged().forEach(function (v, id) {
           // skew: 상대 기기 시계와 내 시계의 차이(받은 시각 - 보낸 시각). 상대 시각을 내 시각으로 바꿀 때 더한다
-          out.push({ presence: v.presence, updatedAt: v.updatedAt, skew: v.at - v.updatedAt, sameTab: id === me });
+          out.push({ id: id, presence: v.presence, updatedAt: v.updatedAt, skew: v.at - v.updatedAt, sameTab: id === me });
         });
         return out;
       },
@@ -294,10 +295,11 @@
       },
       // 리액션 등 일회성 이벤트 전송 (보관하지 않음)
       emit: function (data) {
-        if (closed) return;
+        if (closed || !clients.some(function (client) { return client.connected; })) return false;
         var ev = { id: me + '_' + Date.now() + '_' + Math.floor(Math.random() * 1000), from: me, d: data };
         var raw = JSON.stringify(ev);
         clients.forEach(function (c) { if (c.connected) c.publish(base + EVENT, raw, { qos: 1, retain: false }); });
+        return true;
       },
       onEvent: function (cb) {
         var l = { cb: cb };

@@ -368,6 +368,26 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
   R.setBoard(7, 4, 'sq');
 }
 
+{
+  R.setBoard(7, 0, 'sq');
+  const st = board([[0,0],[5,0]]), review = R.reviewProof(st);
+  ok('최종 검토의 증명 가능 판정에는 실제 제출할 수 있는 해답이 있다',
+    review.status === 'possible' && R.checkProof(st, review.pf).ok);
+  const blocked = R.reviewProof(board([[0,0],[48,0]], [1,7]));
+  ok('막힌 두 말은 증명 불가능으로 확인한다', blocked.status === 'impossible' && !blocked.pf);
+  const limited = R.reviewProof(st, 1);
+  ok('탐색 한도가 부족하면 불가능 판정을 내리지 않는다', limited.status === 'unknown' && !limited.pf);
+  const cfg = {n:7, nb:0, sh:'sq'}, logs = {A:[{}], B:[{}]};
+  const prover = R.replay(77, [], [], cfg).mover, caller = prover === 'A' ? 'B' : 'A';
+  logs[prover][0] = {t:[[0,0]],pr:'no'};
+  logs[caller][0] = {call:1};
+  const d = R.replay(77, logs.A, logs.B, cfg), before = JSON.stringify(d);
+  const single = R.reviewProof(d.prev.st);
+  ok('증명 포기 후 남은 한 말의 짝을 찾아도 원래의 판과 라운드 승패가 유지된다',
+    d.prev.why === 'noproof' && d.prev.win === caller && R.checkProof(d.prev.st, single.pf).ok && before === JSON.stringify(d));
+  R.setBoard(7, 4, 'sq');
+}
+
 const daySeed = require('../ux.js').dailySeed('link', '2026-12-12');
 const daily = R.genPuzzle(daySeed, 'normal');
 const restored = R.genPuzzle(JSON.parse(JSON.stringify({ seed: daySeed })).seed, 'normal');

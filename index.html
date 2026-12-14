@@ -471,6 +471,26 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 .lesson [role=status]{color:var(--gold2)}
 .lesson button{min-height:43px}
 .mk-acts [data-practice]{white-space:nowrap;min-height:32px}
+#bdTools{margin-bottom:12px}
+#bdPop .popin{width:min(100%,470px);align-items:stretch;gap:8px;padding:14px;max-height:92dvh}
+.bd-tabs{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.bd-tabs button{border:0;background:none;font-weight:700;color:var(--gold2);min-height:42px;padding:0 9px;font-size:14px}
+.bd-tabs button[aria-pressed=false]{color:var(--sub)}
+.bd-tabs button[aria-pressed=true]{box-shadow:inset 0 -2px var(--gold)}
+#bdClose,#bdState{margin-left:auto}#bdClose{font-size:25px;width:42px}
+#bdState,#bdPop small,.bd-offer small,.bd-empty{font-size:12px;color:var(--sub)}
+#bdLog,#bdPeople{overflow-y:auto;overscroll-behavior:contain;margin:10px 0}
+#bdLog{height:clamp(92px,38dvh,340px);text-align:left;background:#0d0c10;border-radius:5px;padding:8px 12px}
+#bdPeople{max-height:52dvh}
+#bdLog:empty::before{content:'먼저 인사를 건네 보세요.';display:block;color:var(--sub);text-align:center;font-size:14px;padding:18px 0}
+#bdLog p{margin:6px 0;line-height:1.5;overflow-wrap:anywhere;font-size:14px}
+#bdLog b{color:var(--gold2);margin-right:10px}#bdLog .mine b{color:#7fe0b3}
+#bdForm,.bd-person{display:flex;align-items:center;gap:8px}
+#bdSend{flex-shrink:0}#bdForm input{min-width:0;flex:1;text-align:left;font-family:inherit;font-size:16px;font-weight:400;min-height:44px;padding:6px 10px}
+.bd-person{border-top:1px solid var(--line);padding:8px 0}.bd-person button{margin-left:auto;min-height:40px}
+.bd-offer{margin:8px 0;padding:12px;display:grid;gap:6px;text-align:center;border-left:3px solid var(--gold);background:#282017}
+[data-offers]:empty{display:none}
+@media(max-width:380px){.bd-tabs button{font-size:13px;padding:0 5px}#bdState{font-size:11px}}
 </style>
 </head>
 <body class="home">
@@ -530,6 +550,10 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
   <div class="math-main">
     <section class="box" aria-label="게임판">
       <p class="who" id="who"></p>
+      <section id="bdTools" hidden aria-label="대기실 소통">
+        <div class="bd-tabs"><button type="button" data-bd-tab="chat">대기실 채팅<span id="bdUnread"></span></button><button type="button" data-bd-tab="invite">상대 초대</button><small id="bdState"></small></div>
+        <div data-offers aria-live="polite"></div>
+      </section>
       <div class="board" id="board"></div>
       <div class="ctrl" id="ctrl"></div>
       <div class="bar"><span id="info"></span><button class="new" id="newBtn" type="button">새 게임</button></div>
@@ -541,7 +565,7 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-13T21:26+09:00">update 20261213-2126</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-14T13:01+09:00">update 20261214-1301</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
@@ -568,6 +592,8 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
       <li>라운드 첫 차례에는 새 색 1개, 그 뒤로는 <b>이전 차례에 1개만 놓인 색의 짝을 먼저 맞추고 새 색 1개</b>를 놓아요(새 색 2개 불가). 빈 칸을 한 번 눌러 미리 보고, <b>같은 칸을 한 번 더 누르면 즉시 확정</b>돼요.</li>
       <li>기본 말은 <b>A~P 16종</b>이고 12×12에서는 <b>Q~X까지 총 24종</b>이에요. 16쌍 넘는 퍼즐은 12×12 사각형에서 벽 없음·어려움을 골라 보세요. 같은 색 말은 가로·세로 이웃 칸으로 <b>양 끝 말 포함 6칸 이상</b> 길로 겹치지 않게 이을 수 있어야 해요.</li>
       <li>불가능하다고 보면 <b>불가능 선언</b> → 상대에게 안내 팝업이 뜨고 확인 후 5분 안에 모든 색을 이어 증명하면 증명자 1점, 실패하면 선언자 1점. <b>3점 선취</b>로 우승해요.</li>
+      <li>증명에 실패하면 <b>AI 최종 검토</b>에서 연결 가능한지 확인해요. 해답이 있으면 판에서 볼 수 있어요. 탐색 한도에 도달하면 판정을 보류해요. 검토 결과는 점수에 영향을 주지 않아요.</li>
+      <li>내 차례가 되면 화면과 효과음으로 알려요. <b>기기 알림</b>을 켜면 게임이 실행 중일 때 다른 화면에서도 알림을 받을 수 있어요.</li>
     </ul>
   </div>
   <div class="rpan" role="tabpanel" id="rules-word" aria-labelledby="tab-word" data-rpan="word" hidden>
@@ -628,16 +654,28 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 </section>
 </footer>
 </div>
+<div class="pop" id="bdPop" hidden>
+  <section class="popin" role="dialog" aria-modal="true" aria-label="대기실 채팅과 초대">
+    <div class="bd-tabs"><button type="button" data-bd-tab="chat">대기실 채팅</button><button type="button" data-bd-tab="invite">상대 초대</button><button type="button" id="bdClose" aria-label="닫기">×</button></div>
+    <div data-offers></div>
+    <div id="bdChat">
+      <small>공개 채팅 · 1분에 6회 · 개인정보는 올리지 마세요.</small>
+      <div id="bdLog" role="log" aria-label="대기실 대화" aria-live="polite"></div>
+      <form id="bdForm"><input id="bdInput" class="namein" aria-label="채팅 메시지" maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="메시지를 입력하세요"><button id="bdSend" class="go sm">전송</button></form>
+    </div>
+    <div id="bdRoster" hidden><small id="bdHint"></small><div id="bdPeople"></div></div>
+  </section>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261213-2126"></script>
-<script src="ux.js?v=20261213-2126"></script>
-<script src="link.js?v=20261213-2126"></script>
-<script src="word.js?v=20261213-2126"></script>
-<script src="poker.js?v=20261213-2126"></script>
-<script src="wall.js?v=20261213-2126"></script>
-<script src="omok.js?v=20261213-2126"></script>
+<script src="net.js?v=20261214-1301"></script>
+<script src="ux.js?v=20261214-1301"></script>
+<script src="link.js?v=20261214-1301"></script>
+<script src="word.js?v=20261214-1301"></script>
+<script src="poker.js?v=20261214-1301"></script>
+<script src="wall.js?v=20261214-1301"></script>
+<script src="omok.js?v=20261214-1301"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -896,7 +934,172 @@ function syncChrome(){
 }
 /* ---------- 대기방 목록(공용 게시판) ----------
    방장 기기가 자기 방 정보를 공용 게시판에 올리고, 목록 화면은 그것을 읽어 보여 준다. */
-const BD={R:null,joining:false,last:'',unsub:null};
+const BD={R:null,joining:false,last:'',unsub:null,off:null};
+// 대기실 참가자와 공개 채팅은 이 화면에서만 관리한다. 게임방 채팅과 분리한다.
+const lobby={unread:0,sent:[],offers:new Map(),outgoing:new Map(),pending:null};
+function lobbyMembers(){
+  return (BD.R?.peers()||[]).filter(p=>!p.sameTab&&p.presence?.g==='player'&&typeof p.id==='string')
+    .map(p=>({id:p.id,name:String(p.presence.name||'손님').slice(0,8),av:p.presence.av}));
+}
+function lobbySend(event){
+  if(!BD.R?.emit||BD.R.emit(event)===false){SSDUX.showToast('대기실 연결을 확인하고 다시 보내세요.');return false}
+  return true;
+}
+function lobbyLine(name,text,own){
+  const log=$('bdLog'),near=log.scrollHeight-log.clientHeight-log.scrollTop<36;
+  const line=document.createElement('p'),author=document.createElement('b');
+  author.textContent=own?'나':name;
+  line.className=own?'mine':'';
+  line.append(author,document.createTextNode(text));
+  log.append(line);
+  if(log.children.length>60)log.firstChild.remove();
+  if(!own&&($('bdPop').hidden||$('bdChat').hidden))lobby.unread++;
+  if(own||near)log.scrollTop=log.scrollHeight;
+  $('bdUnread').textContent=lobby.unread?' · '+lobby.unread:'';
+}
+function lobbyEvent(event,own,from){
+  if(own||!event||typeof from!=='string'||$('bdTools').hidden)return;
+  if(event.type==='lobby-chat'&&typeof event.text==='string'){
+    const peer=BD.R.peers().find(p=>!p.sameTab&&p.id===from)?.presence;
+    const text=event.text.trim().slice(0,100);
+    if(text&&peer&&(peer.g==='player'||peer.g==='room'&&peer.st==='wait'))
+      lobbyLine(String(peer.name||peer.host||'손님').slice(0,8),text,false);
+    return;
+  }
+  if(event.to!==BD.R.id)return;
+  if(event.type==='lobby-invite'&&mode==='list'&&/^[a-z0-9]{4}$/.test(event.code)){
+    if(lobby.offers.get(from)?.code===event.code||lobby.offers.size>=6)return;
+    const offer={code:event.code,until:Date.now()+60000};
+    lobby.offers.set(from,offer);
+    // MQTT의 방 정보가 초대보다 늦게 도착할 수 있다.
+    setTimeout(()=>{if(lobby.offers.get(from)===offer){lobby.offers.delete(from);lobbyRefresh()}},60000);
+    lobbyRefresh();
+  }else if(event.type==='lobby-decline'){
+    const sent=lobby.outgoing.get(from);
+    if(sent&&sent.code===event.code){
+      lobby.outgoing.delete(from);
+      SSDUX.showToast(sent.name+' 님이 초대를 거절했어요.');
+      lobbyRefresh();
+    }
+  }
+}
+function sendInvitation(person,room){
+  if(!room||room.st!=='wait'||room.n>=room.max||!person)return;
+  const last=lobby.outgoing.get(person.id);
+  if(last&&last.code===room.code&&Date.now()-last.at<15000)return;
+  if(!lobbySend({type:'lobby-invite',to:person.id,code:room.code}))return;
+  const sent={code:room.code,name:person.name,at:Date.now()};
+  lobby.outgoing.set(person.id,sent);
+  SSDUX.showToast(person.name+' 님에게 초대를 보냈어요.');
+  lobbyRefresh();
+  setTimeout(lobbyRefresh,15000);
+  setTimeout(()=>{if(lobby.outgoing.get(person.id)===sent)lobby.outgoing.delete(person.id)},60000);
+}
+function lobbyRefresh(){
+  if($('bdTools').hidden)return;
+  const connected=!!BD.R,room=bdInfo(),people=lobbyMembers();
+  // 방을 만드는 동안 상대가 다른 게임에 들어갔다면 초대 전송으로 표시하지 않는다.
+  const pending=lobby.pending;
+  if(room&&pending&&pending.code===room.code&&connected){
+    const target=people.find(p=>p.id===pending.id);
+    if(target){
+      lobby.pending=null;
+      sendInvitation(target,room);
+      return;
+    }
+    if(!pending.waiting){
+      pending.waiting=true;
+      setTimeout(()=>{
+        if(lobby.pending!==pending)return;
+        lobby.pending=null;
+        if(bdInfo()?.code===pending.code&&!$('bdTools').hidden)
+          SSDUX.showToast(pending.name+' 님이 대기실에 없어 초대를 보내지 못했어요.');
+      },8000);
+    }
+  }
+  $('bdState').textContent=connected?'대기 중 '+people.length+'명':BD.joining?'연결 중…':'연결 안 됨';
+  $('bdSend').disabled=!connected;
+  $('bdHint').textContent=room?'함께 플레이할 상대를 초대하세요.':'상대를 고르고 온라인 방을 만들면 초대가 전송돼요.';
+  const roster=people.map(p=>{
+    const last=lobby.outgoing.get(p.id);
+    const busy=last&&last.code===room?.code&&Date.now()-last.at<15000;
+    return '<div class="bd-person">'+avHtml(typeof p.av==='string'?p.av.slice(0,6):'',p.name,'sm')+'<b>'+esc(p.name)+'</b><button type="button" class="ghost" data-invite="'+esc(p.id)+'" '+(busy?'disabled':'')+'>'+(busy?'보냄':'초대')+'</button></div>';
+  }).join('')||'<p class="bd-empty">'+(connected?'지금은 초대할 상대가 없어요.':'대기실에 연결되면 상대가 표시돼요.')+'</p>';
+  if($('bdPeople')._html!==roster){$('bdPeople').innerHTML=roster;$('bdPeople')._html=roster}
+  let html='';
+  if(mode==='list'&&lobby.offers.size){
+    const rooms=bdRooms();
+    for(const [id,offer] of lobby.offers){
+      const r=rooms.find(r=>r.owner===id&&r.code===offer.code);
+      if(!r||r.st!=='wait'||r.n>=r.max||offer.until<=Date.now())continue;
+      const game=GAME_META[r.kind]||GAME_META.math;
+      html+='<div class="bd-offer"><b>'+esc(r.host)+' 님의 '+game.name+' 초대</b><small>'+esc(r.rn)+(r.ph?' · 비밀번호 필요':'')+'</small><div><button type="button" class="go sm" data-accept="'+esc(id)+'">수락</button> <button type="button" class="ghost" data-decline="'+esc(id)+'">거절</button></div></div>';
+      if(!offer.notified){offer.notified=true;SSDUX.sfx('turn');SSDUX.showToast(r.host+' 님이 '+game.name+'에 초대했어요.')}
+    }
+  }
+  document.querySelectorAll('[data-offers]').forEach(el=>{if(el._html!==html){el.innerHTML=html;el._html=html}});
+}
+function lobbyTools(info){
+  const enabled=mode==='list'||!!(info&&info.st==='wait'&&info.n<info.max);
+  $('bdTools').hidden=!enabled;
+  if(!enabled){
+    $('bdPop').hidden=true;
+    lobby.offers.clear();
+    if(info&&info.code===lobby.pending?.code)lobby.pending=null;
+    if(mode==='home'){lobby.pending=null;$('bdLog').replaceChildren();$('bdInput').value='';lobby.unread=0;$('bdUnread').textContent=''}
+    return;
+  }
+  lobbyRefresh();
+}
+function lobbyPanel(tab){
+  $('bdPop').hidden=false;
+  $('bdChat').hidden=tab!=='chat';
+  $('bdRoster').hidden=tab==='chat';
+  document.querySelectorAll('#bdPop [data-bd-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.bdTab===tab)));
+  if(tab==='chat'){
+    lobby.unread=0;$('bdUnread').textContent='';
+    $('bdLog').scrollTop=$('bdLog').scrollHeight;
+    $('bdInput').focus();
+  }else $('bdClose').focus();
+  lobbyRefresh();
+}
+$('bdForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const input=$('bdInput'),text=input.value.trim().slice(0,100);
+  if(!text||$('bdPop').hidden)return;
+  const now=Date.now();
+  lobby.sent=lobby.sent.filter(t=>now-t<60000);
+  if(lobby.sent.length>=6){SSDUX.showToast('잠시 후 다시 보내세요. 대기실 채팅은 1분에 6회까지 가능해요.');return}
+  if(lobbySend({type:'lobby-chat',text})){
+    lobby.sent.push(now);lobbyLine(myName,text,true);input.value='';input.focus();
+  }
+});
+function lobbyClick(e){
+  if(e.target===$('bdPop')||e.target.closest('#bdClose')){$('bdPop').hidden=true;return}
+  const b=e.target.closest('button');
+  if(!b||b.disabled)return;
+  const a=b.dataset;
+  if(a.bdTab){lobbyPanel(a.bdTab);return}
+  if(a.invite){
+    const person=lobbyMembers().find(p=>p.id===a.invite);
+    if(!person){lobbyRefresh();return}
+    if(mode==='list'){$('bdPop').hidden=true;askMake(null,person)}
+    else sendInvitation(person,bdInfo());
+    return;
+  }
+  const id=a.accept||a.decline,offer=lobby.offers.get(id);
+  if(!offer||mode!=='list')return;
+  lobby.offers.delete(id);
+  lobbyRefresh();
+  if(a.decline){lobbySend({type:'lobby-decline',to:id,code:offer.code});return}
+  const room=bdRooms().find(r=>r.owner===id&&r.code===offer.code&&r.st==='wait'&&r.n<r.max);
+  if(!room||Date.now()>=offer.until){SSDUX.showToast('지금은 이 방에 입장할 수 없어요.');return}
+  $('bdPop').hidden=true;
+  listAct('lj',room.code);
+}
+$('bdPop').addEventListener('click',lobbyClick);
+$('bdTools').addEventListener('click',lobbyClick);
+
 const ADJ=['치밀한','냉철한','은밀한','대담한','기민한','날카로운','침착한','신비한','황금빛','붉은달','어둠속','빛나는','불굴의','전략적','화려한','강철의','우아한','예리한','고독한','전설의','무패의','천재적','섬광의','깊은밤'];
 const ANI=['전략가','승부사','설계자','도전자','지배자','관찰자','탐정','마술사','연금술사','체스왕','여우','부엉이','흑표범','매','늑대','호랑이','까마귀','가면','미궁','성채','시계탑','살롱','아레나','밀실'];
 const randName=()=>ADJ[Math.floor(Math.random()*ADJ.length)]+' '+ANI[Math.floor(Math.random()*ANI.length)]+' 방';
@@ -904,12 +1107,14 @@ const randName=()=>ADJ[Math.floor(Math.random()*ADJ.length)]+' '+ANI[Math.floor(
 function hashPw(code,pw){let h=2166136261;const t=code+':'+pw;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}
 async function bdOpen(){
   if(BD.R||BD.joining)return;BD.joining=true;
-  try{const room=await getRoom();BD.R=await room.join('ssd-lobby');BD.last='';BD.unsub=BD.R.onPeers(()=>{if(mode==='list')renderList()})}catch(e){BD.R=null}
-  BD.joining=false;bdSync();if(mode==='list')renderList();
+  try{const room=await getRoom();BD.R=await room.join('ssd-lobby');BD.last='';BD.unsub=BD.R.onPeers(()=>{if(mode==='list')renderList();else lobbyRefresh()});
+    if(BD.R.onEvent)BD.off=BD.R.onEvent(lobbyEvent)}catch(e){BD.R=null}
+  BD.joining=false;if(BD.R)bdSync();else lobbyRefresh();if(mode==='list')renderList();
 }
 async function bdClose(){
   const R=BD.R;BD.R=null;BD.last='';
-  try{if(BD.unsub)BD.unsub()}catch(e){}
+  try{BD.unsub?.();BD.off?.()}catch(e){}
+  BD.unsub=BD.off=null;
   if(R)try{await R.leave()}catch(e){}
 }
 /* 내가 방장인 방이 있으면 게시판에 올릴 정보 */
@@ -930,24 +1135,28 @@ function bdInfo(){
 }
 function bdSync(){
   const info=bdInfo();
-  if(info){
-    info.av=myAv();
-    if(!BD.R){bdOpen();return}
-    const js=JSON.stringify(info);
-    if(js!==BD.last){BD.last=js;BD.R.presence(info).catch(()=>{BD.last=''})}
+  const presence=info||(mode==='list'?{g:'player',name:myName}:null);
+  if(presence){
+    presence.av=myAv();
+    if(!BD.R){
+      if(info&&!BD.joining)bdOpen();
+      lobbyTools(info);return;
+    }
+    const js=JSON.stringify(presence);
+    if(js!==BD.last&&BD.R.presence){BD.last=js;BD.R.presence(presence).catch(()=>{BD.last=''})}
   }else{
-    if(BD.R&&BD.last){BD.last='';try{BD.R.clear()}catch(e){}}
-    if(BD.R&&mode!=='list'&&!BD.joining)bdClose();
+    if(BD.R&&!BD.joining)bdClose();
   }
+  lobbyTools(info);
 }
 function bdRooms(){
   const m={};
   if(BD.R)for(const p of BD.R.peers()){
     const q=p.presence||{};
     if(p.sameTab||q.g!=='room'||!/^[a-z0-9]{4}$/.test(q.code||''))continue;
-    if(!m[q.code]||p.updatedAt>m[q.code].at)m[q.code]={at:p.updatedAt,q};
+    if(!m[q.code]||p.updatedAt>m[q.code].at)m[q.code]={at:p.updatedAt,q,owner:p.id};
   }
-  return Object.keys(m).map(c=>{const q=m[c].q;return {code:c,kind:q.kind==='race'?'race':q.kind==='link'?'link':q.kind==='word'?'word':q.kind==='poker'?'poker':q.kind==='wall'?'wall':q.kind==='omok'?'omok':'online',rn:String(q.rn||'게임방').slice(0,14),host:String(q.host||'').slice(0,8),av:typeof q.av==='string'?q.av.slice(0,6):'',n:Math.max(0,Math.min(8,+q.n||0)),max:Math.max(2,Math.min(8,+q.max||2)),L:+q.L,lv:+q.lv,sh:typeof q.sh==='string'?q.sh.slice(0,8):'sq',lim:+q.lim,ph:typeof q.ph==='string'?q.ph.slice(0,12):'',st:q.st==='play'?'play':'wait'}})
+  return Object.keys(m).map(c=>{const q=m[c].q;return {owner:m[c].owner,code:c,kind:q.kind==='race'?'race':q.kind==='link'?'link':q.kind==='word'?'word':q.kind==='poker'?'poker':q.kind==='wall'?'wall':q.kind==='omok'?'omok':'online',rn:String(q.rn||'게임방').slice(0,14),host:String(q.host||'').slice(0,8),av:typeof q.av==='string'?q.av.slice(0,6):'',n:Math.max(0,Math.min(8,+q.n||0)),max:Math.max(2,Math.min(8,+q.max||2)),L:+q.L,lv:+q.lv,sh:typeof q.sh==='string'?q.sh.slice(0,8):'sq',lim:+q.lim,ph:typeof q.ph==='string'?q.ph.slice(0,12):'',st:q.st==='play'?'play':'wait'}})
     .sort((a,b)=>(a.st===b.st?0:a.st==='wait'?-1:1)||(a.rn<b.rn?-1:a.rn>b.rn?1:0)||(a.code<b.code?-1:1));
 }
 /* 게임 설정에서 전적과 타이머 없이 핵심 규칙 한 가지씩 체험한다. */
@@ -1056,6 +1265,7 @@ function refreshLobby(){
   if(window.SSDUX&&SSDUX.showToast)SSDUX.showToast('열린 방 목록을 새로고침했어요','ok');
 }
 function showList(){
+  lobby.pending=null;
   restoreDailyMathSet();
   clearReveal();showResult(null);rcRankPop(null);
   const qp=$('qrPop');if(qp)qp.hidden=true;
@@ -1206,7 +1416,7 @@ function syncMakeUi(){
   if($('mkLim'))$('mkLim').hidden=(isMath&&mk.kind==='solo')||(isLk&&mk.lkMode==='puzzle')||isPk||isWl||isOm;
   if($('mkPw'))$('mkPw').hidden=isSolo;
   if($('mkTip'))$('mkTip').hidden=isSolo;
-  const go=$('mkGoBtn');if(go)go.textContent=isSolo?'게임 시작':'방 만들기';
+  const go=$('mkGoBtn');if(go)go.textContent=isSolo?'게임 시작':mk.invitee?mk.invitee.name+' 님 초대하고 방 만들기':'방 만들기';
   const sum=$('mkSumTxt');
   if(sum){
     const shLab=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',hshape:'H형',ushape:'U형',lshape:'L형',stair:'계단형',twin:'쌍기둥',rnd:'랜덤'};
@@ -1244,12 +1454,12 @@ function renderMake(){
       return `<button type="button" class="gcard" data-mkgame="${id}"><b>${gm.name}</b><span>${gm.short}</span><small>${rec}</small></button>`;
     }).join('');
     paint('',`<div class="curtain mk-shell">
-      <div class="mk-bar"><div><p class="invite">게임 선택</p><small>플레이할 게임을 고르세요</small></div><button type="button" class="ghost" data-act="lback">목록으로</button></div>
+      <div class="mk-bar"><div><p class="invite">게임 선택</p><small>${mk.invitee?esc(mk.invitee.name)+' 님을 초대할 게임을 고르세요':'플레이할 게임을 고르세요'}</small></div><button type="button" class="ghost" data-act="lback">목록으로</button></div>
       <div class="gcards">${cards}</div>
     </div>`,'','',false,{});
     return;
   }
-  const chips=(id,arr,lab)=>arr.map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
+  const chips=(id,arr,lab)=>arr.filter(v=>!mk.invitee||!['solo','ai','puzzle'].includes(v)).map(v=>`<button type="button" class="chip${v===mk[id]?' on':''}" data-mk="${id}" data-v="${v}">${lab(v)}</button>`).join('');
   const gm=GAME_META[mk.game]||GAME_META.math;
   const shLab=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',hshape:'H형',ushape:'U형',lshape:'L형',stair:'계단형',twin:'쌍기둥',rnd:'랜덤'};
   const shOrder=Object.keys(shLab);
@@ -1313,10 +1523,11 @@ function applySavedMk(g){
     mk.diff=c.diff;mk.omLim=c.lim;
   }
 }
-function askMake(preset){
+function askMake(preset,invitee){
   restoreDailyMathSet();
   showResult(null);rcRankPop(null);
   mk={step:1,game:'math',kind:'online',max:4,lim:3,bn:7,nb:4,sh:'sq',lkMode:'online',wdMode:'online',pkMode:'online',pkR:5,pkMem:20,wlMode:'online',wlLim:2,omMode:'online',omLim:2,diff:'normal',pwOn:0};
+  mk.invitee=invitee||null;
   if(preset){
     Object.assign(mk,preset);
     mk.game=mk.kind==='link'?'link':mk.kind==='word'?'word':mk.kind==='poker'?'poker':mk.kind==='wall'?'wall':mk.kind==='omok'?'omok':'math';
@@ -1359,6 +1570,7 @@ function mkGo(){
   if(mk.pwOn&&!/^\d{4}$/.test(pw)){say('비밀번호는 숫자 4자리로 적어 주세요','bad');return}
   say('');
   const code=newCode(),ph=pw?hashPw(code,pw):'',rn=randName();
+  lobby.pending=mk.invitee?{...mk.invitee,code}:null;
   if(mk.kind==='omok')SSDOmok.start('A',code,{made:true,lim:mk.omLim,rn,ph});
   else if(mk.kind==='wall')SSDWall.start('A',code,{made:true,max:mk.max,lim:mk.wlLim,rn,ph});
   else if(mk.kind==='poker')SSDPoker.start('A',code,{made:true,max:mk.max,rounds:mk.pkR,memSec:mk.pkMem,rn,ph});
@@ -2767,6 +2979,7 @@ $('ctrl').addEventListener('contextmenu',e=>{if(e.target.id==='peek')e.preventDe
 ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{const v=$('peekv');if(v)v.textContent=''}));
 document.addEventListener('keydown',e=>{
   if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
+  if(!$('bdPop').hidden){if(e.key==='Escape')$('bdPop').hidden=true;return}
   if(e.key==='Escape'&&!$('rulesBox').hidden){toggleRules(false);$('ruleToggle').focus();return}
   if(e.key==='Escape'){const qp=$('qrPop');if(qp&&!qp.hidden){qp.hidden=true;return}const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const cp=$('uxConfirmPop');if(cp&&!cp.hidden){cp.hidden=true;return}const ip=$('uxInstallPop');if(ip&&!ip.hidden){ip.hidden=true;return}const sp=$('uxStatsPop');if(sp&&!sp.hidden){sp.hidden=true;return}const dp=$('uxDailyPop');if(dp&&!dp.hidden){dp.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
   if(e.target&&e.target.tagName==='INPUT'){if(e.target.id==='uxChatIn')return;if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}

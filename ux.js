@@ -670,14 +670,58 @@
     if (turnTimer) { clearInterval(turnTimer); turnTimer = null; }
     if (typeof document !== 'undefined') document.title = baseTitle;
   }
-  function setTurnAlert(active, label) {
+  var turnKey = '', deviceAlerts = false;
+  try { deviceAlerts = localStorage.getItem('ssd-link-alerts') === '1'; } catch (e) {}
+  function linkAlertsSupported() {
+    return typeof Notification !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.serviceWorker && typeof Notification.requestPermission === 'function';
+  }
+  function linkAlertsEnabled() { return deviceAlerts && linkAlertsSupported() && Notification.permission === 'granted'; }
+  function closeLinkAlert() {
+    if (!linkAlertsSupported() || !deviceAlerts) return;
+    navigator.serviceWorker.getRegistration().then(function (r) {
+      if (r && r.getNotifications) return r.getNotifications({ tag: 'ssd-link-turn' }).then(function (items) {
+        items.forEach(function (n) { n.close(); });
+      });
+    }).catch(function () {});
+  }
+  async function toggleLinkAlerts() {
+    if (!linkAlertsSupported()) return;
+    if (linkAlertsEnabled()) {
+      closeLinkAlert(); deviceAlerts = false;
+    } else {
+      try {
+        var permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+        if (permission !== 'granted') { showToast('기기 알림을 받으려면 사이트 알림을 허용해 주세요.'); return; }
+        deviceAlerts = true;
+      } catch (err) { showToast('이 브라우저에서는 기기 알림을 켤 수 없어요.'); return; }
+    }
+    try { localStorage.setItem('ssd-link-alerts', deviceAlerts ? '1' : '0'); } catch (e) {}
+    showToast(deviceAlerts ? '다른 화면을 보는 동안 내 차례를 알려드려요.' : '컬러링크 기기 알림을 껐어요.');
+    if (root.SSDLink && root.SSDLink.active()) root.SSDLink.render();
+  }
+  function setTurnAlert(active, label, key) {
     if (typeof document === 'undefined') return;
+    if (turnKey && !key) closeLinkAlert();
+    var changed = key && key !== turnKey;
+    turnKey = key || '';
     if (!active) { turnOn = false; stopTitleBlink(); return; }
     turnLabel = label || '내 차례!';
     var newly = !turnOn;
     turnOn = true;
+    if (changed) {
+      sfx('turn');
+      if (!document.hidden) showToast(turnLabel, 'ok');
+      else if (linkAlertsEnabled()) {
+        navigator.serviceWorker.ready.then(function (r) {
+          if (turnKey === key && document.hidden && linkAlertsEnabled()) {
+            return r.showNotification('컬러링크', { body: label, tag: 'ssd-link-turn', silent: isMuted,
+              icon: './icons/icon-192.png', data: { url: location.pathname } });
+          }
+        }).catch(function () {});
+      }
+    }
     if (document.hidden) {
-      if (newly) sfx('turn');
+      if (newly && !key) sfx('turn');
       if (!turnTimer) {
         turnFlag = true;
         document.title = '● ' + turnLabel + ' · ' + baseTitle;
@@ -1595,6 +1639,7 @@
     bindInstall();
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && turnTimer) stopTitleBlink();
+      if (!document.hidden && turnKey) closeLinkAlert();
     });
     syncHeaderBadges();
     syncPauseBtn();
@@ -1609,7 +1654,7 @@
     saveGamePrefs: saveGamePrefs, getGamePrefs: getGamePrefs, getRecentSolo: getRecentSolo, describeSolo: describeSolo,
     getAvatar: getAvatar, setAvatar: setAvatar, validAv: validAv, aiAvatar: aiAvatar, avatarSvg: avatarSvg, avatarHtml: avatarHtml, avatarPickerHtml: avatarPickerHtml,
     sfx: sfx, muted: muted, toggleMute: toggleMute,
-    setTurnAlert: setTurnAlert,
+    setTurnAlert: setTurnAlert, linkAlertsSupported: linkAlertsSupported, linkAlertsEnabled: linkAlertsEnabled, toggleLinkAlerts: toggleLinkAlerts,
     bindRoom: bindRoom, unbindRoom: unbindRoom, sendReact: sendReact, showReact: showReact, sendChat: sendChat, showChat: showChat, chatQuota: chatQuota, resetChatQuota: resetChatQuota, showToast: showToast,
     isPaused: isPaused, syncPauseContext: syncPauseContext, requestPause: requestPause, resumePause: resumePause, setPauseHandler: setPauseHandler, resetPauseState: resetPauseState,
     isInstalled: isInstalled, canNativeInstall: canNativeInstall, promptInstall: promptInstall, syncInstallBtns: syncInstallBtns,

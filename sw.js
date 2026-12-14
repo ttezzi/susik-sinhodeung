@@ -9,3 +9,12 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function () {
   /* 네트워크 기본 동작 유지 (오래된 캐시 고착 방지) */
 });
+
+self.addEventListener('notificationclick', function (event) {
+  if (event.notification.tag !== 'ssd-link-turn') return;
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (windows) {
+    const page = windows.find(w => new URL(w.url).pathname === event.notification.data.url);
+    return page ? page.focus() : self.clients.openWindow(self.registration.scope);
+  }));
+});

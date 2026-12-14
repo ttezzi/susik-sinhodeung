@@ -439,8 +439,14 @@
     var p1 = runPass(Math.floor(limit * 0.6), true);
     if (p1.ok && checkProof(st, p1.pf).ok) return { ok: true, pf: p1.pf, exact: true };
     var p2 = runPass(limit, false);
-    if (p2.ok && checkProof(st, p2.pf).ok) return { ok: true, pf: p2.pf, exact: true };
+    if (p2.ok) return checkProof(st, p2.pf).ok ? { ok: true, pf: p2.pf, exact: true } : { ok: false, pf: null, exact: false };
     return { ok: false, pf: null, exact: p2.exact };
+  }
+
+  function reviewProof(st, limit) {
+    var result = solveBoard(st, limit || 350000);
+    if (result.ok) return { status: 'possible', pf: result.pf };
+    return { status: result.exact ? 'impossible' : 'unknown', pf: null };
   }
 
   /* 해답이 100% 보장되는 혼자하기 퍼즐 판을 만든다(길 먼저 배치 → 양 끝에만 말 배치) */
@@ -579,16 +585,26 @@
     return fallback ? { act: 'put', t: fallback, pf: null } : null;
   }
 
-  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, shape: function () { return SHAPE; }, SHAPES: SHAPES, SHAPE_LIST: SHAPE_LIST, voidsOf: voidsOf, genMap: genMap, solveBoard: solveBoard, genPuzzle: genPuzzle, aiDecide: aiDecide, unpairedOf: unpairedOf, get N() { return N; }, get NC() { return NC; }, MINLEN: MINLEN, WIN: WIN, get NAMES() { return NAMES.slice(0, NC); }, get HEX() { return HEX.slice(0, NC); }, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
+  var rules = { setBoard: setBoard, size: function () { return N; }, walls: function () { return NBLK; }, shape: function () { return SHAPE; }, SHAPES: SHAPES, SHAPE_LIST: SHAPE_LIST, voidsOf: voidsOf, genMap: genMap, solveBoard: solveBoard, reviewProof: reviewProof, genPuzzle: genPuzzle, aiDecide: aiDecide, unpairedOf: unpairedOf, get N() { return N; }, get NC() { return NC; }, MINLEN: MINLEN, WIN: WIN, get NAMES() { return NAMES.slice(0, NC); }, get HEX() { return HEX.slice(0, NC); }, genBoard: genBoard, roundSeed: roundSeed, boardOk: boardOk, mkState: mkState, canPlace: canPlace, put: put, needOf: needOf, turnOk: turnOk, sanePf: sanePf, pathDone: pathDone, checkProof: checkProof, pfStep: pfStep, pfExtra: pfExtra, pfClear: pfClear, replay: replay, adj: adj };
   var api = { rules: rules };
   root.SSDLink = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined') {
+    // 같은 버전의 규칙으로 끝난 판만 별도 스레드에서 검토한다.
+    if (typeof WorkerGlobalScope !== 'undefined' && root instanceof WorkerGlobalScope) {
+      root.onmessage = function (event) {
+        setBoard(event.data.size, 0);
+        root.postMessage(reviewProof(event.data.st));
+      };
+    }
+    return;
+  }
+  var workerUrl = document.currentScript && document.currentScript.src;
 
   /* ---------- 화면과 연결 ---------- */
   var A = null;               // index.html 이 넘겨준 도우미
   var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' }, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' };
-  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, aiAct: -1, aiDonePf: null, pz: null, pzId: 0, pzStreak: 0, dailyDate: '', epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', saved: '', sel: -1, pend: [], draft: null, callAck: '', callAlert: '', pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
+  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, aiAct: -1, aiDonePf: null, pz: null, pzId: 0, pzStreak: 0, dailyDate: '', epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', saved: '', sel: -1, pend: [], draft: null, callAck: '', review: null, pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
   var LK = fresh();
   var $ = function (id) { return document.getElementById(id); };
   var pidOf = function (q) { return typeof q.pid === 'string' ? q.pid.slice(0, 16) : ''; };
@@ -693,7 +709,7 @@
     LK.fw = typeof s.fw === 'number' ? s.fw : -1; LK.gKey = typeof s.gKey === 'string' ? s.gKey : ''; LK.gAt = +s.gAt || 0; LK.callAck = typeof s.callAck === 'string' ? s.callAck : '';
   }
   function readSession() { try { return JSON.parse(sessionStorage.getItem('ssd-lk') || 'null'); } catch (e) { return null; } }
-  function reset(ep) { LK.epoch = ep; LK.rec = []; LK.seenGo = -1; LK.pend = []; LK.draft = null; LK.sel = -1; LK.callAck = ''; LK.callAlert = ''; LK.pf = { p: {}, x: {} }; LK.pfKey = ''; LK.act = -1; LK.arm = ''; }
+  function reset(ep) { LK.epoch = ep; LK.rec = []; LK.seenGo = -1; LK.pend = []; LK.draft = null; LK.sel = -1; LK.callAck = ''; clearReview(); LK.pf = { p: {}, x: {} }; LK.pfKey = ''; LK.act = -1; LK.arm = ''; }
   function proveKey(d) { return 'v' + (d.ep || 0) + '-' + d.round; }
   function needCallAck(d) { return !!d && on() && LK.role !== 'S' && d.phase === 'prove' && d.prover === LK.role && LK.callAck !== proveKey(d); }
 
@@ -925,6 +941,8 @@
     push(); tick();
   }
   async function leave() {
+    clearReview();
+    if (root.SSDUX && root.SSDUX.setTurnAlert) root.SSDUX.setTurnAlert(false);
     if (A && A.showResult) A.showResult(null);
     syncCallPop(null);
     if (LK.pushT) { clearTimeout(LK.pushT); LK.pushT = null; }
@@ -962,7 +980,6 @@
       el.className = 'pop';
       document.body.appendChild(el);
     }
-    var k = proveKey(d);
     var html = '<div class="popin lkcall-pop" role="dialog" aria-modal="true" aria-label="불가능 선언 알림">'
       + '<div class="lkcall-ico" aria-hidden="true">🚨</div>'
       + '<p class="rttl">불가능 선언</p>'
@@ -972,19 +989,15 @@
       + '</div>';
     if (el._h !== html) { el._h = html; el.innerHTML = html; }
     el.hidden = false;
-    if (LK.callAlert !== k) {
-      LK.callAlert = k;
-      if (root.SSDUX && root.SSDUX.sfx) root.SSDUX.sfx('turn');
-    }
   }
   function boardHtml(d, o) {
     var st = d.st, hasVoid = st.at.indexOf(-3) >= 0, dr = o.draft || null;
-    var h = '<div class="lkb' + (hasVoid ? ' shaped' : '') + '"><div class="lkg' + (o.draw ? ' draw' : '') + '" id="lkGrid" data-n="' + N + '" data-sh="' + (d.shape || 'sq') + '" style="grid-template-columns:repeat(' + N + ',1fr);grid-template-rows:repeat(' + N + ',1fr)">';
+    var h = '<div class="lkb' + (hasVoid ? ' shaped' : '') + '"><div class="lkg' + (o.draw ? ' draw' : '') + '" id="lkGrid" data-n="' + N + '" data-sh="' + (d.shape || 'sq') + '" style="grid-template-columns:repeat(' + N + ',minmax(0,1fr));grid-template-rows:repeat(' + N + ',minmax(0,1fr))">';
     for (var c = 0; c < NN; c++) {
       var at = st.at[c], pk = -1, dk = (dr && dr[0] === c) ? dr[1] : -1;
       if (at === -3) { h += '<div class="lkc void" aria-hidden="true"></div>'; continue; }
       (o.pend || []).forEach(function (x) { if (x[0] === c) pk = x[1]; });
-      h += '<button type="button" class="lkc' + (c % N === N - 1 ? ' er' : '') + (c >= NN - N ? ' eb' : '') + (at === -2 ? ' blk' : '') + (dk >= 0 ? ' draft' : '') + (d.lastTurn && d.lastTurn.indexOf(c) >= 0 ? ' new' : '') + '" data-c="' + c + '"' + (at >= 0 ? ' data-k="' + at + '"' : pk >= 0 ? ' data-pk="' + pk + '"' : dk >= 0 ? ' data-dk="' + dk + '"' : '') + ' aria-label="' + (((c / N) | 0) + 1) + '행 ' + (c % N + 1) + '열' + (at === -2 ? ' 막힌 칸' : at >= 0 ? ' ' + NAMES[at] : dk >= 0 ? ' ' + NAMES[dk] + ' 선택됨, 한 번 더 누르면 확정' : '') + '">' + (at >= 0 ? stone(at) : pk >= 0 ? stone(pk, ' pd ok1') : dk >= 0 ? stone(dk, ' pd tap2') : '') + '</button>';
+      h += '<button type="button" class="lkc' + (c % N === N - 1 ? ' er' : '') + (c >= NN - N ? ' eb' : '') + (at === -2 ? ' blk' : '') + (dk >= 0 ? ' draft' : '') + (d.lastTurn && d.lastTurn.indexOf(c) >= 0 ? ' lknew' : '') + '" data-c="' + c + '"' + (at >= 0 ? ' data-k="' + at + '"' : pk >= 0 ? ' data-pk="' + pk + '"' : dk >= 0 ? ' data-dk="' + dk + '"' : '') + ' aria-label="' + (((c / N) | 0) + 1) + '행 ' + (c % N + 1) + '열' + (at === -2 ? ' 막힌 칸' : at >= 0 ? ' ' + NAMES[at] : dk >= 0 ? ' ' + NAMES[dk] + ' 선택됨, 한 번 더 누르면 확정' : '') + '">' + (at >= 0 ? stone(at) : pk >= 0 ? stone(pk, ' pd ok1') : dk >= 0 ? stone(dk, ' pd tap2') : '') + '</button>';
     }
     return h + '</div><svg class="lks" id="lkSvg" viewBox="0 0 ' + N + ' ' + N + '" aria-hidden="true">' + svgInner(o.pf, o.act) + '</svg></div>';
   }
@@ -1006,6 +1019,50 @@
       + '<button type="button" class="go" data-lk="sub"' + (ok ? '' : ' disabled') + '>증명 제출</button>'
       + '<button type="button" class="ghost" data-lk="giveup">' + (LK.arm === 'giveup' ? '한 번 더 누르면 포기해요' : '포기') + '</button>';
   }
+  function clearReview() {
+    if (LK.review && LK.review.worker) LK.review.worker.terminate();
+    LK.review = null;
+  }
+  function reviewOf(d) {
+    var prev = d.prev;
+    if (!prev || prev.why !== 'noproof' || d.forfeit) {
+      if (LK.review) clearReview();
+      return null;
+    }
+    var key = [d.ep, prev.round, prev.st.at.join(',')].join(':');
+    if (LK.review && LK.review.key === key) return LK.review;
+    clearReview();
+    var rev = LK.review = { key: key, status: 'pending', show: false, worker: null, round: prev.round };
+    var size = N;
+    function finish(result) {
+      if (rev !== LK.review || !on()) return;
+      if (rev.worker) rev.worker.terminate();
+      rev.worker = null;
+      rev.status = result.status; rev.pf = result.pf;
+      render();
+    }
+    function fallback() {
+      setTimeout(function () {
+        if (rev === LK.review && on() && size === N) finish(reviewProof(prev.st, 20000));
+      }, 0);
+    }
+    if (workerUrl && typeof Worker !== 'undefined') {
+      try {
+        rev.worker = new Worker(workerUrl);
+        rev.worker.onmessage = function (ev) { finish(ev.data); };
+        rev.worker.onerror = function (ev) { ev.preventDefault(); fallback(); };
+        rev.worker.postMessage({ size: size, st: prev.st });
+      } catch (err) { fallback(); }
+    } else fallback();
+    return rev;
+  }
+  function reviewHtml(rev, toggle) {
+    var text = { pending: '검토 중…', possible: '증명 가능', impossible: '증명 불가능', unknown: '탐색 한도 도달 · 판정 보류' };
+    return '<div class="lk-review" role="status"><b>' + (rev.round + 1) + '라운드 AI 최종 검토 · ' + text[rev.status] + '</b>'
+      + '<small>실제 증명 결과와 점수는 유지돼요.</small>'
+      + (toggle && rev.pf ? '<button type="button" class="ghost" data-lk="review">' + (rev.show ? '제출한 판 보기' : 'AI 해답 보기') + '</button>' : '') + '</div>';
+  }
+
   function render() {
     if (!on()) return;
     var d = view(), me = LK.role, S = me === 'S', e = A.esc, who = '', board = '', ctrl = '';
@@ -1087,6 +1144,7 @@
       var mapTag = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + (LK.nb === -1 && typeof d.walls === 'number' ? ' · 벽 ' + (d.walls ? d.walls + '개' : '없음') : '');
       var sc = d.score, first = S ? 'A' : me, sub = (d.round + 1) + '라운드' + mapTag + ' · ' + avOf(first, 'xs') + ' ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + avOf(other(first), 'xs') + ' ' + name(other(first)) + ' · 3점 먼저';
       var away = S ? (d.awayA ? ' · ' + name('A') + ' 님 연결 끊김' : '') + (d.awayB ? ' · ' + name('B') + ' 님 연결 끊김' : '') : '';
+      var review = reviewOf(d);
       var pf = d.pf, act = -1, draw = false, pend = [], draft = null, below = '';
       if (d.phase === 'place') {
         var my = mine(d.mover), single = unpairedOf(d.st);
@@ -1140,8 +1198,10 @@
           if (me === 'A') ctrl = '<button type="button" class="go" data-lk="new">새 게임</button>';
           if (!S) ctrl += '<button type="button" class="ghost" data-lk="respop">결과 보기</button>';
         }
-        if (pv) below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, -1, false) + '</div>';
+        if (review && review.show) pf = review.pf;
+        if (pv) below = (review ? reviewHtml(review, true) : '') + '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, -1, false) + '</div>';
       }
+      if (review && (d.phase === 'place' || d.phase === 'prove')) below += reviewHtml(review, false);
       if (LK.solo === 'ai') ctrl += '<button type="button" class="ghost" data-lk="tolist">그만하기</button>';
       board = '<div class="lklayout"><div class="lkleft">' + boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend, draft: draft }) + '</div><div class="lkright">' + (below || '<div class="lkwait"><b>' + (d.phase === 'end' ? '게임 종료' : '대기 중') + '</b><span>판 상태를 확인하세요.</span></div>') + '</div></div>';
       // 끄는 동안에는 판을 새로 만들지 않고 선과 칩만 바꾼다(손가락 밑의 칸이 사라지면 끌기가 끊긴다)
@@ -1150,11 +1210,15 @@
         return;
       }
     }
+    if (!S && d.phase !== 'end' && root.SSDUX && root.SSDUX.linkAlertsSupported && root.SSDUX.linkAlertsSupported()) {
+      ctrl += '<button type="button" class="ghost lk-alert" data-lk="alerts" aria-pressed="' + root.SSDUX.linkAlertsEnabled() + '">기기 알림 ' + (root.SSDUX.linkAlertsEnabled() ? '켜짐' : '꺼짐') + '</button>';
+    }
     A.paint(who, board, ctrl + back, info, false, {}, topG);
     syncCallPop(d.phase === 'prove' && mine(d.prover) ? d : null, d.phase === 'prove' ? name(d.caller) : '');
     if (root.SSDUX && !S) {
       var myTurnLk = (d.phase === 'place' && mine(d.mover)) || (d.phase === 'prove' && mine(d.prover)) || (d.phase === 'pick' && mine(d.picker));
-      root.SSDUX.setTurnAlert(myTurnLk, '컬러링크 내 차례!');
+      var message = d.phase === 'prove' ? '증명할 차례예요' : d.phase === 'pick' ? '선공·후공을 고르세요' : '말을 놓을 차례예요';
+      root.SSDUX.setTurnAlert(myTurnLk, '컬러링크 · ' + message, myTurnLk ? LK.gKey : '');
     }
     if (LK.shake >= 0) { var cell = document.querySelector('.lkc[data-c="' + LK.shake + '"]'); if (cell) cell.classList.add('no'); LK.shake = -1; }
     if (A.showResult) {
@@ -1180,7 +1244,7 @@
           key: 'lkend-' + (LK.solo || LK.code) + '-' + LK.epoch + '-' + LK.seed,
           title: d.forfeit ? (winRaw + ' 님 승리! (상대가 나감)') : (winRaw + ' 승리!'),
           sub: '최종 점수 ' + myRaw + ' ' + d.score[me] + ' : ' + d.score[other(me)] + ' ' + oppRaw + ' · ' + boardTxt(),
-          list: histHtml,
+          list: (review ? reviewHtml(review, false) : '') + histHtml,
           stat: { game: 'link', outcome: lkWon ? 'win' : 'lose', diff: LK.solo === 'ai' ? LK.diff : '' },
           shareText: lkShare,
           actions: rActs
@@ -1192,6 +1256,10 @@
   /* ---------- 입력 ---------- */
   function act(a, b) {
     var d = view(), me = LK.role, k = b && b.dataset.k !== undefined ? +b.dataset.k : -1, r;
+    if (a === 'review' && LK.review && LK.review.pf && (d.phase === 'pick' || d.phase === 'end')) {
+      LK.review.show = !LK.review.show; render(); return;
+    }
+    if (a === 'alerts') { root.SSDUX.toggleLinkAlerts(); return; }
     if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
     if (a === 'towatch') { start('S', LK.code); return; }
     if (a === 'tolist') {
@@ -1240,7 +1308,7 @@
     if (a === 'new') {
       if (me !== 'A' || d.phase !== 'end') return;
       if (LK.solo === 'ai') {
-        LK.epoch++; LK.rec = []; LK.aiRec = []; LK.aiPf = null; LK.pend = []; LK.draft = null; LK.sel = -1; LK.callAck = ''; LK.callAlert = ''; LK.pf = { p: {}, x: {} }; LK.pfKey = ''; LK.act = -1; LK.arm = '';
+        LK.epoch++; LK.rec = []; LK.aiRec = []; LK.aiPf = null; LK.pend = []; LK.draft = null; LK.sel = -1; LK.callAck = ''; clearReview(); LK.pf = { p: {}, x: {} }; LK.pfKey = ''; LK.act = -1; LK.arm = '';
         LK.seed = typeof window.__lkSeed === 'number' ? window.__lkSeed : Math.floor(Math.random() * 2147483647);
         A.say('새 AI 대전 시작!'); commit(); return;
       }
@@ -1423,6 +1491,8 @@
 
   var CSS = 'body.link .pad,body.link .set{display:none}'
     + 'body.link .who{min-height:54px;display:flex;flex-direction:column;justify-content:center}'
+    + 'body.link .board,.lklayout,.lkleft,.lkright{min-width:0}.lklayout{width:100%}'
+    + '@media(max-width:767px){body.link .who{min-height:84px;font-size:15px}body.link .who small{font-size:11.5px;line-height:1.4}.lkg[data-n="12"] .lkst{font-size:clamp(10px,2.8vw,13px)}}'
     + '.lkb{position:relative;width:min(100%,420px);aspect-ratio:1;margin:0 auto;background:#0c0c11;border:1px solid var(--gold);border-radius:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}'
     + '.lkb.shaped{background:transparent;border-color:transparent;overflow:visible}'
     + '.lkb.shaped .lkc{background:#0c0c11;border:1px solid rgba(200,164,92,.28)}'
@@ -1433,20 +1503,21 @@
     + '.lkst.pd.ok1{outline:2px solid var(--gold2);outline-offset:2px;opacity:1}'
     + '.lkst.pd.tap2{outline:2px dashed var(--gold2);outline-offset:2px;opacity:.92;animation:lktap2 1s ease-in-out infinite}'
     + '@keyframes lktap2{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}'
+    + '.lk-review{margin:10px 0 0;padding:10px 6px;border-top:1px solid var(--gold);display:grid;gap:5px;justify-items:center;text-align:center;color:var(--gold2);font-size:14px}.lk-review small{color:var(--sub);font-size:12px}.lk-alert[aria-pressed=true]{border-color:var(--gold);color:var(--gold2)}'
     + '.lkcall-pop{text-align:center;max-width:360px}.lkcall-ico{font-size:36px;line-height:1;margin-bottom:2px}.lkcall-msg{margin:4px 0 6px;font-size:17px;font-weight:900;line-height:1.5;color:var(--ink)}.lkcall-msg b{color:var(--gold2)}'
     + 'body.watch .lkb{width:min(100%,600px)}'
     + '.lkg{position:absolute;inset:0;display:grid;touch-action:none;user-select:none;-webkit-user-select:none}'
     + '.lkg.draw{touch-action:none;user-select:none;-webkit-user-select:none}'
     + '.lkwait{padding:14px 16px;border:1px solid var(--line);border-radius:4px;background:#1e1c1a;color:var(--sub);display:grid;gap:4px;text-align:center;min-height:110px;align-content:center}'
     + '.lkwait b{font-size:14.5px;color:var(--ink)}.lkwait span{font-size:12.5px;line-height:1.5}'
-    + '.lkc{position:relative;display:grid;place-items:center;padding:0;background:transparent;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:inherit}'
+    + '.lkc{position:relative;display:grid;min-width:0;min-height:0;width:100%;height:100%;grid-template:100% / 100%;appearance:none;place-items:center;padding:0;background:transparent;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:inherit}'
     + '.lkc.er{border-right:0}.lkc.eb{border-bottom:0}'
     + '.lkc.blk{background:repeating-linear-gradient(45deg,#1b1b24 0 6px,#34343f 6px 8px);cursor:not-allowed}'
-    + '.lkc.new::after{content:"";position:absolute;inset:3px;border:2px solid var(--gold2);border-radius:6px;pointer-events:none}'
-    + '.lkc.new .lkst{animation:lkdrop .28s cubic-bezier(.2,.85,.3,1) both}'
+    + '.lkc.lknew::after{content:"";position:absolute;inset:3px;border:2px solid var(--gold2);border-radius:6px;pointer-events:none}'
+    + '.lkc.lknew .lkst{animation:lkdrop .28s cubic-bezier(.2,.85,.3,1) both}'
     + '@keyframes lkdrop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}'
     + '.lkc.no{animation:shake .3s}'
-    + '.lkst{position:relative;z-index:3;width:74%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:900 clamp(13px,4.2vw,20px)/1 var(--serif);font-style:normal;box-shadow:0 2px 6px rgba(0,0,0,.6),inset 0 -3px 0 rgba(0,0,0,.18);pointer-events:none}'
+    + '.lkst{position:relative;z-index:3;min-width:0;min-height:0;width:74%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:900 clamp(13px,4.2vw,20px)/1 var(--serif);font-style:normal;box-shadow:0 2px 6px rgba(0,0,0,.6),inset 0 -3px 0 rgba(0,0,0,.18);pointer-events:none}'
     + '.lkst.pd{outline:2px dashed var(--gold2);outline-offset:2px;opacity:.85}'
     + '.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}'
     + '.lkl{fill:none;stroke-width:.26;stroke-linecap:round;stroke-linejoin:round;opacity:.8}.lkl.on{stroke-width:.36;opacity:1}'
