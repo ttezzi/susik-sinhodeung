@@ -15,7 +15,8 @@
     { id: 'poker', name: '기억포커' },
     { id: 'wall', name: '벽바둑' },
     { id: 'omok', name: '포인트 오목' },
-    { id: 'cube', name: '큐브 세기' }
+    { id: 'cube', name: '큐브 세기' },
+    { id: 'rect', name: '네모 세기' }
   ];
   var REACTS = ['👏', '🤔', '😱', '🔥', '😎', 'GG'];
   var STATS_KEY = 'ssd-stats-v1';
@@ -469,6 +470,16 @@
       var penCb = pickIn(+(c.penSec !== undefined ? c.penSec : c.cbPen), [10, 20], 20);
       return { game: 'cube', mode: mode, cfg: { max: maxCb, diff: diffCb, rounds: roundsCb, viewMode: viewCb, penSec: penCb } };
     }
+    if (game === 'rect') {
+      if (mode !== 'ai' && mode !== 'solo') return null;
+      var maxRt = mode === 'solo' ? 1 : pickIn(+c.max, [2, 3, 4], 2);
+      var diffRt = DIFF_LAB[c.diff] ? c.diff : 'normal';
+      var roundsRt = pickIn(+(c.rounds !== undefined ? c.rounds : c.rtR), [3, 5, 7], 5);
+      var smRaw = c.shapeMode || c.rtShape;
+      var shapeRt = (smRaw === 'sq' || smRaw === 'irreg') ? smRaw : 'mix';
+      var penRt = pickIn(+(c.penSec !== undefined ? c.penSec : c.rtPen), [10, 20], 20);
+      return { game: 'rect', mode: mode, cfg: { max: maxRt, diff: diffRt, rounds: roundsRt, shapeMode: shapeRt, penSec: penRt } };
+    }
     return null;
   }
   function loadPrefsStore() {
@@ -561,6 +572,14 @@
       return {
         name: '큐브 세기', modeLabel: m === 'solo' ? '타임어택' : 'AI 대전',
         summary: (m === 'solo' ? '1인' : (c.max + '명')) + ' · ' + DIFF_LAB[c.diff] + ' · ' + c.rounds + '라운드 · ' + vmT + ' · 오답 ' + c.penSec + '초',
+        short: (m === 'solo' ? '솔로' : ('AI · ' + c.max + '명')) + ' · ' + DIFF_LAB[c.diff] + ' · ' + c.rounds + 'R'
+      };
+    }
+    if (g === 'rect') {
+      var smT = c.shapeMode === 'sq' ? '사각 판' : c.shapeMode === 'irreg' ? '울퉁불퉁 판' : '랜덤 판';
+      return {
+        name: '네모 세기', modeLabel: m === 'solo' ? '타임어택' : 'AI 대전',
+        summary: (m === 'solo' ? '1인' : (c.max + '명')) + ' · ' + DIFF_LAB[c.diff] + ' · ' + smT + ' · ' + c.rounds + '라운드 · 오답 ' + c.penSec + '초',
         short: (m === 'solo' ? '솔로' : ('AI · ' + c.max + '명')) + ' · ' + DIFF_LAB[c.diff] + ' · ' + c.rounds + 'R'
       };
     }
