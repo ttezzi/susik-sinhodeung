@@ -62,7 +62,7 @@ function checkTimerWarning() {
   t(null);g('test',.1,7000);
   const match=(name,needle)=>fs.readFileSync(path.join(root,name),'utf8').includes(needle);
   return alerts.length===11&&top.hidden&&!top.innerHTML&&!classes.size&&!bodyClasses.size
-    && ['link','word','poker','wall','omok'].every((g,i)=>match(g+'.js',"id: '"+['lk','wd','pk','wl','om'][i]+"Gauge', clock:"))
+    && ['link','word','poker','wall','omok','cube'].every((g,i)=>match(g+'.js',"id: '"+['lk','wd','pk','wl','om','cb'][i]+"Gauge', clock:"))
     && html.includes('@media (prefers-reduced-motion:reduce)')&&html.includes('@keyframes tg-page-pulse');
 }
 ok('공통 타이머: 20초 게이지, 10초부터 매초 경고음과 상단바·배경 점멸, 일시정지 및 해제',checkTimerWarning());
@@ -85,7 +85,7 @@ ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
   try { new Function(scriptMatch[1]); return true; } catch (e) { console.error(e); return false; }
 })());
 
-for (const f of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js']) {
+for (const f of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js', 'cube.js']) {
   const full = path.join(root, f);
   const exists = fs.existsSync(full);
   let synOk = false;
@@ -96,16 +96,16 @@ for (const f of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js',
   ok(`${f} 파일 존재 · JS 문법 · 캐시 버전 쿼리 확인`, exists && synOk && !!tagMatch, tagMatch ? 'v=' + tagMatch[1] : '버전 쿼리 없음');
 }
 
-const versions = [...html.matchAll(/<script\s+src="(?:net|ux|link|word|poker|wall|omok)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
-ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 7 && new Set(versions).size === 1, versions[0] || '');
+const versions = [...html.matchAll(/<script\s+src="(?:net|ux|link|word|poker|wall|omok|cube)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
+ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 8 && new Set(versions).size === 1, versions[0] || '');
 ok('하단 update 시각은 스크립트 버전과 일치한다', html.includes('>update ' + versions[0] + '</time>'));
-ok('게임규칙은 처음에 접혀 있고 6종 탭과 기억포커 족보가 있다', html.includes('id="ruleToggle" aria-expanded="false"')
-  && (html.match(/class="rtab" role="tab"/g)||[]).length === 6 && html.includes('class="poker-ranks"'));
+ok('게임규칙은 처음에 접혀 있고 7종 탭과 기억포커 족보가 있다', html.includes('id="ruleToggle" aria-expanded="false"')
+  && (html.match(/class="rtab" role="tab"/g)||[]).length === 7 && html.includes('class="poker-ranks"'));
 
 ok('상단 고정 시간 게이지(#topGauge) 요소가 존재한다', /<div class="topgauge" id="topGauge" hidden><\/div>/.test(html));
 
 console.log('\n=== 2단계: 게임 규칙 단위 검수 ===');
-for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js', 'tests/omok-rules.js']) {
+for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js', 'tests/omok-rules.js', 'tests/cube-rules.js']) {
   let ran = false, summary = '';
   try {
     const out = execFileSync(process.execPath, [path.join(root, testFile)], { encoding: 'utf8' });
@@ -638,24 +638,97 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('포인트 오목 혼자하기(AI 대전) 새로고침 시 이전 라운드 상태가 자동 복구된다', bootedOm);
   await SSDOmok.leave();
 
+  // 큐브 세기(cube.js) AI 대전 · 오답 페널티 20초 잠금 · 정답 제출 · 층별 분해 · 새로고침 복구 검증
+  let cbClick = null;
+  const origAdd5 = global.document.addEventListener;
+  global.document.addEventListener = (ev, fn) => { if (ev === 'click') cbClick = fn; };
+  delete require.cache[require.resolve(path.join(root, 'cube.js'))];
+  const SSDCube = require(path.join(root, 'cube.js'));
+  global.document.addEventListener = origAdd5;
+  ok('SSDCube.startSolo 함수가 정상 노출되어 있다', typeof SSDCube.startSolo === 'function');
+
+  let cbPaint = null;
+  SSDCube.init({
+    paint: (who, board, ctrl, info, _in, _ks, topG) => { cbPaint = { who, board, ctrl, info, topG }; },
+    say: () => {},
+    esc: s => String(s),
+    getRoom: async () => null,
+    newCode: () => 'cbcd',
+    gauge: (id) => `<span class="gauge" id="${id}"><i></i></span>`,
+    setGauge: () => {},
+    setTopGauge: () => {},
+    dclock: () => '01:15',
+    limMs: m => m * 60000,
+    showList: () => {},
+    askName: () => {},
+    showResult: () => {},
+    reopenResult: () => {},
+    openMake: () => {},
+    confirmNav: () => {},
+    getMode: () => mode,
+    setMode: m => { mode = m; },
+    myName: () => '검수자',
+    myAv: () => 'd01',
+    avHtml: () => '<span class="ux-av"></span>',
+    leaveOthers: async () => {}
+  });
+
+  window.__cbSeed = 77777;
+  await SSDCube.startSolo('solo', { diff: 'normal', rounds: 3, viewMode: 'fix', penSec: 20 });
+  delete window.__cbSeed;
+  const cbS1 = SSDCube.peek();
+  ok('큐브 세기 타임어택: 3D SVG 스테이지(#cbSvg) · 숫자 키패드 · 상단 타이머(cbGauge)가 정상 렌더링된다',
+    cbS1.phase === 'play' && cbS1.total > 0
+    && cbPaint && cbPaint.board.includes('id="cbSvg"') && cbPaint.board.includes('data-cb="key"')
+    && cbPaint.topG && cbPaint.topG.id === 'cbGauge');
+
+  const fireCb = (a, ds = {}) => cbClick && cbClick({ target: { closest: () => ({ dataset: Object.assign({ cb: a }, ds), disabled: false }) } });
+  // 오답 제출 -> 20초 페널티 잠금 확인
+  const wrongStr = String(cbS1.total + 3);
+  for (const ch of wrongStr) fireCb('key', { k: ch });
+  fireCb('key', { k: 'ok' });
+  const cbPen = SSDCube.peek();
+  ok('큐브 세기 오답 페널티: 오답 제출 시 약 20초 잠금(penLeft > 15000ms)과 페널티 안내가 활성화된다',
+    cbPen.phase === 'play' && cbPen.penLeft > 15000 && cbPaint.board.includes('오답 페널티'));
+
+  // 새로고침 복구 확인 (ssd-cb-solo)
+  const savedCb = store['ssd-cb-solo'];
+  const bootedCb = !!savedCb && SSDCube.boot() && SSDCube.peek().phase === 'play' && SSDCube.peek().penLeft > 10000;
+  ok('큐브 세기 혼자하기 새로고침 시 진행 상태와 남은 페널티 시간이 자동 복구된다', bootedCb);
+
+  // 페널티 해제 시뮬레이션(shiftTime(-25000) 대신 세션 수정 후 부트) -> 정답 제출 -> 층별 분해 reveal 전환 확인
+  const ssCb = JSON.parse(store['ssd-cb-solo']);
+  ssCb.penUntil = 0;
+  ssCb.gAt = Date.now() - 25000;
+  store['ssd-cb-solo'] = JSON.stringify(ssCb);
+  SSDCube.boot();
+  for (const ch of String(cbS1.total)) fireCb('key', { k: ch });
+  fireCb('key', { k: 'ok' });
+  const cbRev = SSDCube.peek();
+  ok('큐브 세기 정답 제출: reveal 단계로 전환되고 층별 분해(1층/전체)와 3D 회전·높이 숫자 컨트롤이 표시된다',
+    cbRev.phase === 'reveal' && cbPaint.board.includes('data-cb="layer"') && cbPaint.board.includes('data-cb="heights"'));
+  await SSDCube.leave();
+
   const wordSrc = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
   const pokerSrc = fs.readFileSync(path.join(root, 'poker.js'), 'utf8');
   const wallSrc = fs.readFileSync(path.join(root, 'wall.js'), 'utf8');
   const omokSrc = fs.readFileSync(path.join(root, 'omok.js'), 'utf8');
+  const cubeSrc = fs.readFileSync(path.join(root, 'cube.js'), 'utf8');
   ok('벽바둑 판 확대(640px) 및 확대·축소(scale/wlpulse) 애니메이션 제거가 유지되어 있다',
     wallSrc.includes('.wlwrap{width:100%;max-width:640px') && !wallSrc.includes('scale(') && !wallSrc.includes('wlpulse'));
-  ok('수식신호등·컬러링크·히든워드·기억포커·벽바둑·포인트 오목 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
-    html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo') && omokSrc.includes('ssd-om-solo'));
-  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(6종 게임 선택 → 인원·옵션)가 구현되어 있다',
-    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"')
-    && html.includes('const GAME_META=') && html.includes("['math','link','word','poker','wall','omok']") && html.includes('data-mkgame="${id}"') && html.includes('STEP 2 / 2'));
+  ok('수식신호등·컬러링크·히든워드·기억포커·벽바둑·포인트 오목·큐브 세기 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
+    html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo') && omokSrc.includes('ssd-om-solo') && cubeSrc.includes('ssd-cb-solo'));
+  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(7종 게임 선택 → 인원·옵션)가 구현되어 있다',
+    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"') && html.includes('data-rtab="cube"')
+    && html.includes('const GAME_META=') && html.includes("['math','link','word','poker','wall','omok','cube']") && html.includes('data-mkgame="${id}"') && html.includes('STEP 2 / 2'));
   ok('모바일 · 태블릿(768px) · PC(1080px) 3단계 반응형 2열 무스크롤 레이아웃이 전 게임에 적용되어 있다',
     html.includes('@media (min-width:768px)') && html.includes('@media (min-width:1080px)')
     && omokSrc.includes('.omlayout') && omokSrc.includes('100dvh')
     && wallSrc.includes('.wllayout') && wallSrc.includes('100dvh')
     && pokerSrc.includes('.pklayout') && pokerSrc.includes('100dvh')
     && linkSrc.includes('.lklayout') && linkSrc.includes('100dvh')
-    && wordSrc.includes('.wdlayout') && wordSrc.includes('100dvh'));
+    && wordSrc.includes('.wdlayout') && wordSrc.includes('100dvh')
+    && cubeSrc.includes('.cblayout') && cubeSrc.includes('100dvh'));
 
   // 공용 UX 모듈(ux.js: 효과음·탭 알림·리액션·데일리 시드·전적 기록·결과 공유) 및 딜링/리플레이 검수
   const lstore = {};
@@ -720,14 +793,16 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && pokerSrc.includes("A.setGauge('pkGauge', leftFrac(), msLeft())") && !pokerSrc.includes("A.gauge('pkGauge'")
     && wallSrc.includes("A.setGauge('wlGauge', leftFrac(), msLeft())") && !wallSrc.includes("A.gauge('wlGauge'")
     && omokSrc.includes("A.setGauge('omGauge', leftFrac(), msLeft())") && !omokSrc.includes("A.gauge('omGauge'")
+    && cubeSrc.includes("A.setGauge('cbGauge', leftFrac(d), msLeft(d))") && !cubeSrc.includes("A.gauge('cbGauge'")
     && html.includes('body.inplay .wrap{') && html.includes('body.inplay .ctrl{'));
-  ok('전 게임(6종) 새로고침 시 타이머 보존(connecting/wait 구간 gAt 유지 · sessionStorage 독립 저장) 및 수식 1:1 타이머 전환(syncOnlineTimer · scoreOppGuesses)이 적용되어 있다',
+  ok('전 게임(7종) 새로고침 시 타이머 보존(connecting/wait 구간 gAt 유지 · sessionStorage 독립 저장) 및 수식 1:1 타이머 전환(syncOnlineTimer · scoreOppGuesses)이 적용되어 있다',
     html.includes('function syncOnlineTimer(') && html.includes('function saveOnlineSession(') && html.includes('function scoreOppGuesses(')
     && linkSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
     && wordSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
     && pokerSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
     && wallSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
-    && omokSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;"));
+    && omokSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
+    && cubeSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;"));
   ok('수식신호등 순차 타일 오픈(170ms 간격 · holdMathReveal) 후 "정답입니다!" 안내 및 결과 팝업 지연 표시가 적용되어 있다',
     html.includes('function holdMathReveal(') && html.includes('function playRowFlip(')
     && html.includes('animation-delay:${i*170}ms') && html.includes('정답입니다!'));
@@ -758,7 +833,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && wordSrc.includes('api.pauseInfo =') && wordSrc.includes('api.shiftTime =')
     && pokerSrc.includes('api.pauseInfo =') && pokerSrc.includes('api.shiftTime =')
     && wallSrc.includes('api.pauseInfo =') && wallSrc.includes('api.shiftTime =')
-    && omokSrc.includes('api.pauseInfo =') && omokSrc.includes('api.shiftTime ='));
+    && omokSrc.includes('api.pauseInfo =') && omokSrc.includes('api.shiftTime =')
+    && cubeSrc.includes('api.pauseInfo =') && cubeSrc.includes('api.shiftTime ='));
 
   // 온라인 채팅·리액션(1분당 3회 제한 · 접힘 토글 · 아이디 유지 + 내용 강조 스타일) 검증
   const emittedEvs = [];
@@ -804,7 +880,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && html.includes('body.inplay .brand .ttl{display:none}') && uxSrc.includes('.hbtn[hidden]{display:none!important}')
     && html.includes('id="avPickBox"') && html.includes('data-avpick')
     && linkSrc.includes('avTag(') && wordSrc.includes('avTag(')
-    && pokerSrc.includes('avTag(') && wallSrc.includes('avTag(') && omokSrc.includes('avTag('));
+    && pokerSrc.includes('avTag(') && wallSrc.includes('avTag(') && omokSrc.includes('avTag(') && cubeSrc.includes('avTag('));
 
   // PWA 바로가기 아이콘 만들기(manifest · sw · PNG/SVG 앱 아이콘 · 설치 버튼/가이드) 검증
   let mfOk = false;

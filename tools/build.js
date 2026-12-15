@@ -27,7 +27,7 @@ if (!stampRe.test(html)) throw new Error('업데이트 시각 표시를 찾지 �
 html = html.replace(stampRe, `<time class="ver" title="한국 시각" datetime="${yyyy}-${mm}-${dd}T${HH}:${MM}+09:00">update ${verTag}</time>`);
 
 // 2. 로컬 스크립트 버전 쿼리 갱신
-for (const file of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js']) {
+for (const file of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js', 'cube.js']) {
   const re = new RegExp(`(<script\\s+src="${file.replace('.', '\\.')})(?:\\?v=[^"]*)?("><\\/script>)`);
   if (!re.test(html)) {
     console.error(`실패: index.html에서 ${file} 스크립트 태그를 찾지 못했습니다.`);

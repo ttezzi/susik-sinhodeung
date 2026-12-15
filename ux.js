@@ -14,7 +14,8 @@
     { id: 'word', name: '히든워드' },
     { id: 'poker', name: '기억포커' },
     { id: 'wall', name: '벽바둑' },
-    { id: 'omok', name: '포인트 오목' }
+    { id: 'omok', name: '포인트 오목' },
+    { id: 'cube', name: '큐브 세기' }
   ];
   var REACTS = ['👏', '🤔', '😱', '🔥', '😎', 'GG'];
   var STATS_KEY = 'ssd-stats-v1';
@@ -459,6 +460,15 @@
       var limOm = pickIn(+(c.lim !== undefined ? c.lim : c.omLim), [1, 2, 3], 2);
       return { game: 'omok', mode: 'ai', cfg: { diff: diffOm, lim: limOm } };
     }
+    if (game === 'cube') {
+      if (mode !== 'ai' && mode !== 'solo') return null;
+      var maxCb = mode === 'solo' ? 1 : pickIn(+c.max, [2, 3, 4], 2);
+      var diffCb = DIFF_LAB[c.diff] ? c.diff : 'normal';
+      var roundsCb = pickIn(+(c.rounds !== undefined ? c.rounds : c.cbR), [3, 5, 7], 5);
+      var viewCb = (c.viewMode === 'rot' || c.cbView === 'rot') ? 'rot' : 'fix';
+      var penCb = pickIn(+(c.penSec !== undefined ? c.penSec : c.cbPen), [10, 20], 20);
+      return { game: 'cube', mode: mode, cfg: { max: maxCb, diff: diffCb, rounds: roundsCb, viewMode: viewCb, penSec: penCb } };
+    }
     return null;
   }
   function loadPrefsStore() {
@@ -544,6 +554,14 @@
         name: '포인트 오목', modeLabel: 'AI 대전',
         summary: DIFF_LAB[c.diff] + ' · 단계 ' + c.lim + '분',
         short: 'AI · ' + DIFF_LAB[c.diff] + ' · ' + c.lim + '분'
+      };
+    }
+    if (g === 'cube') {
+      var vmT = c.viewMode === 'rot' ? '3D 회전' : '고정 시점';
+      return {
+        name: '큐브 세기', modeLabel: m === 'solo' ? '타임어택' : 'AI 대전',
+        summary: (m === 'solo' ? '1인' : (c.max + '명')) + ' · ' + DIFF_LAB[c.diff] + ' · ' + c.rounds + '라운드 · ' + vmT + ' · 오답 ' + c.penSec + '초',
+        short: (m === 'solo' ? '솔로' : ('AI · ' + c.max + '명')) + ' · ' + DIFF_LAB[c.diff] + ' · ' + c.rounds + 'R'
       };
     }
     return null;
