@@ -68,6 +68,7 @@ function ok(name, cond, detail) {
     if (!/^http/.test(pg.url())) await pg.goto(base);
     await setVal(pg, '#homeName', name); await click(pg, '#enterBtn');
     await pg.waitForSelector('.list', { timeout: 20000 });
+    await click(pg, '[data-ltab=rooms]');
   };
   // 방 만들기: 1단계 게임 선택 → 2단계 인원·옵션 선택
   const makeRoom = async (pg, name, o) => {
@@ -113,10 +114,10 @@ function ok(name, cond, detail) {
   await setVal(S, '#homeName', '혼자'); await S.focus('#homeName'); await S.keyboard.press('Enter');
   await S.waitForSelector('.list', { timeout: 20000 });
   await until(S, '.list', /방 만들기/);
-  ok('게임 아이디를 적으면 대기방 목록과 "방 만들기"가 나온다', /대기방/.test(await txt(S, '.list .invite')) && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));
+  ok('게임 아이디를 적으면 빠른 시작과 "방 만들기"가 나온다', (await S.$$('[data-qai]')).length === 8 && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));
   await click(S, '[data-act="lmake"]');
   await S.waitForSelector('[data-mkgame="math"]', { timeout: 20000 });
-  ok('방을 만들 때 1단계에서 수식신호등·컬러링크·히든워드·기억포커·벽바둑·포인트 오목 게임을 먼저 고른다', (await S.$$eval('[data-mkgame]', cs => cs.map(c => c.dataset.mkgame).join('|'))) === 'math|link|word|poker|wall|omok');
+  ok('방 만들기 첫 화면에서 8개 게임을 고를 수 있다', (await S.$$eval('[data-mkgame]', cs => cs.map(c => c.dataset.mkgame).join('|'))) === 'math|link|word|poker|wall|omok|cube|rect');
   await click(S, '[data-mkgame="math"]');
   await S.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
   await click(S, '[data-mk="kind"][data-v="race"]');

@@ -96,6 +96,21 @@ test('오답 페널티(20초) 강제 검증: 잠금 기간 중 정답 시도는 
   assert.strictEqual(ev.solvedAt, 24000);
 });
 
+test('네모 세기의 인원에 상관없이 같은 크기의 판과 같은 정답을 표시한다', () => {
+  for (const diff of ['easy','normal','hard']) {
+    const config = {diff, rounds:3, shapeMode:'irreg', penSec:20};
+    const single = rules.replay(4677, 1, [rules.newRec()], [], config);
+    for (const n of [2,4,8]) {
+      const d = rules.replay(4677, n, Array.from({length:n}, () => rules.newRec()), [], config);
+      assert.strictEqual(d.puzzle.rows, rules.DIFF[diff].rows);
+      assert.strictEqual(d.puzzle.cols, rules.DIFF[diff].cols);
+      assert.strictEqual(d.puzzle.total, single.puzzle.total);
+      assert.strictEqual(d.order.length, n);
+      assert.strictEqual(d.score.length, n);
+    }
+  }
+});
+
 test('다라운드 replay 점수·순위·누적 시간 타이브레이크 검증', () => {
   const seed = 314159;
   const p0 = rules.genPuzzle(seed, 0, 'normal', 'mix');

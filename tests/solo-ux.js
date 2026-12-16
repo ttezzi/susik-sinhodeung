@@ -15,7 +15,7 @@ module.exports = async function ({br, base, ok, errs}) {
     });
     await p.tap('#enterBtn');
     await p.waitForSelector('[data-ltab="quick"]');
-    await p.tap('[data-ltab="quick"]');
+    await p.waitForSelector('[data-qai=rect]');
     return p;
   }
   async function solve(p) {
@@ -28,7 +28,27 @@ module.exports = async function ({br, base, ok, errs}) {
     await p.waitForSelector('#resPop',{visible:true});
   }
   try {
-    for (const [game,answer] of Object.entries({math:1,link:0,word:2,poker:1,wall:0,omok:2})) {
+    const catalog=await lobby();
+    for (const [width,height,cols] of [[320,640,2],[360,740,2],[768,1024,2],[1280,800,4]]) {
+      await catalog.setViewport({width,height,hasTouch:true,isMobile:true});
+      ok(width+'px 빠른 시작에서 8개 게임을 모두 볼 수 있다',await catalog.evaluate(cols=>{
+        const tiles=[...document.querySelectorAll('[data-qai]')];
+        return tiles.length===8 && tiles.every(t=>t.querySelector('.game-art') && t.getBoundingClientRect().bottom<=innerHeight)
+          && new Set(tiles.map(t=>t.offsetLeft)).size===cols && document.documentElement.scrollWidth<=innerWidth;
+      },cols));
+    }
+    await catalog.setViewport({width:360,height:740,hasTouch:true,isMobile:true});
+    await catalog.tap('[data-ltab=rooms]');
+    await catalog.tap('[data-lflt=rect]');
+    ok('열린 방에서는 네모 세기 필터와 새로고침을 사용할 수 있다',await catalog.evaluate(()=>
+      document.querySelector('[data-lflt=rect]').getAttribute('aria-pressed')==='true' &&
+      document.querySelector('#lobbyRefreshBtn').offsetWidth>0 && !document.querySelector('[data-qai]')));
+    await catalog.tap('[data-act=lmake]');
+    ok('방 만들기에서도 같은 8개 게임을 고른다',await catalog.evaluate(()=>
+      [...document.querySelectorAll('[data-mkgame]')].map(t=>t.dataset.mkgame).join('|')===
+      [...document.querySelectorAll('[data-rtab]')].map(t=>t.dataset.rtab).join('|')));
+    await catalog.close();
+    for (const [game,answer] of Object.entries({math:1,link:0,word:2,poker:1,wall:0,omok:2,cube:0,rect:1})) {
       const practice=await lobby();
       await practice.tap('[data-qai="'+game+'"]');
       await practice.tap('[data-practice="'+game+'"]');
@@ -97,7 +117,7 @@ module.exports = async function ({br, base, ok, errs}) {
       document.querySelector('#homeName').value==='검수자' && document.querySelector('#rulesBox').hidden &&
       /^update \d{8}-\d{4}$/.test(document.querySelector('.ver').innerText)));
     await mobile.tap('#ruleToggle');
-    for(const game of ['word','link','wall','omok','math','poker']){
+    for(const game of ['word','link','wall','omok','cube','rect','math','poker']){
       await mobile.tap('#tab-'+game);
       await mobile.waitForSelector('#rules-'+game,{visible:true});
     }
@@ -216,7 +236,7 @@ module.exports = async function ({br, base, ok, errs}) {
     await wide.close();
 
     for (const [game,key] of Object.entries({math:'ssd-solo',link:'ssd-lk-solo',word:'ssd-wd-solo',
-      poker:'ssd-pk-solo',wall:'ssd-wl-solo',omok:'ssd-om-solo'})) {
+      poker:'ssd-pk-solo',wall:'ssd-wl-solo',omok:'ssd-om-solo',cube:'ssd-cb-solo',rect:'ssd-rt-solo'})) {
       const setup=await lobby();
       await setup.tap('[data-qai="'+game+'"]');
       if(game==='math'){
@@ -237,6 +257,40 @@ module.exports = async function ({br, base, ok, errs}) {
           (g==='math'?saved.L===8:saved.diff==='easy') && !scrollY;
       },key,game));
       await recent.close();
+    }
+
+    for (const [game,prefix] of [['cube','cb'],['rect','rt']]) {
+      const p=await lobby();
+      await p.tap('[data-qai='+game+']');
+      const mode='[data-mk='+prefix+'Mode]';
+      await p.tap(mode+'[data-v=solo]');
+      await p.tap('[data-mk=diff][data-v=hard]');
+      if(game==='cube') await p.tap('[data-mk=cbView][data-v=rot]');
+      await p.tap('#mkGoBtn');
+      const key=k=>'[data-'+prefix+'=key][data-k="'+k+'"]';
+      await p.waitForSelector(key('ok'));
+      for (const [width,height] of [[320,640],[360,740],[390,844],[1280,800]]) {
+        await p.setViewport({width,height,hasTouch:true,isMobile:true});
+        ok(game+' '+width+'px에서 판과 숫자판이 한 화면에 들어온다',await p.evaluate(()=>{
+          const box=s=>document.querySelector(s).getBoundingClientRect();
+          const stage=box('.cbstage,.rtstage'), pad=box('.cbpad,.rtpad'), score=box('.cbsc,.rtsc');
+          return stage.top>=0 && stage.bottom<=innerHeight && pad.bottom<=innerHeight && score.top>=pad.bottom
+            && document.documentElement.scrollWidth<=innerWidth && scrollY===0;
+        }));
+      }
+      await p.setViewport({width:360,height:740,hasTouch:true,isMobile:true});
+      const total=await p.evaluate(g=>(g==='cube'?SSDCube:SSDRect).peek().total,game);
+      for(const n of String(total)) await p.tap(key(n));
+      await p.tap(key('ok'));
+      await p.waitForSelector('[data-'+prefix+'=next]');
+      ok(game+' 정답 제출 뒤 풀이를 다시 볼 수 있다',!!await p.$(game==='cube'?'[data-cb=layer]':'.rthlbox'));
+      await p.close();
+      const prev=await lobby();
+      await prev.tap('[data-qai='+game+']');
+      await prev.tap(mode+'[data-v=online]');
+      ok(game+' 타임어택 후 온라인으로 바꿔도 2명 이상 선택된다',
+        await prev.$eval('#mkMax .chip.on',b=>+b.dataset.v>=2 && !b.hidden));
+      await prev.close();
     }
   } finally { await ctx.close(); }
 };

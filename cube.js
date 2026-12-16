@@ -1148,9 +1148,9 @@
     var pLeft = penMsLeft();
     var mySolved = !!(myEv && myEv.solvedAt !== null);
 
-    who = '<b>' + (d.round + 1) + ' / ' + d.rounds + ' 라운드</b> · ' + df.label + ' (' + df.size + '×' + df.size + ')'
+    who = '<span>큐브 세기 · <b>' + (d.round + 1) + ' / ' + d.rounds + ' 라운드</b> · ' + df.size + '×' + df.size + '</span>'
       + '<small>' + (d.phase === 'play'
-        ? (mySolved ? '정답 제출 완료! (' + fmtSec(myEv.solvedAt) + ')' : '숨은 받침 큐브까지 모두 세어 정답을 입력하세요 · 오답 시 ' + CB.penSec + '초 잠금')
+        ? (mySolved ? '정답 제출 완료! (' + fmtSec(myEv.solvedAt) + ')' : (canRot ? '돌려서 숨은 큐브까지 세세요' : '숨은 큐브까지 세세요') + ' · 오답 시 ' + CB.penSec + '초 잠금')
         : d.phase === 'reveal'
           ? '정답 ' + d.puzzle.total + '개 · 3D 회전과 층별 분해로 직접 확인해 보세요'
           : '모든 라운드가 끝났어요!') + '</small>';
@@ -1187,7 +1187,7 @@
         + '<button type="button" class="chip" data-cb="rot" data-d="30">오른쪽 ↻</button>'
         + (d.phase !== 'play' ? '<button type="button" class="chip' + (CB.showHeights ? ' on' : '') + '" data-cb="heights">높이 숫자</button>' : '')
         + '</div>'
-      : '<div class="cbrotbar"><span class="cbfix-tag">고정 시점 · 공중에 뜬 큐브 없음</span></div>';
+      : '<div class="cbrotbar"><span class="cbfix-tag">고정 시점 · 빈 공간 없이 쌓여 있어요</span></div>';
 
     var layerBar = '';
     if (d.phase !== 'play') {
@@ -1230,10 +1230,10 @@
           var dis = locked || (k === 'ok' && !CB.input) ? ' disabled' : '';
           return '<button type="button" class="' + cls + '" data-cb="key" data-k="' + k + '"' + dis + '>' + lab + '</button>';
         }).join('');
-        rightBody = '<div class="cbcard">'
+        rightBody = '<div class="cbcard count-answer">'
           + '<div class="cbdisp" id="cbDisp">' + dispVal + '</div>'
           + penBox + errLine
-          + '<div class="cbpad">' + keys + '</div>'
+          + '<div class="cbpad" role="group" aria-label="정답 입력">' + keys + '</div>'
           + '</div>';
       }
     } else {
@@ -1264,9 +1264,9 @@
         + '</div>';
     }
 
-    board = '<div class="cblayout">'
+    board = '<div class="cblayout count-game">'
       + '<div class="cbleft">' + stageHtml + '</div>'
-      + '<div class="cbright">' + scHtml + rightBody + '</div>'
+      + '<div class="cbright">' + (d.phase === 'play' ? rightBody + scHtml : scHtml + rightBody) + '</div>'
       + '</div>';
 
     if (d.phase === 'end') {

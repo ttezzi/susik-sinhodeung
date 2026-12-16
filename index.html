@@ -219,7 +219,6 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 .rpan h3{font-size:14px;color:var(--gold2);margin:0 0 5px}
 .rpan ol{padding-left:22px;margin:0 0 14px}
 .rpan b{color:var(--ink)}
-@media(max-width:540px){.guide .rtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.guide .rtab{padding:0 2px;min-height:40px;border-radius:6px}}
 .rtabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 .rtab{min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:18px;background:transparent;color:var(--sub);font-size:12px;font-weight:700;letter-spacing:.02em}
 .rtab.on{background:rgba(200,164,92,.16);border-color:var(--gold);color:var(--gold2)}
@@ -227,7 +226,7 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 .rpan ul{padding-left:18px;margin:0}
 .rpan li{margin:4px 0}
 .dot{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;margin-right:4px}
-/* Lichess 스타일 대기실 · 게임 선택(3×2 타일) · 옵션 설정 패널 */
+/* 대기실 · 게임 선택 · 옵션 설정 */
 .lc-lobby{width:100%;display:grid;gap:14px;text-align:left;padding:0;place-items:stretch;align-content:start}
 .lc-layout{display:grid;gap:14px;align-items:start}
 .lc-side{display:grid;gap:8px}
@@ -287,19 +286,45 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 .lc-empty{padding:22px 16px;text-align:center;color:var(--sub);font-size:13.5px;display:grid;gap:6px;justify-items:center;border-bottom:1px solid #2c2a27}
 .lc-empty b{color:var(--ink);font-size:14px}
 .lc-empty small{color:var(--sub);font-size:12.5px}
-/* Lichess 3×2 퀵 프리셋 타일 그리드 (대기실 빠른 시작 & 방 만들기 1단계 공용) */
-.lc-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px}
-.lc-tile,.gcard{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;min-height:112px;padding:16px 12px;border:1px solid var(--line);border-radius:4px;background:#262421;color:var(--ink)}
-.lc-tile:hover,.gcard:hover{background:#332d26;border-color:var(--gold)}
-.lc-tile b,.gcard b{font:700 19px/1.2 "Noto Sans KR",sans-serif;color:#f0eee9}
-.lc-tile span,.gcard span{font-size:12.5px;color:var(--sub);line-height:1.4}
-.lc-tile small,.gcard small{font-size:11.5px;color:var(--gold2);margin-top:2px}
-/* 방 만들기 1단계 / 2단계 (Lichess Create a game 패널) */
+/* 게임 선택과 빠른 시작에서 같은 순서와 그림을 사용한다. */
+.lc-tiles,.gcards{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.lc-tiles{padding:12px}
+.lc-tile,.gcard{
+  display:grid;position:relative;align-content:center;justify-items:center;gap:5px;min-height:192px;
+  padding:14px 6px;border:1px solid #49443b;border-radius:7px;background:#292722;
+  background:linear-gradient(170deg,color-mix(in srgb,var(--accent) 10%,#24211f),#201e1b 78%);
+  color:var(--ink);text-align:center;word-break:keep-all
+}
+.lc-tile:is(:hover,:focus-visible),.gcard:is(:hover,:focus-visible){border-color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
+.game-art{display:block;width:78px;height:61px;color:var(--accent);margin-bottom:7px;filter:drop-shadow(0 3px 4px #0004)}
+.lc-tile b,.gcard b{font:800 18px/1.3 "Noto Sans KR",sans-serif;letter-spacing:-.035em;color:#fff6e7}
+.lc-tile span,.gcard span{font-size:12px;color:#c7bfb2;line-height:1.4;letter-spacing:-.03em}
+.lc-tile small,.gcard small{max-width:100%;font-size:12px;line-height:1.4;font-weight:600;color:var(--accent);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lc-tile em,.gcard em{position:absolute;top:8px;right:9px;font-size:11px;font-weight:800;font-style:normal;color:var(--accent)}
+@media(max-width:959px){
+  .lc-tiles,.gcards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .lc-tiles{padding:9px}
+  .lc-tile,.gcard{min-height:106px;padding:10px;grid-template-columns:32% 1fr;grid-template-rows:auto auto auto;gap:3px 6px;text-align:left;justify-items:start;align-items:center}
+  .game-art{grid-row:1/3;width:100%;max-width:55px;height:auto;max-height:43px;margin:0;justify-self:center}
+  .lc-tile b,.gcard b{font-size:16px}
+  .lc-tile span,.gcard span{grid-column:1/-1;justify-self:center;margin-top:4px}
+  .lc-tile small,.gcard small{font-size:11px;grid-column:2}
+  .lc-tile em,.gcard em{position:static;margin-right:4px;font-size:10px}
+}
+@media(max-width:480px){
+  .lc-tiles,.gcards{gap:6px}
+  .lc-tiles{padding:7px}
+  .lc-tile,.gcard{min-height:clamp(82px,12.8dvh,102px);padding:7px;gap:2px 6px;grid-template-columns:29% 1fr}
+  .lc-tile b,.gcard b{font-size:clamp(14px,4vw,16px)}
+  .lc-tile span,.gcard span{font-size:clamp(11px,3.25vw,12.5px)}
+  .lc-tile small,.gcard small{letter-spacing:-.04em}
+  .lc-tile em,.gcard em{position:absolute;top:2px;right:auto;left:6px;font-size:10px;line-height:1}
+}
+/* 방 만들기 설정 */
 .mk-shell{width:100%;max-width:740px;margin:0 auto;display:grid;gap:12px;text-align:left;padding:0}
 .mk-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .mk-bar .invite{margin:0;font:700 18px/1.2 "Noto Sans KR",sans-serif;color:#fff}
 .mk-bar small{color:var(--sub);font-size:12.5px}
-.gcards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%}
 .mk-panel{background:#1e1c1a;border:1px solid var(--line);border-radius:4px;overflow:hidden}
 .mk-phdr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:#262421;border-bottom:1px solid var(--line)}
 .mk-phdr .invite{margin:0;font:700 18px/1.2 "Noto Sans KR",sans-serif;color:#fff}
@@ -325,12 +350,10 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
   .card{grid-template-columns:1fr;text-align:center;padding:24px 16px}
   .card .no{grid-row:auto;border-right:0;border-bottom:1px solid var(--line);padding:0 0 12px;margin-bottom:8px}
   .lc-layout{grid-template-columns:220px minmax(0,1fr);gap:16px}
-  .lc-tiles,.gcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 }
 @media (min-width:1080px){
   body.home .wrap{max-width:1080px}
   .lc-layout{grid-template-columns:240px minmax(0,1fr);gap:20px}
-  .lc-tile,.gcard{min-height:128px}
 }
 .cards{display:grid;gap:12px}
 [hidden]{display:none!important}
@@ -363,10 +386,6 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
   .board{gap:5px}.row{gap:4px}
   .pad{gap:5px}.k{min-height:48px;font-size:20px}.k.w1{font-size:14px}.k.w3{font-size:17px}
   .lvdesc{margin-left:0}
-  .mk-rows .pick{grid-template-columns:1fr;gap:6px;padding:10px 12px}.mk-rows .namein{grid-column:1;width:100%}
-  .mk-rows .pick .srow{gap:4px}.mk-rows .chip{margin-left:0;border-radius:3px!important}
-  .lc-tiles,.gcards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}.lc-tile,.gcard{min-height:92px;padding:12px 8px}
-  .lc-tile b,.gcard b{font-size:16px}
   .go.big{min-height:60px;font-size:21px;padding:0 32px;width:100%;max-width:320px}
   .qr{width:172px;height:172px}.qr img{width:152px;height:152px}
   .code{font-size:24px}
@@ -447,14 +466,8 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
   .rm{padding:12px 14px}
 }
 @media (max-width:767px){
-  .lc-layout{gap:8px;grid-template-columns:minmax(0,1fr)}
   .lc-side{display:contents}
-  .lc-user{padding:6px 10px}
   .lc-side-btn[data-act="ldaily"]{display:none}
-  .lc-daily-box,.lc-side-btn[data-act="install"]{order:1}
-  .lc-tiles{gap:6px;padding:8px}
-  .lc-tile{padding:8px 5px;gap:4px;min-height:94px}
-  .lc-tab{padding:11px 9px}
   .lc-recent{padding:7px 10px}
   .mk-phdr .mk-acts{flex-direction:column;align-items:stretch;flex-shrink:0}
   .mk-phdr .mkstep{display:none}
@@ -491,6 +504,127 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 .bd-offer{margin:8px 0;padding:12px;display:grid;gap:6px;text-align:center;border-left:3px solid var(--gold);background:#282017}
 [data-offers]:empty{display:none}
 @media(max-width:380px){.bd-tabs button{font-size:13px;padding:0 5px}#bdState{font-size:11px}}
+/* 대기실과 방 설정 */
+body.naming .ctrl:empty,body.naming .msg:empty{display:none}
+.lc-main{min-width:0}
+.lc-tabs .lc-tab{min-height:44px;font-size:15px}
+.lc-tab.on{color:var(--gold2)}
+.lc-tab em{font-size:13px;font-weight:700}
+.lc-refresh{min-height:36px}
+.lc-cta{background:#e8b868;color:#24190c;font-weight:800}
+.lc-user-name b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lc-link{min-height:36px;flex-shrink:0}
+.lc-user-name small,.lc-drow,.lc-daily-hd small,.lc-tab,.lflt .chip,.rmt span{color:#b9b2a8}
+.lc-tab.on em{color:inherit}
+.lflt .chip{min-height:36px}
+.rmt>span{white-space:normal;overflow-wrap:anywhere}
+.mk-shell{align-content:start;justify-items:stretch}
+.mk-shell.catalog{max-width:920px}
+.mk-shell .mk-bar .ghost,.mk-phdr .mk-acts{flex-shrink:0}
+.mk-phdr .mk-acts button{min-height:36px;font-size:13px;padding:0 10px}
+.mk-panel .chip.on{background:#ebbd70;color:#261908;border-color:#ebbd70}
+.mk-rows .pick b,.mk-sumtxt,.mk-phdr small,.mk-bar small{color:#c0b8ab}
+.mk-rows .chip{min-height:38px}
+.mk-rows .pick .srow{row-gap:4px}
+.guide .rtabs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.guide .rtab{min-height:40px;border-radius:5px;padding:0 2px;word-break:keep-all}
+@media(max-width:767px){
+  body.naming .wrap{padding:8px 9px calc(20px + env(safe-area-inset-bottom))}
+  body.naming header{margin-bottom:6px;padding-bottom:6px}
+  body.naming .box{padding:0;border:0;box-shadow:none;background:none}
+  body.naming #bdTools{margin-bottom:7px}
+  .lc-layout{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .lc-user{padding:5px 7px}
+  .lc-user-in{gap:6px}
+  .lc-user-name{gap:0}
+  .lc-user-name .invite{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .lc-user-name b{font-size:14px}
+  .lc-user-name small{font-size:11.5px}
+  .lc-user .lc-link{padding:2px}
+  .lc-cta{width:auto;align-self:stretch;min-height:44px;padding:0 14px}
+  .lc-main,.lc-recent,.lc-daily-box,.lc-side-btn{grid-column:1/-1}
+  .lc-recent{order:1}
+  .lc-daily-box,.lc-side-btn[data-act="install"]{order:2}
+  .lc-tabs .lc-tab{padding:0 13px;font-size:14px}
+  .lc-refresh{padding:0 8px}
+  .lc-subbar{padding:6px}
+  .lflt{display:grid;width:100%;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .lflt .chip{padding:0 2px}
+  .rmb button:is(.go.sm,.ghost){min-height:40px}
+  .mk-shell .mk-bar{padding:8px 2px 10px}
+  .mk-shell .mk-bar .ghost{padding:0 10px}
+  .mk-phdr{padding:6px 10px}
+  .mk-phdr .mk-acts{gap:5px}
+  .mk-rows .pick{grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 10px}
+  .mk-rows .pick b{font-size:12px;line-height:1.25}
+  .mk-rows .pick .srow{gap:4px}
+  .mk-rows .pick .chip{flex:1 0 auto;min-height:37px;margin:0;border-radius:4px;padding:0 7px;font-size:13px}
+  .mk-rows :is(#mkCbMode,#mkRtMode,#mkCbPen,#mkRtPen,#mkCbR,#mkRtR,#mkRtShape,#mkCbView,#mkPw){
+    grid-template-columns:72px minmax(0,1fr);gap:4px
+  }
+  .mk-rows .namein{grid-column:1/-1;width:100%}
+  .mk-footbar{gap:7px;padding:9px 10px}
+  .mk-footbar .mk-acts{width:100%}
+  .mk-footbar .go{flex:1;padding:5px 9px;word-break:keep-all}
+  .mk-sumtxt{font-size:12px;line-height:1.4;word-break:keep-all}
+  .mk-tip{font-size:11.5px}
+  .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .guide .rtab{font-size:clamp(11px,3.3vw,13px);letter-spacing:-.04em}
+}
+body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:380px){
+  .mk-rows .pick .chip{font-size:12px;padding:0 3px}
+  .lc-user-in .ux-av{width:28px;height:28px}
+  .lc-cta{font-size:14px;padding:0 11px}
+}
+/* 세기 게임은 인원수가 바뀌어도 정답 입력 위치가 밀리지 않도록 한다. */
+.count-game :is(.cbsc,.rtsc){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.count-game :is(.cbp,.rtp){padding:6px;gap:4px;border-radius:5px;font-size:12px}
+.count-game :is(.cbp,.rtp) span:not(.ux-av){flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.count-game :is(.cbp,.rtp) :is(b,i,em,.ux-av){flex-shrink:0}
+.count-game :is(.cbp,.rtp) b{font-size:13px}
+.count-game :is(.cbp,.rtp) em{font-size:10.5px;padding:2px 4px}
+.count-game :is(.cbp,.rtp):only-child{grid-column:1/-1}
+.count-game :is(.cbdisp,.rtdisp){font-variant-numeric:tabular-nums}
+.count-game .rttgt{justify-content:center;gap:8px}
+.count-game .rttgt small{color:#ccc3b8}
+.count-game :is(.cbk,.rtk){border-radius:6px}
+@media(max-width:767px){
+  body:is(.cube,.rect) .wrap{padding-top:4px}
+  body:is(.cube,.rect) header{min-height:36px;margin-bottom:5px;padding-bottom:4px}
+  body:is(.cube,.rect) .box{padding:6px}
+  body:is(.cube,.rect) .who{min-height:40px;font-size:14px;margin-bottom:4px}
+  body:is(.cube,.rect) .who small{font-size:11.5px;color:#c9c0b4}
+  body:is(.cube,.rect) .topgauge{padding:calc(4px + env(safe-area-inset-top)) 10px 5px}
+  body:is(.cube,.rect) .topgauge .gauge{height:6px}
+  .count-game:is(.rtlayout,.cblayout),.count-game :is(.cbright,.rtright){gap:6px}
+  .count-game .count-answer{padding:6px;gap:5px}
+  .count-answer :is(.cbdisp,.rtdisp){min-height:37px;font-size:22px;border-radius:6px}
+  .count-answer :is(.cbpad,.rtpad){gap:5px}
+  .count-answer :is(.cbk,.rtk){min-height:clamp(40px,5.85dvh,48px)}
+  .count-game .rtstage,.count-game .cbstage{padding:5px;gap:5px}
+  .count-game .rttgt{padding:5px;gap:6px}
+  .count-game .rttgt b{min-width:0}
+  .count-game .cbrotbar .chip{min-height:36px;font-size:13px;padding:0 10px}
+  .count-game:has(.count-answer) .cbdrag-tip{display:none}
+  .count-game:has(.count-answer){--stage-space:calc(100dvh - 470px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--chat-space,0px))}
+  body:has(.ux-rbar:not([hidden])) .count-game{--chat-space:24px}
+  .count-game:has(.count-answer) .rtgrid-wrap{max-width:clamp(164px,var(--stage-space),340px)}
+  .count-game:has(.count-answer) .cbstage-in{height:clamp(164px,var(--stage-space),300px);aspect-ratio:auto}
+  .count-game .cbsvg{max-height:100%}
+  .count-game .rtcell{font-size:clamp(15px,2.5dvh,22px);line-height:1}
+  .count-game .rtgrid,.count-game .rtov{gap:3px}
+  .count-game .rtgrid{padding:3px}
+  .count-game .rtov{inset:3px}
+}
+@media(max-width:380px){
+  .count-game :is(.cbp,.rtp){padding:5px;gap:3px}
+  .count-game :is(.cbp,.rtp) .ux-av{display:none}
+}
+@media(min-width:768px){
+  .count-game .cbstage-in{height:clamp(180px,calc(100dvh - 310px),510px)}
+  .count-game .rtgrid-wrap{max-width:clamp(210px,calc(100dvh - 295px),470px)}
+}
 </style>
 </head>
 <body class="home">
@@ -565,7 +699,7 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-16T07:32+09:00">update 20261216-0732</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-16T12:31+09:00">update 20261216-1231</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
@@ -689,15 +823,15 @@ body.home .guide{width:min(100%,460px);margin-top:12px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261216-0732"></script>
-<script src="ux.js?v=20261216-0732"></script>
-<script src="link.js?v=20261216-0732"></script>
-<script src="word.js?v=20261216-0732"></script>
-<script src="poker.js?v=20261216-0732"></script>
-<script src="wall.js?v=20261216-0732"></script>
-<script src="omok.js?v=20261216-0732"></script>
-<script src="cube.js?v=20261216-0732"></script>
-<script src="rect.js?v=20261216-0732"></script>
+<script src="net.js?v=20261216-1231"></script>
+<script src="ux.js?v=20261216-1231"></script>
+<script src="link.js?v=20261216-1231"></script>
+<script src="word.js?v=20261216-1231"></script>
+<script src="poker.js?v=20261216-1231"></script>
+<script src="wall.js?v=20261216-1231"></script>
+<script src="omok.js?v=20261216-1231"></script>
+<script src="cube.js?v=20261216-1231"></script>
+<script src="rect.js?v=20261216-1231"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -1245,17 +1379,46 @@ function openPractice(game){
 }
 
 
+const GAME_ORDER=['math','link','word','poker','wall','omok','cube','rect'];
 const GAME_META={
-  math:{name:'수식신호등',short:'숨은 참 수식을 6번 안에 추리',cap:'1~8인 · 솔로/온라인',quick:'솔로 연습'},
-  link:{name:'컬러링크',short:'같은 색 두 말을 6칸 이상 길로 연결',cap:'2인 · AI · 퍼즐',quick:'AI 대전'},
-  word:{name:'히든워드',short:'힌트와 연관도로 비밀 단어 추리',cap:'2~7인 · AI',quick:'AI 대전'},
-  poker:{name:'기억포커',short:'16장 암기 후 2장 선택 · 5장 족보 대결',cap:'2~6인 · AI',quick:'AI 대전'},
-  wall:{name:'벽바둑',short:'말 이동과 벽 설치로 영역 점령',cap:'2~3인 · AI',quick:'AI 대전'},
-  omok:{name:'포인트 오목',short:'한 줄 3칸 비밀 배팅으로 정확히 5목',cap:'2인 · AI',quick:'AI 대전'},
-  cube:{name:'큐브 세기',short:'3D 입체 큐브 총 개수를 빠르게 계산',cap:'1~8인 · AI · 솔로',quick:'AI 대전'},
-  rect:{name:'네모 세기',short:'타깃 넘버와 합이 같은 직사각형 개수 계산',cap:'1~8인 · AI · 솔로',quick:'AI 대전'}
+  math:{name:'수식신호등',short:'6번 안에 수식 맞히기',cap:'1~8인',quick:'혼자하기',color:'#b5d679'},
+  link:{name:'컬러링크',short:'같은 색을 6칸 이상 잇기',cap:'2인',quick:'AI · 퍼즐',color:'#7dd9d4'},
+  word:{name:'히든워드',short:'힌트로 비밀 단어 찾기',cap:'2~7인',quick:'AI 대전',color:'#bfacf1'},
+  poker:{name:'기억포커',short:'16장 기억하고 2장 뽑기',cap:'2~6인',quick:'AI 대전',color:'#f19591'},
+  wall:{name:'벽바둑',short:'벽을 세워 영역 넓히기',cap:'2~3인',quick:'AI 대전',color:'#e9bb77'},
+  omok:{name:'포인트 오목',short:'점수를 걸고 5목 만들기',cap:'2인',quick:'AI 대전',color:'#b3c9e3'},
+  cube:{name:'큐브 세기',short:'숨은 큐브까지 세기',cap:'1~8인',quick:'AI · 타임어택',color:'#82caff',fresh:true},
+  rect:{name:'네모 세기',short:'목표값에 맞는 네모 찾기',cap:'1~8인',quick:'AI · 타임어택',color:'#f1ba69',fresh:true}
 };
-let listFilter='all',listTab='rooms',homeQrData='',listRefreshing=false;
+// 실제 말과 판을 축약한 게임별 그림. 장식용이라 버튼의 읽기 순서에서 제외한다.
+const gameArt={
+  math:'<rect x="1" y="12" width="19" height="24" rx="3" fill="#a9cf68"/><rect x="23" y="12" width="18" height="24" rx="3" fill="#f6c961"/><rect x="44" y="12" width="19" height="24" rx="3" fill="#534e45"/><path d="M6 19h9l-6 10m19-5h8m-4-4v8" stroke="#282319" stroke-width="2.8" fill="none"/><path d="M50 21q0-4 4-4t4 3q0 2-4 5v1m0 4h.1" stroke="#fff0d4" stroke-width="2.8" fill="none"/>',
+  link:'<path d="M9 10h23v28h22" fill="none" stroke="currentColor" stroke-width="5"/><path d="M9 38h10V24m26 0V10h9" stroke="#f49780" fill="none" stroke-width="5"/><circle cx="9" cy="10" r="6"/><circle cx="54" cy="38" r="6"/><circle cx="9" cy="38" r="6" fill="#f49780"/><circle cx="54" cy="10" r="6" fill="#f49780"/>',
+  word:'<rect x="4" y="5" width="38" height="32" rx="7"/><path d="M11 35v9l12-9"/><path d="M16 16h14m-14 9h8" stroke="#392d50" stroke-width="3"/><rect x="32" y="17" width="27" height="27" rx="6" fill="#38304d" stroke="#e7d5ff" stroke-width="2"/><path d="M41 26q0-4 5-4t4 4q0 2-5 5v1m0 5h.1" fill="none" stroke="#e7d5ff" stroke-width="3"/>',
+  poker:'<g transform="rotate(-15 25 28)"><rect x="9" y="6" width="26" height="36" rx="4" fill="#a24348" stroke="currentColor" stroke-width="1.5"/><path d="M13 10h18v28H13zM22 14l6 10-6 10-6-10z" fill="none" stroke="currentColor"/></g><g transform="rotate(12 42 24)"><rect x="28" y="5" width="26" height="37" rx="4" fill="#ffead1"/><path d="M41 32C25 21 38 14 41 21c4-7 16 0 0 11" fill="#c14740"/></g>',
+  wall:'<path d="M7 4h50v40H7zM24 4v40M41 4v40M7 17h50M7 31h50" fill="none" stroke="currentColor" opacity=".46"/><path d="M24 4v27h16m1-14h16" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="15" cy="23" r="5.5" fill="#fdebd5"/><path fill="#ea8159" d="M44 33h10v10H44z"/>',
+  omok:'<path d="M8 4v40M24 4v40M40 4v40M56 4v40M2 8h60M2 24h60M2 40h60" stroke="currentColor" opacity=".45"/><g fill="#f5f1de"><circle cx="8" cy="40" r="7"/><circle cx="24" cy="24" r="7"/><circle cx="40" cy="8" r="7"/></g><g fill="#17191e" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="24" r="6.5"/><circle cx="40" cy="24" r="6.5"/><circle cx="56" cy="40" r="6.5"/></g>',
+  cube:[[19,21],[45,21],[32,28],[32,13]].map(([x,y])=>'<g transform="translate('+x+' '+y+')" stroke="#173e5c" stroke-width="1.2"><path d="M0-7 13 0 0 7-13 0Z" fill="#d5f0ff"/><path d="M-13 0 0 7v14l-13-7Z"/><path d="M13 0 0 7v14l13-7Z" fill="#488cc9"/></g>').join(''),
+  rect:'<path d="M6 3h52v42H6zM23 3v42M41 3v42M6 17h52M6 31h52" stroke="currentColor" fill="none" opacity=".6"/><rect x="6" y="17" width="35" height="28" stroke="currentColor" stroke-width="2" fill="#edab401f"/><g font-size="12" text-anchor="middle" font-weight="800"><text x="15" y="28">3</text><text x="32" y="28">1</text><text x="15" y="42">2</text><text x="50" y="14" fill="#fff2da">5</text></g>'
+};
+function gameIcon(id){
+  return '<svg class="game-art" viewBox="0 0 64 50" fill="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+gameArt[id]+'</svg>';
+}
+function gameTiles(quick){
+  const stats=quick?null:window.SSDUX?.getStats();
+  return GAME_ORDER.map(id=>{
+    const gm=GAME_META[id],record=stats?.g[id];
+    const pref=quick&&window.SSDUX?.getGamePrefs(id);
+    const detail=quick?(pref?SSDUX.describeSolo(pref)?.short:gm.quick)
+      :gm.cap+(record&&(record.w||record.l||record.d)?' · '+record.w+'승 '+record.l+'패':'');
+    const entry=quick?`class="lc-tile" data-qai="${id}"`:`class="gcard" data-mkgame="${id}"`;
+    return `<button type="button" ${entry} style="--accent:${gm.color}">
+      ${gameIcon(id)}<b>${gm.name}</b><span>${gm.short}</span>
+      <small title="${esc(detail||gm.quick)}">${gm.fresh?'<em>신규</em>':''}${esc(detail||gm.quick)}</small>
+    </button>`;
+  }).join('');
+}
+let listFilter='all',listTab='quick',homeQrData='',listRefreshing=false;
 function renderHomeQr(){
   const box=$('homeQrBox'),imgWrap=$('homeQrImg');
   if(!box||!imgWrap)return;
@@ -1311,10 +1474,10 @@ function renderList(){
   const kindOf=r=>(r.kind==='online'||r.kind==='race')?'math':r.kind;
   const matchF=r=>listFilter==='all'||kindOf(r)===listFilter;
   const rooms=allRooms.filter(matchF);
-  const cntBy={all:allRooms.length,math:0,link:0,word:0,poker:0,wall:0,omok:0,cube:0,rect:0};
+  const cntBy={all:allRooms.length,...Object.fromEntries(GAME_ORDER.map(id=>[id,0]))};
   allRooms.forEach(r=>{const k=kindOf(r);if(k in cntBy)cntBy[k]++});
-  const flts=[['all','전체'],['math','수식'],['link','컬러'],['word','낱말'],['poker','포커'],['wall','벽바둑'],['omok','오목'],['cube','큐브'],['rect','네모']];
-  const fltBar=`<div class="lflt">${flts.map(([k,lab])=>`<button type="button" class="chip${listFilter===k?' on':''}" data-lflt="${k}">${lab}${cntBy[k]?`<em>${cntBy[k]}</em>`:''}</button>`).join('')}</div>`;
+  const flts=[['all','전체'],['math','수식'],['link','컬러'],['word','히든'],['poker','포커'],['wall','벽바둑'],['omok','오목'],['cube','큐브'],['rect','네모']];
+  const fltBar=`<div class="lflt">${flts.map(([k,lab])=>`<button type="button" class="chip${listFilter===k?' on':''}" data-lflt="${k}" aria-pressed="${listFilter===k}">${lab}${cntBy[k]?`<em>${cntBy[k]}</em>`:''}</button>`).join('')}</div>`;
   const rows=rooms.map(r=>{
     const full=r.n>=r.max,can=r.st==='wait'&&!full,gk=kindOf(r),gm=GAME_META[gk]||GAME_META.math;
     const shMap=(window.SSDLink&&SSDLink.rules&&SSDLink.rules.SHAPES)||{sq:'사각형',oct:'팔각형',plus:'십자형',ring:'도넛형',notch:'모래시계',hshape:'H형',ushape:'U형',lshape:'L형',stair:'계단형',twin:'쌍기둥',rnd:'랜덤'};
@@ -1333,16 +1496,10 @@ function renderList(){
     const stTxt=r.st==='play'?'진행 중':full?'만석':'대기 중';
     return `<div class="rm" data-code="${r.code}"><span class="rm-game">${gm.name}</span><div class="rmt"><b>${r.ph?'<em>잠금</em>':''}${esc(r.rn)}</b><span>${desc}</span></div><div class="rm-cap">${r.n}/${r.max}<small class="${r.st}${full?' full':''}">${stTxt}</small></div><div class="rmb">${can?`<button type="button" class="go sm" data-act="lj" data-code="${r.code}">입장</button>`:''}<button type="button" class="ghost" data-act="lw" data-code="${r.code}">관전</button></div></div>`;
   }).join('');
-  const order=['math','link','word','poker','wall','omok','cube','rect'];
-  const quickTiles=`<div class="lc-tiles">${order.map(id=>{
-    const gm=GAME_META[id];
-    const gp=window.SSDUX&&SSDUX.getGamePrefs?SSDUX.getGamePrefs(id):null;
-    const gd=gp&&window.SSDUX&&SSDUX.describeSolo?SSDUX.describeSolo(gp):null;
-    return `<button type="button" class="lc-tile" data-qai="${id}"><b>${gm.name}</b><span>${gm.short}</span><small>${esc(gd?gd.short:gm.quick)}</small></button>`;
-  }).join('')}</div>`;
-  const roomBody=!BD.R?'<div class="lc-empty">방 목록을 불러오는 중…</div>'
+  const quickTiles=listTab==='quick'?'<div class="lc-tiles">'+gameTiles(true)+'</div>':'';
+  const roomBody=!BD.R?`<div class="lc-empty">${BD.joining?'방 목록을 불러오는 중…':'대기실에 연결하지 못했어요. 새로고침을 눌러 주세요.'}</div>`
     :(rows?`<div class="lc-tbl"><div class="lc-tbl-hd"><span>게임</span><span>방 이름 · 설정</span><span>인원</span><span style="text-align:right">참여</span></div>${rows}</div>`
-      :`<div class="lc-empty"><b>${allRooms.length&&!rooms.length?'선택한 게임의 열린 방이 없습니다':'현재 열린 온라인 방이 없습니다'}</b><small>방 만들기로 새 방을 열거나 아래에서 바로 AI · 솔로 게임을 시작할 수 있습니다.</small></div>${quickTiles}`);
+      :`<div class="lc-empty"><b>${allRooms.length&&!rooms.length?'선택한 게임의 열린 방이 없습니다':'현재 열린 온라인 방이 없습니다'}</b><small>방을 만들면 대기 중인 상대를 초대할 수 있어요.</small></div>`);
   const dl=window.SSDUX?SSDUX.getDaily():{today:'',done:{},streak:0};
   const dCnt=Object.keys(dl.done||{}).length;
   const st=window.SSDUX?SSDUX.getStats():null;
@@ -1372,10 +1529,10 @@ function renderList(){
         </div>
       </aside>
       <div class="lc-main">
-        <div class="lc-tabs" role="tablist">
-          <button type="button" class="lc-tab${listTab==='rooms'?' on':''}" role="tab" aria-selected="${listTab==='rooms'}" data-ltab="rooms">열린 방 목록<em>${allRooms.length}</em></button>
-          <button type="button" class="lc-tab${listTab==='quick'?' on':''}" role="tab" aria-selected="${listTab==='quick'}" data-ltab="quick">빠른 시작</button>
-          <button type="button" class="lc-refresh${listRefreshing?' spin':''}" id="lobbyRefreshBtn" data-act="lrefresh" title="열린 방 목록 새로고침">↻ ${listRefreshing?'갱신 중…':'새로고침'}</button>
+        <div class="lc-tabs" role="group" aria-label="대기실 메뉴">
+          <button type="button" class="lc-tab${listTab==='quick'?' on':''}" aria-pressed="${listTab==='quick'}" data-ltab="quick">빠른 시작</button>
+          <button type="button" class="lc-tab${listTab==='rooms'?' on':''}" aria-pressed="${listTab==='rooms'}" data-ltab="rooms">열린 방<em>${allRooms.length}</em></button>
+          <button type="button" class="lc-refresh${listRefreshing?' spin':''}" id="lobbyRefreshBtn" data-act="lrefresh" ${listTab==="rooms"?"":"hidden"} title="열린 방 목록 새로고침">↻ ${listRefreshing?'갱신 중…':'새로고침'}</button>
         </div>
         ${mainBody}
       </div>
@@ -1438,8 +1595,9 @@ function syncMakeUi(){
   const isRtSolo=isRt&&mk.rtMode!=='online';
   const isSolo=(isMath&&mk.kind==='solo')||isLkSolo||isWdSolo||isPkSolo||isWlSolo||isOmSolo||isCbSolo||isRtSolo;
   const elMax=$('mkMax');if(elMax)elMax.hidden=!(isMath&&mk.kind==='race')&&!isWd&&!isPk&&!isWl&&!(isCb&&mk.cbMode!=='solo')&&!(isRt&&mk.rtMode!=='solo');
+  if(elMax)elMax.querySelector('b').textContent=isSolo?'참가 인원 (나 포함)':'최대 인원';
   const maxCap=isWl?3:(isWdSolo||isPkSolo||(isCb&&mk.cbMode==='ai')||(isRt&&mk.rtMode==='ai'))?4:isPk?6:isWd?7:8;
-  if(mk.max>maxCap)mk.max=maxCap;
+  mk.max=Math.max(2,Math.min(mk.max,maxCap));
   document.querySelectorAll('[data-mk="max"]').forEach(c=>{c.hidden=+c.dataset.v>maxCap;c.classList.toggle('on',+c.dataset.v===mk.max)});
   if($('mkMathMode'))$('mkMathMode').hidden=!isMath;
   if($('mkLkMode'))$('mkLkMode').hidden=!isLk;
@@ -1473,7 +1631,7 @@ function syncMakeUi(){
     const diffLab={easy:'쉬움',normal:'보통',hard:'어려움'};
     const cbDiffLab={easy:'쉬움(3×3)',normal:'보통(4×4)',hard:'어려움(5×5)'};
     const rtDiffLab={easy:'쉬움(4×4)',normal:'보통(5×5)',hard:'어려움(6×6)'};
-    const rtSmLab={mix:'랜덤 판',sq:'사각 판',irreg:'울퉁불퉁 판'};
+    const rtSmLab={mix:'랜덤',sq:'사각형',irreg:'불규칙'};
     const modeTxt=isMath?({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기'})[mk.kind]
       :isLk?({online:'둘이하기',ai:'AI 대전',puzzle:'퍼즐'})[mk.lkMode]
       :isWd?({online:'여러 명이 하기',ai:'AI 대전'})[mk.wdMode]
@@ -1503,16 +1661,9 @@ function syncMakeUi(){
 function renderMake(){
   mode='name';say('');
   if(mk.step===1){
-    const st=window.SSDUX?SSDUX.getStats():null;
-    const order=['math','link','word','poker','wall','omok','cube','rect'];
-    const cards=order.map(id=>{
-      const gm=GAME_META[id];
-      const rec=st&&st.g[id]&&(st.g[id].w+st.g[id].l+st.g[id].d)>0?`${st.g[id].w}승 ${st.g[id].l}패`:gm.cap;
-      return `<button type="button" class="gcard" data-mkgame="${id}"><b>${gm.name}</b><span>${gm.short}</span><small>${rec}</small></button>`;
-    }).join('');
-    paint('',`<div class="curtain mk-shell">
+    paint('',`<div class="curtain mk-shell catalog">
       <div class="mk-bar"><div><p class="invite">게임 선택</p><small>${mk.invitee?esc(mk.invitee.name)+' 님을 초대할 게임을 고르세요':'플레이할 게임을 고르세요'}</small></div><button type="button" class="ghost" data-act="lback">목록으로</button></div>
-      <div class="gcards">${cards}</div>
+      <div class="gcards">${gameTiles(false)}</div>
     </div>`,'','',false,{});
     return;
   }
@@ -1524,8 +1675,8 @@ function renderMake(){
   const wdModeLab={online:'여러 명이 하기',ai:'혼자하기 · AI 대전'};
   const wlModeLab={online:'온라인 대전 (2~3명)',ai:'혼자하기 · AI 대전'};
   const omModeLab={online:'둘이하기 (온라인 2인)',ai:'혼자하기 · AI 대전'};
-  const cbModeLab={online:'온라인 대전 (2~8명)',ai:'혼자하기 · AI 대전',solo:'혼자하기 · 타임어택'};
-  const rtSmLab={mix:'랜덤 판',sq:'사각 판',irreg:'울퉁불퉁 판 (원작)'};
+  const cbModeLab={online:'온라인 대전',ai:'AI 대전',solo:'타임어택'};
+  const rtSmLab={mix:'랜덤',sq:'사각형',irreg:'불규칙'};
   const diffLab=mk.game==='cube'?{easy:'쉬움 (3×3)',normal:'보통 (4×4)',hard:'어려움 (5×5)'}
     :mk.game==='rect'?{easy:'쉬움 (4×4)',normal:'보통 (5×5)',hard:'어려움 (6×6)'}
     :{easy:'쉬움',normal:'보통',hard:'어려움'};
@@ -1534,7 +1685,7 @@ function renderMake(){
     <div class="mk-panel">
       <div class="mk-phdr">
         <div><p class="invite">${gm.name}</p><small>${gm.short}</small></div>
-        <div class="mk-acts"><span class="mkstep">STEP 2 / 2</span>${practiceButton(mk.game)}<button type="button" class="ghost" style="min-height:32px;padding:0 10px;font-size:12.5px" data-act="mkstep1">게임 변경</button></div>
+        <div class="mk-acts"><span class="mkstep">STEP 2 / 2</span>${practiceButton(mk.game)}<button type="button" class="ghost" data-act="mkstep1">게임 변경</button></div>
       </div>
       <div class="mk-rows">
         <div class="pick" id="mkMathMode"><b>플레이 방식</b><span class="srow">${chips('kind',['solo','online','race'],v=>({solo:'혼자하기',online:'둘이하기',race:'여러 명이 하기'})[v])}</span></div>
@@ -1556,10 +1707,10 @@ function renderMake(){
         <div class="pick" id="mkOmLim" hidden><b>단계별 시간</b><span class="srow">${chips('omLim',[1,2,3],v=>v+'분')}</span></div>
         <div class="pick" id="mkCbR" hidden><b>라운드 수</b><span class="srow">${chips('cbR',[3,5,7],v=>v+'라운드')}</span></div>
         <div class="pick" id="mkCbView" hidden><b>관찰 시점</b><span class="srow">${chips('cbView',['fix','rot'],v=>v==='rot'?'3D 회전':'고정 시점')}</span></div>
-        <div class="pick" id="mkCbPen" hidden><b>오답 페널티</b><span class="srow">${chips('cbPen',[20,10],v=>v===20?'20초 (원작)':'10초')}</span></div>
+        <div class="pick" id="mkCbPen" hidden><b>오답 페널티</b><span class="srow">${chips('cbPen',[20,10],v=>v+'초')}</span></div>
         <div class="pick" id="mkRtR" hidden><b>라운드 수</b><span class="srow">${chips('rtR',[3,5,7],v=>v+'라운드')}</span></div>
         <div class="pick" id="mkRtShape" hidden><b>판 모양</b><span class="srow">${chips('rtShape',['mix','irreg','sq'],v=>rtSmLab[v])}</span></div>
-        <div class="pick" id="mkRtPen" hidden><b>오답 페널티</b><span class="srow">${chips('rtPen',[20,10],v=>v===20?'20초 (원작)':'10초')}</span></div>
+        <div class="pick" id="mkRtPen" hidden><b>오답 페널티</b><span class="srow">${chips('rtPen',[20,10],v=>v+'초')}</span></div>
         <div class="pick" id="mkLim"><b>${limLbl}</b><span class="srow">${chips('lim',LIMS,v=>v+'분')}</span></div>
         <div class="pick" id="mkPw"><b>비밀번호</b><span class="srow">${chips('pwOn',[0,1],v=>v?'사용':'없음')}</span><input id="pwIn" class="namein code4" maxlength="4" inputmode="numeric" placeholder="숫자 4자리" autocomplete="off" hidden></div>
       </div>
@@ -3022,7 +3173,14 @@ $('board').addEventListener('click',e=>{
   if(avf){avFilter=avf.dataset.avflt;if(window.SSDUX)SSDUX.sfx('tap');const box=$('avPickBox');if(box&&window.SSDUX&&SSDUX.avatarPickerHtml)box.innerHTML=SSDUX.avatarPickerHtml(myAv(),avFilter);return}
   const avp=e.target.closest('[data-avpick]');
   if(avp){if(window.SSDUX){SSDUX.setAvatar(avp.dataset.avpick);SSDUX.sfx('tap');const box=$('avPickBox');if(box&&SSDUX.avatarPickerHtml)box.innerHTML=SSDUX.avatarPickerHtml(myAv(),avFilter)}return}
-  const lt=e.target.closest('[data-ltab]');if(lt){listTab=lt.dataset.ltab;if(window.SSDUX)SSDUX.sfx('tap');renderList();return}
+  const lt=e.target.closest('[data-ltab]');
+  if(lt){
+    listTab=lt.dataset.ltab;
+    if(window.SSDUX)SSDUX.sfx('tap');
+    renderList();
+    document.querySelector('[data-ltab="'+listTab+'"]').focus({preventScroll:true});
+    return;
+  }
   const lf=e.target.closest('[data-lflt]');if(lf){listFilter=lf.dataset.lflt;if(window.SSDUX)SSDUX.sfx('tap');renderList();return}
   const qa=e.target.closest('[data-qai]');if(qa){
     if(window.SSDUX)SSDUX.sfx('tap');

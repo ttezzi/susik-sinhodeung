@@ -103,6 +103,20 @@ test('오답 페널티(20초) 강제 검증: 페널티 잠금 중 제출된 정�
   assert.strictEqual(ev.log.length, 2);
 });
 
+test('큐브 세기의 인원에 상관없이 같은 크기의 판과 같은 정답을 표시한다', () => {
+  for (const diff of ['easy','normal','hard']) {
+    const config = {diff, rounds:3, viewMode:'rot', penSec:20};
+    const single = rules.replay(4677, 1, [rules.newRec()], [], config);
+    for (const n of [2,4,8]) {
+      const d = rules.replay(4677, n, Array.from({length:n}, () => rules.newRec()), [], config);
+      assert.strictEqual(d.puzzle.size, rules.DIFF[diff].size);
+      assert.strictEqual(d.puzzle.total, single.puzzle.total);
+      assert.strictEqual(d.order.length, n);
+      assert.strictEqual(d.score.length, n);
+    }
+  }
+});
+
 test('다라운드 replay 점수·순위·동점 타이브레이크(누적 풀이 시간) 검증', () => {
   const seed = 424242;
   const p0 = rules.genPuzzle(seed, 0, 'normal', 'fix');

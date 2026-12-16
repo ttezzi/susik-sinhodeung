@@ -962,9 +962,9 @@
     var mySolved = !!(myEv && myEv.solvedAt !== null);
     var puz = d.puzzle;
 
-    who = '<b>' + (d.round + 1) + ' / ' + d.rounds + ' 라운드</b> · 타깃 넘버 <b>' + puz.target + '</b>'
+    who = '<span>네모 세기 · <b>' + (d.round + 1) + ' / ' + d.rounds + ' 라운드</b> · ' + puz.rows + '×' + puz.cols + '</span>'
       + '<small>' + (d.phase === 'play'
-        ? (mySolved ? '정답 제출 완료! (' + fmtSec(myEv.solvedAt) + ')' : '합이 ' + puz.target + '인 모든 직사각형(1칸 포함 · 빈칸=0) 개수를 입력하세요')
+        ? (mySolved ? '정답 제출 완료! (' + fmtSec(myEv.solvedAt) + ')' : '합이 목표와 같은 네모를 세세요 · 오답 시 ' + RT.penSec + '초 잠금')
         : d.phase === 'reveal'
           ? '정답 ' + puz.total + '개 · 아래 버튼으로 모든 네모를 하나씩 확인할 수 있어요'
           : '모든 라운드가 끝났어요!') + '</small>';
@@ -1009,7 +1009,7 @@
     }
 
     var stageHtml = '<div class="rtstage">'
-      + '<div class="rttgt"><span>타깃 넘버</span><b>' + puz.target + '</b><small>빈칸 = 0 · 1칸·정사각형·직사각형 포함</small></div>'
+      + '<div class="rttgt"><span>타깃 넘버</span><b>' + puz.target + '</b><small>빈칸은 0 · 한 칸도 포함</small></div>'
       + renderGrid(puz, hlRect)
       + revNav
       + '</div>';
@@ -1018,7 +1018,7 @@
     var rightBody = '';
     if (d.phase === 'play') {
       if (me < 0) {
-        rightBody = '<div class="rtcard"><p class="cbttl">관전 중</p><small>선수들이 합이 ' + puz.target + '인 네모를 세고 있어요.</small></div>';
+        rightBody = '<div class="rtcard"><p class="rtttl">관전 중</p><small>선수들이 합이 ' + puz.target + '인 네모를 세고 있어요.</small></div>';
       } else if (mySolved) {
         var skipBtn = RT.solo === 'ai' ? '<button type="button" class="go" data-rt="skipai">결과 바로 보기 →</button>' : '';
         rightBody = '<div class="rtcard ok">'
@@ -1039,10 +1039,10 @@
           var dis = locked || (k === 'ok' && !RT.input) ? ' disabled' : '';
           return '<button type="button" class="' + cls + '" data-rt="key" data-k="' + k + '"' + dis + '>' + lab + '</button>';
         }).join('');
-        rightBody = '<div class="rtcard">'
+        rightBody = '<div class="rtcard count-answer">'
           + '<div class="rtdisp" id="rtDisp">' + dispVal + '</div>'
           + penBox + errLine
-          + '<div class="rtpad">' + keys + '</div>'
+          + '<div class="rtpad" role="group" aria-label="정답 입력">' + keys + '</div>'
           + '</div>';
       }
     } else {
@@ -1075,9 +1075,9 @@
         + '</div>';
     }
 
-    board = '<div class="rtlayout">'
+    board = '<div class="rtlayout count-game">'
       + '<div class="rtleft">' + stageHtml + '</div>'
-      + '<div class="rtright">' + scHtml + rightBody + '</div>'
+      + '<div class="rtright">' + (d.phase === 'play' ? rightBody + scHtml : scHtml + rightBody) + '</div>'
       + '</div>';
 
     if (d.phase === 'end') {

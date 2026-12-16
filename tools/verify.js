@@ -681,6 +681,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     cbS1.phase === 'play' && cbS1.total > 0
     && cbPaint && cbPaint.board.includes('id="cbSvg"') && cbPaint.board.includes('data-cb="key"')
     && cbPaint.topG && cbPaint.topG.id === 'cbGauge');
+  ok('큐브 세기 화면에서 문제 다음에 입력판이 나오고 점수표는 그 뒤에 표시된다',
+    cbPaint.who.includes('큐브 세기') && /count-answer[\s\S]*class="cbpad"[\s\S]*class="cbsc"/.test(cbPaint.board));
 
   const fireCb = (a, ds = {}) => cbClick && cbClick({ target: { closest: () => ({ dataset: Object.assign({ cb: a }, ds), disabled: false }) } });
   // 오답 제출 -> 20초 페널티 잠금 확인
@@ -752,6 +754,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     rtS1.phase === 'play' && rtS1.total > 0
     && rtPaint && rtPaint.board.includes('id="rtGrid"') && rtPaint.board.includes('타깃 넘버')
     && rtPaint.topG && rtPaint.topG.id === 'rtGauge');
+  ok('네모 세기 화면에서 문제 다음에 입력판이 나오고 점수표는 그 뒤에 표시된다',
+    rtPaint.who.includes('네모 세기') && /count-answer[\s\S]*class="rtpad"[\s\S]*class="rtsc"/.test(rtPaint.board));
 
   const fireRt = (a, ds = {}) => rtClick && rtClick({ target: { closest: () => ({ dataset: Object.assign({ rt: a }, ds), disabled: false }) } });
   for (const ch of String(rtS1.total + 2)) fireRt('key', { k: ch });
@@ -830,7 +834,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && !JSON.stringify(lstore).includes('secret-sentinel'));
 
   const netSrc = fs.readFileSync(path.join(root, 'net.js'), 'utf8');
-  ok('효과음·데일리·전적 헤더 버튼 · Lichess 스타일 대기방/탭/필터/빠른시작 · 옵션 패널/실시간 요약 · 온라인 리액션 · 결과 공유가 구현되어 있다',
+  ok('효과음·데일리·전적 헤더 버튼 · 대기방/탭/필터/빠른시작 · 옵션 패널/실시간 요약 · 온라인 리액션 · 결과 공유가 구현되어 있다',
     html.includes('id="dailyBtn"') && html.includes('id="statsBtn"') && html.includes('id="muteBtn"')
     && html.includes('data-lflt=') && html.includes('lc-lobby') && html.includes('class="lc-tabs"') && html.includes('data-qai="${id}"')
     && html.includes('id="mkSumTxt"') && html.includes('class="mk-panel"') && html.includes('data-rshare="1"')
@@ -853,7 +857,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && html.includes('id="mathStage"') && html.includes('body.mathplay .math-stage'));
   const homeDevilPath = path.join(root, 'icons/home-devil.svg');
   const homeDevilSrc = fs.existsSync(homeDevilPath) ? fs.readFileSync(homeDevilPath, 'utf8') : '';
-  ok('대기실 상단 새로고침 버튼 · 첫 화면 전용 메인 QR · 첫 화면 투명 악마 SVG · 6종 공통 상단 고정 타이머 및 레이아웃이 적용되어 있다',
+  ok('대기실 상단 새로고침 버튼 · 첫 화면 전용 메인 QR · 첫 화면 투명 악마 SVG · 8종 공통 상단 고정 타이머 및 레이아웃이 적용되어 있다',
     html.includes('data-act="lrefresh"') && html.includes('function refreshLobby(') && netSrc.includes('refresh: function')
     && html.includes('id="homeQrBox"') && html.includes('function renderHomeQr(') && html.includes('body.home .topgauge{display:none}')
     && homeDevilSrc.includes('<svg') && !homeDevilSrc.includes('<rect') && html.includes('src="icons/home-devil.svg"')
@@ -880,7 +884,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     html.includes('function holdMathReveal(') && html.includes('function playRowFlip(')
     && html.includes('animation-delay:${i*170}ms') && html.includes('정답입니다!'));
 
-  // 전 게임(6종) 잠시 멈춤(1회 · 최대 1분 · 양쪽 조작 차단 및 화면 가림) 검증
+  // 전 게임(8종) 잠시 멈춤(1회 · 최대 1분 · 양쪽 조작 차단 및 화면 가림) 검증
   const uxSrc = fs.readFileSync(path.join(root, 'ux.js'), 'utf8');
   let shiftedDt = 0;
   SSDUX.resetPauseState();
@@ -896,7 +900,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const pNewGame = SSDUX.requestPause(); // 새 게임에서는 다시 1회 가능
   SSDUX.resumePause();
   SSDUX.resetPauseState();
-  ok('전 게임(6종) 잠시 멈춤(1회 · 최대 1분 · 화면 가림 · 양쪽 조작 차단 · 타이머 보정)이 적용되어 있다',
+  ok('전 게임(8종) 잠시 멈춤(1회 · 최대 1분 · 화면 가림 · 양쪽 조작 차단 · 타이머 보정)이 적용되어 있다',
     pReq1 === true && pActive === true && pDupWhile === false && pResume === true && pAfter === false && pReq2 === false && pNewGame === true
     && SSDUX.PAUSE_MAX_MS === 60000
     && uxSrc.includes('body.ux-paused .wrap') && uxSrc.includes('uxPauseMask') && uxSrc.includes('blockPausedKey')
@@ -938,7 +942,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && uxSrc.includes('if (e.stopPropagation) e.stopPropagation();')
     && !uxSrc.includes('tg.innerHTML ='));
 
-  // 테두리 없는 새 로고 · 24종 데빌 캐릭터 아바타 선택 및 전 게임(6종) 표시 검증
+  // 테두리 없는 새 로고 · 24종 데빌 캐릭터 아바타 선택 및 전 게임(8종) 표시 검증
   const avList = SSDUX.AVATARS || [];
   const avTags = new Set(avList.map(a => a.tag));
   const avGenders = new Set(avList.map(a => a.g));
@@ -946,7 +950,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   SSDUX.setAvatar('d13');
   const avSaved = SSDUX.getAvatar() === 'd13';
   const pickerHtml = SSDUX.avatarPickerHtml('d13', 'all');
-  ok('테두리 없는 새 데빌 로고 · 24종 데빌 캐릭터(남/여 · 귀여운/무서운/웃긴/시크) 선택 및 전 게임(6종) 표시가 적용되어 있다',
+  ok('테두리 없는 새 데빌 로고 · 24종 데빌 캐릭터(남/여 · 귀여운/무서운/웃긴/시크) 선택 및 전 게임(8종) 표시가 적용되어 있다',
     avList.length >= 24 && avGenders.has('남') && avGenders.has('여')
     && avTags.has('귀여운') && avTags.has('무서운') && avTags.has('웃긴') && avTags.has('시크')
     && avAllSvgs && avSaved && pickerHtml.includes('data-avpick="d24"') && pickerHtml.includes('data-avflt="웃긴"')
