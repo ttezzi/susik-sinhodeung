@@ -378,15 +378,16 @@
     return st;
   }
 
+  var DAILY_GAMES = ['math', 'link', 'poker', 'cube', 'rect'];
   function getDaily() {
     var d = lsGet(DAILY_KEY, null);
     var today = todayKst();
-    if (!d || typeof d !== 'object') return { today: today, done: {}, streak: 0, best: 0, lastDate: '' };
+    if (!d || typeof d !== 'object') return { today: today, done: {}, streak: 0, best: 0, lastDate: '', total: DAILY_GAMES.length };
     var done = d.date === today && d.done && typeof d.done === 'object' ? d.done : {};
     var streak = +d.streak || 0;
     // 어제도 오늘도 완료 기록이 없으면 연속 일수 초기화
     if (d.lastDate && d.lastDate !== today && d.lastDate !== prevDayKst(today)) streak = 0;
-    return { today: today, done: done, streak: streak, best: +d.best || 0, lastDate: d.lastDate || '' };
+    return { today: today, done: done, streak: streak, best: +d.best || 0, lastDate: d.lastDate || '', total: DAILY_GAMES.length };
   }
 
   function markDaily(game, note, dateStr) {
@@ -708,7 +709,7 @@
     if (typeof document !== 'undefined') document.title = baseTitle;
   }
   var turnKey = '', deviceAlerts = false;
-  try { deviceAlerts = localStorage.getItem('ssd-link-alerts') === '1'; } catch (e) {}
+  try { deviceAlerts = localStorage.getItem('ssd-turn-alerts') === '1' || localStorage.getItem('ssd-link-alerts') === '1'; } catch (e) {}
   function linkAlertsSupported() {
     return typeof Notification !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.serviceWorker && typeof Notification.requestPermission === 'function';
   }
@@ -716,8 +717,9 @@
   function closeLinkAlert() {
     if (!linkAlertsSupported() || !deviceAlerts) return;
     navigator.serviceWorker.getRegistration().then(function (r) {
-      if (r && r.getNotifications) return r.getNotifications({ tag: 'ssd-link-turn' }).then(function (items) {
-        items.forEach(function (n) { n.close(); });
+      if (!r || !r.getNotifications) return;
+      return Promise.all([r.getNotifications({ tag: 'ssd-turn' }), r.getNotifications({ tag: 'ssd-link-turn' })]).then(function (lists) {
+        lists.forEach(function (items) { items.forEach(function (n) { n.close(); }); });
       });
     }).catch(function () {});
   }
@@ -732,11 +734,15 @@
         deviceAlerts = true;
       } catch (err) { showToast('이 브라우저에서는 기기 알림을 켤 수 없어요.'); return; }
     }
-    try { localStorage.setItem('ssd-link-alerts', deviceAlerts ? '1' : '0'); } catch (e) {}
-    showToast(deviceAlerts ? '다른 화면을 보는 동안 내 차례를 알려드려요.' : '컬러링크 기기 알림을 껐어요.');
+    try {
+      localStorage.setItem('ssd-turn-alerts', deviceAlerts ? '1' : '0');
+      localStorage.setItem('ssd-link-alerts', deviceAlerts ? '1' : '0');
+    } catch (e) {}
+    syncHeaderBadges();
+    showToast(deviceAlerts ? '다른 화면을 보는 동안 내 차례를 알려드려요.' : '기기 차례 알림을 껐어요.');
     if (root.SSDLink && root.SSDLink.active()) root.SSDLink.render();
   }
-  function setTurnAlert(active, label, key) {
+  function setTurnAlert(active, label, key, title) {
     if (typeof document === 'undefined') return;
     if (turnKey && !key) closeLinkAlert();
     var changed = key && key !== turnKey;
@@ -749,9 +755,10 @@
       sfx('turn');
       if (!document.hidden) showToast(turnLabel, 'ok');
       else if (linkAlertsEnabled()) {
+        var notifTitle = title || (turnLabel.indexOf(' · ') > 0 ? turnLabel.split(' · ')[0] : '악마들의 계획');
         navigator.serviceWorker.ready.then(function (r) {
           if (turnKey === key && document.hidden && linkAlertsEnabled()) {
-            return r.showNotification('컬러링크', { body: label, tag: 'ssd-link-turn', silent: isMuted,
+            return r.showNotification(notifTitle, { body: turnLabel, tag: 'ssd-turn', silent: isMuted,
               icon: './icons/icon-192.png', data: { url: location.pathname } });
           }
         }).catch(function () {});
@@ -1314,8 +1321,21 @@
   };
   var SVG_VOL_ON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
   var SVG_VOL_OFF = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+  var SVG_BELL_ON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
+  var SVG_BELL_OFF = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
   function syncHeaderBadges() {
     if (typeof document === 'undefined') return;
+    var ab = document.getElementById('alertBtn');
+    if (ab) {
+      var sup = linkAlertsSupported(), onA = linkAlertsEnabled();
+      ab.hidden = !sup;
+      if (sup) {
+        ab.classList.toggle('done', onA);
+        ab.innerHTML = onA ? SVG_BELL_ON : SVG_BELL_OFF;
+        ab.title = onA ? '기기 차례 알림 켜짐 (누르면 끄기)' : '기기 차례 알림 끄기 상태 (누르면 켜기)';
+        if (ab.setAttribute) ab.setAttribute('aria-pressed', onA ? 'true' : 'false');
+      }
+    }
     var mb = document.getElementById('muteBtn');
     if (mb) {
       mb.innerHTML = isMuted ? SVG_VOL_OFF : SVG_VOL_ON;
@@ -1325,9 +1345,10 @@
     var db = document.getElementById('dailyBtn');
     if (db) {
       var dl = getDaily();
-      var cnt = Object.keys(dl.done).length;
-      db.classList.toggle('done', cnt >= 3);
-      db.innerHTML = '<span>오늘의 문제</span>' + (cnt > 0 ? '<em>' + cnt + '/3</em>' : '<i class="ux-dot"></i>');
+      var cnt = DAILY_GAMES.filter(function (id) { return !!dl.done[id]; }).length;
+      var tot = DAILY_GAMES.length;
+      db.classList.toggle('done', cnt >= tot);
+      db.innerHTML = '<span>오늘의 문제</span>' + (cnt > 0 ? '<em>' + cnt + '/' + tot + '</em>' : '<i class="ux-dot"></i>');
     }
   }
 
@@ -1347,7 +1368,7 @@
     cf.className = 'pop ux-cfpop';
     cf.innerHTML = '<div class="popin ux-pop" role="dialog" aria-modal="true" aria-label="전적 초기화 확인">'
       + '<p class="rttl">전적을 초기화할까요?</p>'
-      + '<small style="text-align:center;line-height:1.5">저장된 6개 게임의 승·무·패, 연승, AI 격파 기록이 모두 삭제되며 되돌릴 수 없어요.</small>'
+      + '<small style="text-align:center;line-height:1.5">저장된 8개 게임의 승·무·패, 연승, AI 격파 기록이 모두 삭제되며 되돌릴 수 없어요.</small>'
       + '<div class="popacts">'
       + '<button type="button" class="go ux-danger" data-uxcf="yes">초기화하기</button>'
       + '<button type="button" class="ghost" data-uxcf="no">취소</button>'
@@ -1375,18 +1396,18 @@
       totW += x.w; totL += x.l; totD += x.d;
       var tot = x.w + x.l + x.d;
       var rate = tot ? Math.round(x.w / tot * 100) + '%' : '-';
-      var badges = ['easy', 'normal', 'hard'].map(function (lv) {
+      var badges = gm.id === 'math' ? '' : '<span class="ux-bdgs">' + ['easy', 'normal', 'hard'].map(function (lv) {
         var lab = lv === 'easy' ? '쉬움' : lv === 'normal' ? '보통' : '어려움';
         return '<span class="ux-bdg' + (x.ai[lv] > 0 ? ' on' : '') + '">' + lab + (x.ai[lv] > 0 ? ' ✓' : '') + '</span>';
-      }).join('');
+      }).join('') + '</span>';
       return '<div class="ux-srow"><div class="ux-st"><span class="ux-sn"><b>' + gm.name + '</b></span><span class="ux-sv">'
         + x.w + '승 ' + x.d + '무 ' + x.l + '패 <em>(' + rate + ')</em></span></div>'
-        + '<div class="ux-sb"><small>연승 ' + x.streak + ' · 최고 ' + x.best + '</small><span class="ux-bdgs">' + badges + '</span></div></div>';
+        + '<div class="ux-sb"><small>연승 ' + x.streak + ' · 최고 ' + x.best + '</small>' + badges + '</div></div>';
     }).join('');
     var totAll = totW + totL + totD;
     var totRate = totAll ? Math.round(totW / totAll * 100) + '%' : '-';
     var el = ensureModal('uxStatsPop');
-    el.innerHTML = '<div class="popin ux-pop" role="dialog" aria-label="내 전적">'
+    el.innerHTML = '<div class="popin ux-pop" role="dialog" aria-modal="true" aria-label="내 전적">'
       + '<p class="rttl">내 전적 · AI 기록</p>'
       + '<div class="ux-sum"><span>총 <b>' + totAll + '전</b></span><span>승률 <b>' + totRate + '</b></span><span>데일리 연속 <b>' + dl.streak + '일</b></span></div>'
       + '<div class="ux-slist">' + rows + '</div>'
@@ -1412,7 +1433,9 @@
     var items = [
       { id: 'math', name: '오늘의 수식신호등', desc: '7칸 · 4단계 · 전 세계 오늘의 동일 수식 맞히기' },
       { id: 'link', name: '오늘의 컬러링크 퍼즐', desc: '7×7 · 벽 4개 · 오늘의 동일 길잇기 퍼즐 완성' },
-      { id: 'poker', name: '오늘의 기억포커', desc: '3라운드 · AI 보통 · 오늘의 동일 카드 배치 대결' }
+      { id: 'poker', name: '오늘의 기억포커', desc: '3라운드 · AI 보통 · 오늘의 동일 카드 배치 대결' },
+      { id: 'cube', name: '오늘의 큐브 세기', desc: '보통 4×4 · 3라운드 · 타임어택 (2라운드 이상 정답 시 완료)' },
+      { id: 'rect', name: '오늘의 네모 세기', desc: '보통 5×5 · 3라운드 · 타임어택 (2라운드 이상 정답 시 완료)' }
     ];
     var listHtml = items.map(function (it) {
       var done = dl.done[it.id];
@@ -1421,7 +1444,7 @@
         + '<span class="ux-dgo">' + (done ? '다시 도전' : '시작') + '</span></button>';
     }).join('');
     var el = ensureModal('uxDailyPop');
-    el.innerHTML = '<div class="popin ux-pop" role="dialog" aria-label="오늘의 데일리 챌린지">'
+    el.innerHTML = '<div class="popin ux-pop" role="dialog" aria-modal="true" aria-label="오늘의 데일리 챌린지">'
       + '<p class="rttl">오늘의 문제</p>'
       + '<small>' + esc(dl.today) + ' (KST) · 연속 달성 <b>' + dl.streak + '일</b> (최고 ' + dl.best + '일)</small>'
       + '<div class="ux-dlist">' + listHtml + '</div>'
@@ -1447,20 +1470,20 @@
     + '.hbtn.pause-btn em{color:#f3d284;background:rgba(213,172,78,.18);padding:0 5px;border-radius:9px;font-size:11px;margin-left:2px}'
     + '.hbtn.pause-btn.used,.hbtn.pause-btn:disabled{opacity:.42;cursor:not-allowed;border-color:var(--line);background:transparent;color:var(--sub)}'
     + 'body.ux-paused .wrap,body.ux-paused .topgauge,body.ux-paused .ux-rbar,body.ux-paused .ux-toasts,body.ux-paused .pop{visibility:hidden!important;pointer-events:none!important}'
-    + '.ux-pmask{position:fixed;inset:0;z-index:9999;background:#0e1017;display:flex;align-items:center;justify-content:center;padding:20px;touch-action:none;user-select:none}'
+    + '.ux-pmask{position:fixed;inset:0;z-index:9999;background:#161512;display:flex;align-items:center;justify-content:center;padding:20px;touch-action:none;user-select:none}'
     + '.ux-pmask[hidden]{display:none!important}'
-    + '.ux-pcard{width:min(380px,100%);display:grid;gap:12px;justify-items:center;text-align:center;padding:28px 22px;border-radius:6px;background:#191c26;border:1px solid #383e52;box-shadow:0 18px 48px rgba(0,0,0,.65)}'
+    + '.ux-pcard{width:min(380px,100%);display:grid;gap:12px;justify-items:center;text-align:center;padding:28px 22px;border-radius:6px;background:#262421;border:1px solid var(--line);box-shadow:0 18px 48px rgba(0,0,0,.65)}'
     + '.ux-pico{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(213,172,78,.14);border:1px solid rgba(213,172,78,.45);color:#f3d284}'
     + '.ux-pttl{margin:0;font:800 22px/1.2 "Noto Sans KR",sans-serif;color:#fff;letter-spacing:-.01em}'
-    + '.ux-pwho{margin:0;font-size:14.5px;color:#d0d4e2;font-weight:600}'
+    + '.ux-pwho{margin:0;font-size:14.5px;color:var(--ink);font-weight:600}'
     + '.ux-ptm{font:800 44px/1.05 "JetBrains Mono",ui-monospace,monospace;color:#f3d284;font-variant-numeric:tabular-nums;letter-spacing:.03em}'
     + '.ux-ptm.low{color:#ff7b72}'
-    + '.ux-pbar{width:100%;height:7px;border-radius:99px;background:#262a38;overflow:hidden}'
+    + '.ux-pbar{width:100%;height:7px;border-radius:99px;background:#302e2c;overflow:hidden}'
     + '.ux-pbar i{display:block;height:100%;background:var(--gold);border-radius:99px;transition:width .12s linear}'
     + '.ux-pbar i.low{background:#e2554c}'
-    + '.ux-pnote{font-size:12.5px;color:#9399ae;line-height:1.45}'
+    + '.ux-pnote{font-size:12.5px;color:var(--sub);line-height:1.45}'
     + '.ux-presume{width:100%;min-height:44px;font-size:15px;font-weight:800}'
-    + '.ux-pwait{width:100%;padding:10px 12px;border-radius:4px;background:#131620;border:1px solid #2b3042;color:#a5abbf;font-size:12.5px;font-weight:600}'
+    + '.ux-pwait{width:100%;padding:10px 12px;border-radius:4px;background:#1e1c1a;border:1px solid var(--line);color:#b9b2a8;font-size:12.5px;font-weight:600}'
     + '.ux-dot{width:6px;height:6px;border-radius:50%;background:var(--gold);display:inline-block}'
     + '.ux-toasts{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;display:grid;gap:8px;justify-items:center;pointer-events:none;width:min(420px,94vw)}'
     + '.ux-toast{padding:9px 14px;border-radius:3px;background:#262421;border:1px solid var(--gold);color:#fff;font-size:13.5px;font-weight:700;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.45);animation:uxpop .2s ease-out}'
@@ -1511,7 +1534,7 @@
     + '.ux-rbtn:hover:not(:disabled){border-color:var(--gold2);background:#332e27}.ux-rbtn:disabled{opacity:.35;cursor:not-allowed}'
     + '.ux-cform{display:flex;gap:6px}'
     + '.ux-cin{flex:1;min-width:0;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:5px;background:#121110;color:#fff;font-size:13.5px;outline:none}'
-    + '.ux-cin:focus{border-color:var(--gold2)}.ux-cin:disabled{opacity:.45;cursor:not-allowed}'
+    + '.ux-cin:focus{border-color:var(--gold2)}.ux-cin:focus-visible{outline:2px solid var(--gold2);outline-offset:1px}.ux-cin:disabled{opacity:.45;cursor:not-allowed}'
     + '.ux-csend{min-height:36px;padding:0 12px;border:0;border-radius:5px;background:var(--gold);color:#17130a;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap}'
     + '.ux-csend:hover:not(:disabled){background:var(--gold2)}.ux-csend:disabled{opacity:.4;cursor:not-allowed}'
     + 'body.home .ux-rbar{display:none!important}'
@@ -1542,7 +1565,9 @@
     + '.ux-inst-prev b{display:block;font-size:15px;color:#fff}.ux-inst-prev small{font-size:12px;color:var(--sub)}'
     + '.ux-inst-steps{width:100%;margin:0;padding:12px 14px 12px 28px;border:1px solid var(--line);border-radius:4px;background:#1e1c1a;text-align:left;font-size:13px;line-height:1.65;color:#dad6cc;display:grid;gap:4px}'
     + '.ux-inst-steps b{color:var(--gold2)}'
-    + '@media (max-width:480px){.hdr-acts{gap:2px}.hbtn{padding:0 6px;min-height:32px;font-size:11.5px;gap:3px}.hbtn.ic{min-width:32px;padding:0 6px}.ux-rbar{right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}.ux-chat-body{font-size:20px}.ux-chat-card.emoji .ux-chat-body{font-size:28px}}';
+    + 'body:not(.inplay) #alertBtn{display:none!important}'
+    + '@media (max-width:767px){body:has(.ux-rbar:not([hidden])) .wrap{padding-bottom:calc(68px + env(safe-area-inset-bottom))}body.mathplay:has(.ux-rbar:not([hidden])) .box{padding-bottom:54px}}'
+    + '@media (max-width:480px){.hdr-acts{gap:2px}.hbtn{padding:0 6px;min-height:32px;font-size:11.5px;gap:3px}.hbtn.ic{min-width:32px;padding:0 6px}.ux-rbar{right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}.ux-ctog{min-height:34px;padding:0 10px;font-size:12px}.ux-chat-body{font-size:20px}.ux-chat-card.emoji .ux-chat-body{font-size:28px}}';
 
   /* ---------- 홈 화면 바로가기 아이콘 만들기 (PWA 설치 · 기기별 안내) ---------- */
   var deferredInstall = null, installBound = false;
@@ -1695,6 +1720,7 @@
     getAvatar: getAvatar, setAvatar: setAvatar, validAv: validAv, aiAvatar: aiAvatar, avatarSvg: avatarSvg, avatarHtml: avatarHtml, avatarPickerHtml: avatarPickerHtml,
     sfx: sfx, muted: muted, toggleMute: toggleMute,
     setTurnAlert: setTurnAlert, linkAlertsSupported: linkAlertsSupported, linkAlertsEnabled: linkAlertsEnabled, toggleLinkAlerts: toggleLinkAlerts,
+    turnAlertsSupported: linkAlertsSupported, turnAlertsEnabled: linkAlertsEnabled, toggleTurnAlerts: toggleLinkAlerts,
     bindRoom: bindRoom, unbindRoom: unbindRoom, sendReact: sendReact, showReact: showReact, sendChat: sendChat, showChat: showChat, chatQuota: chatQuota, resetChatQuota: resetChatQuota, showToast: showToast,
     isPaused: isPaused, syncPauseContext: syncPauseContext, requestPause: requestPause, resumePause: resumePause, setPauseHandler: setPauseHandler, resetPauseState: resetPauseState,
     isInstalled: isInstalled, canNativeInstall: canNativeInstall, promptInstall: promptInstall, syncInstallBtns: syncInstallBtns,

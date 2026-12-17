@@ -1,20 +1,94 @@
-/* 악마들의 계획 PWA 최소 서비스워커 (홈 화면 바로가기 / 앱 설치 지원)
-   최신 배포본이 즉시 반영되도록 항상 네트워크 우선으로 동작한다. */
-self.addEventListener('install', function () {
-  self.skipWaiting();
+/* 악마들의 계획 PWA 서비스워커 (오프라인 실행 + 기기 알림 클릭 지원)
+   HTML/JS는 최신 배포본 반영을 위해 네트워크 우선(오프라인 시 캐시 폴백),
+   대용량 고정 리소스(낱말 벡터·아이콘·외부 번들)는 캐시 우선으로 동작한다. */
+var SHELL_CACHE = 'ssd-shell-v1';
+var ASSET_CACHE = 'ssd-assets-v1';
+var CORE_URLS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './vendor/mqtt.min.js',
+  './icons/icon-192.png',
+  './icons/icon.svg',
+  './icons/home-devil.svg'
+];
+
+self.addEventListener('install', function (e) {
+  e.waitUntil(
+    caches.open(SHELL_CACHE).then(function (cache) {
+      return Promise.all(CORE_URLS.map(function (url) {
+        return cache.add(url).catch(function () {});
+      }));
+    }).then(function () {
+      return self.skipWaiting();
+    })
+  );
 });
+
 self.addEventListener('activate', function (e) {
-  e.waitUntil(self.clients.claim());
+  e.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.map(function (k) {
+        if (k !== SHELL_CACHE && k !== ASSET_CACHE) return caches.delete(k);
+      }));
+    }).then(function () {
+      return self.clients.claim();
+    })
+  );
 });
-self.addEventListener('fetch', function () {
-  /* 네트워크 기본 동작 유지 (오래된 캐시 고착 방지) */
+
+function isStaticAsset(pathname) {
+  return pathname.indexOf('/words/') >= 0
+    || pathname.indexOf('/icons/') >= 0
+    || pathname.indexOf('/vendor/') >= 0;
+}
+
+self.addEventListener('fetch', function (e) {
+  var req = e.request;
+  if (req.method !== 'GET') return;
+  var url;
+  try { url = new URL(req.url); } catch (err) { return; }
+  if (url.origin !== self.location.origin) return;
+
+  if (isStaticAsset(url.pathname)) {
+    e.respondWith(
+      caches.open(ASSET_CACHE).then(function (cache) {
+        return cache.match(req).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (res) {
+            if (res && res.ok) cache.put(req, res.clone());
+            return res;
+          });
+        });
+      })
+    );
+    return;
+  }
+
+  e.respondWith(
+    fetch(req).then(function (res) {
+      if (res && res.ok) {
+        var copy = res.clone();
+        caches.open(SHELL_CACHE).then(function (cache) { cache.put(req, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(req).then(function (hit) {
+        if (hit) return hit;
+        if (req.mode === 'navigate') return caches.match('./index.html');
+        return undefined;
+      });
+    })
+  );
 });
 
 self.addEventListener('notificationclick', function (event) {
-  if (event.notification.tag !== 'ssd-link-turn') return;
+  var tag = event.notification && event.notification.tag;
+  if (tag !== 'ssd-turn' && tag !== 'ssd-link-turn') return;
   event.notification.close();
+  var targetPath = event.notification.data && event.notification.data.url;
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (windows) {
-    const page = windows.find(w => new URL(w.url).pathname === event.notification.data.url);
+    var page = windows.find(function (w) { return targetPath && new URL(w.url).pathname === targetPath; }) || windows[0];
     return page ? page.focus() : self.clients.openWindow(self.registration.scope);
   }));
 });

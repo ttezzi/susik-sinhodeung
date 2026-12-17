@@ -516,7 +516,7 @@
       gKey: '', gAt: 0,
       solo: '', ai: [], aiPlans: {},
       input: '', penUntil: 0, lastErr: '',
-      revIdx: 0, lastPhase: '',
+      revIdx: 0, lastPhase: '', revRound: -1,
       dailyDate: ''
     };
   }
@@ -694,8 +694,11 @@
         RT.input = '';
         RT.penUntil = 0;
         RT.lastErr = '';
+        RT.revIdx = 0;
+        RT.revRound = -1;
         RT.gKey = '';
         RT.gAt = 0;
+        RT.revRound = -1;
       }
       RT.go = typeof h.go === 'number' ? h.go : -1;
       RT.seed = +h.seed || 1;
@@ -716,6 +719,9 @@
 
     if (RT.go !== RT.epoch || RT.seatsEp !== RT.epoch || RT.seats.length < 2) {
       var inMe = RT.role === 'S' || RT.role === 'A' || okIds.indexOf(RT.pid) >= 0;
+      if (RT.role === 'B' && !inMe && (okIds.length >= okMax(h.max) || (h.ph && h.ph !== RT.ph))) {
+        return { phase: 'full', seats: lobbySeats, me: -1, inMe: false, h: h, need: [], score: [], winners: [] };
+      }
       return { phase: 'lobby', seats: lobbySeats, me: inMe ? 0 : -1, inMe: inMe, h: h, need: [], score: [], winners: [] };
     }
 
@@ -729,6 +735,10 @@
       awayFlags.push(!!(pe && pe.away) || (!pe && !isGone));
       var rr = pe && +pe.ep === RT.epoch ? cleanRec(pe.rec) : newRec();
       recsOn.push(rr);
+    }
+
+    if (RT.role === 'B' && meIdx < 0) {
+      return { phase: 'full', seats: RT.seats, me: -1, inMe: false, h: h, need: [], score: [], winners: [] };
     }
 
     var d = replay(RT.seed, RT.seats.length, recsOn, leftFlags, {
@@ -754,6 +764,8 @@
         RT.input = '';
         RT.penUntil = 0;
         RT.lastErr = '';
+        RT.revIdx = 0;
+        RT.revRound = -1;
         RT.revIdx = 0;
       } else if (d.phase === 'reveal') {
         RT.revIdx = 0;
@@ -836,7 +848,12 @@
           var pEl = document.getElementById('rtPenBox');
           if (pLeft > 0) {
             if (pEl) {
-              pEl.textContent = '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능';
+              var pTxt = document.getElementById('rtPenTxt');
+              var pFill = document.getElementById('rtPenFill');
+              var msgTxt = '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능';
+              if (pTxt) pTxt.textContent = msgTxt;
+              else pEl.textContent = msgTxt;
+              if (pFill) pFill.style.width = Math.max(0, Math.min(100, (pLeft / (RT.penSec * 1000)) * 100)).toFixed(1) + '%';
               pEl.hidden = false;
             }
           } else {
@@ -915,6 +932,11 @@
   }
 
   /* ---------- 화면 렌더링 ---------- */
+  function endEntry(d) {
+    if (!d || d.phase !== 'end' || !Array.isArray(d.history) || !d.history.length) return null;
+    var idx = RT.revRound >= 0 && RT.revRound < d.history.length ? RT.revRound : (d.history.length - 1);
+    return d.history[idx];
+  }
   function render(d) {
     if (!on()) return;
     d = d || view();
@@ -928,12 +950,20 @@
       board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 다시 시도해 주세요.</small></div>';
       ctrl = '<button type="button" class="ghost" data-rt="leave">대기실로</button>';
       A.paint('', board, ctrl, info, false, {}, null);
+      A.showResult(null);
+      return;
+    }
+    if (d.phase === 'full') {
+      board = '<div class="curtain"><p>이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요.</small><button type="button" class="go" data-rt="towatch">관전 화면 보기</button><button type="button" class="ghost" data-rt="leave">대기실로</button></div>';
+      A.paint('', board, '', info, false, {}, null);
+      A.showResult(null);
       return;
     }
     if (d.phase === 'connecting' || d.phase === 'wait') {
       board = '<div class="curtain"><p>' + (d.phase === 'connecting' ? '방 ' + esc(RT.code) + '에 연결 중…' : '방장 신호를 기다리는 중…') + '</p></div>';
       ctrl = '<button type="button" class="ghost" data-rt="leave">나가기</button>';
       A.paint('', board, ctrl, info, false, {}, null);
+      A.showResult(null);
       return;
     }
     if (d.phase === 'lobby') {
@@ -953,14 +983,24 @@
         + startBtn + copyBtn + '</div>';
       ctrl = '<button type="button" class="ghost" data-rt="leave">대기실로</button>';
       A.paint('', board, ctrl, info, false, {}, null);
+      A.showResult(null);
       return;
     }
 
+    if (d.phase !== 'end') RT.revRound = -1;
+    var revH = endEntry(d);
+    var viewRound = revH ? revH.round : d.round;
     var me = d.me;
     var myEv = me >= 0 && d.evals[me] ? d.evals[me] : null;
     var pLeft = penMsLeft();
     var mySolved = !!(myEv && myEv.solvedAt !== null);
-    var puz = d.puzzle;
+    var puz = revH ? revH.puzzle : d.puzzle;
+    var viewEvals = revH ? revH.evals : d.evals;
+    var viewPts = revH ? revH.pts : d.pts;
+    if (window.SSDUX && !RT.solo && RT.role !== 'S') {
+      var myTurnRt = d.phase === 'play' && me >= 0 && !mySolved;
+      SSDUX.setTurnAlert(myTurnRt, '네모 세기 · ' + (d.round + 1) + '라운드 시작!', myTurnRt ? ('rt:' + RT.code + ':' + RT.gKey) : '');
+    }
 
     who = '<span>네모 세기 · <b>' + (d.round + 1) + ' / ' + d.rounds + ' 라운드</b> · ' + puz.rows + '×' + puz.cols + '</span>'
       + '<small>' + (d.phase === 'play'
@@ -1029,8 +1069,10 @@
           + skipBtn + '</div>';
       } else {
         var locked = pLeft > 0;
+        var penPct = locked ? Math.max(0, Math.min(100, (pLeft / (RT.penSec * 1000)) * 100)) : 0;
         var penBox = '<div class="rtpen" id="rtPenBox"' + (locked ? '' : ' hidden') + '>'
-          + (locked ? '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능' : '') + '</div>';
+          + '<span id="rtPenTxt">' + (locked ? '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능' : '') + '</span>'
+          + '<span class="rtpen-bar"><i id="rtPenFill" style="width:' + penPct.toFixed(1) + '%"></i></span></div>';
         var errLine = RT.lastErr ? '<p class="rterr">' + esc(RT.lastErr) + '</p>' : '';
         var dispVal = RT.input ? esc(RT.input) + '<em>개</em>' : '<span class="ph">네모 개수 입력</span>';
         var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map(function (k) {
@@ -1040,7 +1082,7 @@
           return '<button type="button" class="' + cls + '" data-rt="key" data-k="' + k + '"' + dis + '>' + lab + '</button>';
         }).join('');
         rightBody = '<div class="rtcard count-answer">'
-          + '<div class="rtdisp" id="rtDisp">' + dispVal + '</div>'
+          + '<div class="rtdisp' + (locked ? ' locked' : '') + '" id="rtDisp">' + dispVal + '</div>'
           + penBox + errLine
           + '<div class="rtpad" role="group" aria-label="정답 입력">' + keys + '</div>'
           + '</div>';
@@ -1050,13 +1092,22 @@
         return '<button type="button" class="chip' + (idx === RT.revIdx ? ' on' : '') + '" data-rt="revpick" data-i="' + idx + '">#' + (idx + 1) + ' (' + rc.h + '×' + rc.w + ')</button>';
       }).join('');
       var rRows = d.seats.map(function (s, idx) {
-        var ev = d.evals[idx];
-        var pt = d.pts && d.pts[idx] ? ('+' + d.pts[idx] + '점') : '0점';
+        var ev = viewEvals[idx];
+        var pt = viewPts && viewPts[idx] ? ('+' + viewPts[idx] + '점') : '0점';
         var st = ev && ev.solvedAt !== null ? ('✓ ' + fmtSec(ev.solvedAt) + (ev.wrongs ? ' (오답 ' + ev.wrongs + ')' : '')) : '시간 초과';
         return '<div class="rtrrow' + (idx === me ? ' me' : '') + '">'
           + '<span>' + avTag(s.av, s.n, 'xs') + ' ' + esc(s.n) + '</span>'
           + '<em>' + st + ' · <b>' + pt + '</b></em></div>';
       }).join('');
+      var rTabs = '';
+      if (d.phase === 'end' && d.history && d.history.length > 1) {
+        var curHi = RT.revRound >= 0 && RT.revRound < d.history.length ? RT.revRound : (d.history.length - 1);
+        rTabs = '<div class="rtrtabs" role="tablist" aria-label="라운드별 복기">'
+          + d.history.map(function (h, hi) {
+              return '<button type="button" class="chip' + (hi === curHi ? ' on' : '') + '" data-rt="revr" data-r="' + hi + '" role="tab" aria-selected="' + (hi === curHi) + '">' + (h.round + 1) + 'R</button>';
+            }).join('')
+          + '</div>';
+      }
       var nextBtn = '';
       if (d.phase === 'reveal') {
         var iNeed = me >= 0 && d.need && d.need.indexOf(me) >= 0;
@@ -1067,7 +1118,8 @@
         nextBtn = '<button type="button" class="ghost" data-rt="respop">최종 결과 보기</button>';
       }
       rightBody = '<div class="rtcard rev">'
-        + '<span class="rtbadge">' + (d.round + 1) + 'R 정답 · 타깃 ' + puz.target + '</span>'
+        + rTabs
+        + '<span class="rtbadge">' + (viewRound + 1) + 'R 정답 · 타깃 ' + puz.target + '</span>'
         + '<p class="rtans-big">' + puz.total + '개</p>'
         + '<div class="rtchips">' + chipsHtml + '</div>'
         + '<div class="rtrlist">' + rRows + '</div>'
@@ -1081,23 +1133,30 @@
       + '</div>';
 
     if (d.phase === 'end') {
-      ctrl = (RT.solo || RT.role === 'A' ? '<button type="button" class="go" data-rt="again">한 판 더</button>' : '')
-        + '<button type="button" class="ghost" data-rt="respop">결과 보기</button>'
-        + '<button type="button" class="ghost" data-rt="leave">대기실로</button>';
+      ctrl = RT.role === 'S'
+        ? '<button type="button" class="ghost" data-rt="leave">대기실로</button>'
+        : ((RT.solo || RT.role === 'A' ? '<button type="button" class="go" data-rt="again">한 판 더</button>' : '')
+          + '<button type="button" class="ghost" data-rt="respop">결과 보기</button>'
+          + '<button type="button" class="ghost" data-rt="leave">대기실로</button>');
     } else {
-      ctrl = '<button type="button" class="ghost" data-rt="quit">그만하기</button>';
+      ctrl = RT.role === 'S'
+        ? '<button type="button" class="ghost" data-rt="leave">관전 나가기</button>'
+        : '<button type="button" class="ghost" data-rt="quit">그만하기</button>';
     }
 
     A.paint(who, board, ctrl, info, false, {}, topG);
 
-    if (d.phase === 'end') {
+    if (d.phase === 'end' && RT.role !== 'S') {
+      var isDaily = !!RT.dailyDate;
       var winNames = d.winners.map(function (i) { return d.seats[i].n; }).join(', ');
       var myWin = me >= 0 && d.winners.indexOf(me) >= 0;
       var outcome = RT.solo === 'solo'
         ? (d.correctCnt[0] >= Math.ceil(d.rounds * 0.6) ? 'win' : 'lose')
         : (myWin ? (d.winners.length > 1 ? 'draw' : 'win') : 'lose');
       var ttl = RT.solo === 'solo'
-        ? ('타임어택 완료! ' + d.correctCnt[0] + '/' + d.rounds + ' 정답')
+        ? (isDaily
+          ? ((outcome === 'win' ? '📅 오늘의 네모 세기 완료! ' : '오늘의 네모 세기 종료 · ') + d.correctCnt[0] + '/' + d.rounds + ' 정답')
+          : ('타임어택 완료! ' + d.correctCnt[0] + '/' + d.rounds + ' 정답'))
         : (myWin ? (d.winners.length > 1 ? '공동 우승!' : '우승했습니다!') : (winNames + ' 님 우승!'));
       var avgMs = me >= 0 && d.correctCnt[me] > 0 ? Math.round(d.totalMs[me] / d.correctCnt[me]) : 0;
       var sub = df.label + ' (' + df.rows + '×' + df.cols + ') · ' + d.rounds + '라운드'
@@ -1113,16 +1172,19 @@
         var ev = me >= 0 ? h.evals[me] : null;
         return ev && ev.solvedAt !== null ? '🟨' : '🟥';
       }).join('');
-      var share = '악마들의 계획 · 네모 세기 (' + df.label + ' ' + df.rows + '×' + df.cols + ' · ' + d.rounds + 'R)\n'
+      var shareTag = isDaily
+        ? ('오늘의 네모 세기 (' + RT.dailyDate + ' · ' + df.rows + '×' + df.cols + ' · ' + d.rounds + 'R)')
+        : ('네모 세기 (' + df.label + ' ' + df.rows + '×' + df.cols + ' · ' + d.rounds + 'R)');
+      var share = '악마들의 계획 · ' + shareTag + '\n'
         + emo + ' ' + (me >= 0 ? (d.correctCnt[me] + '/' + d.rounds + ' 정답' + (avgMs ? ' · 평균 ' + fmtSec(avgMs) : '')) : winNames + ' 우승');
       var acts = [];
-      if (RT.solo || RT.role === 'A') acts.push({ label: '한 판 더 (같은 설정)', cls: 'go', onClick: function () { act('again'); } });
+      if (RT.solo || RT.role === 'A') acts.push({ label: RT.solo && isDaily ? '일반 타임어택 한 판 더' : '한 판 더 (같은 설정)', cls: 'go', onClick: function () { act('again'); } });
       if (RT.solo) acts.push({ label: '옵션 변경', cls: 'new', onClick: function () { A.openMake({ kind: 'rect', rtMode: RT.solo }); } });
       acts.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { act('leave'); } });
       A.showResult({
         key: 'rt-' + (RT.solo || RT.code) + '-' + RT.epoch + '-' + RT.seed,
         title: ttl, sub: sub, list: listHtml, shareText: share,
-        stat: me >= 0 ? { game: 'rect', outcome: outcome, diff: RT.solo === 'ai' ? RT.diff : '' } : null,
+        stat: me >= 0 ? { game: 'rect', outcome: outcome, diff: RT.solo === 'ai' ? RT.diff : '', daily: isDaily, dailyDate: RT.dailyDate, dailyNote: d.correctCnt[me] + '/' + d.rounds + (avgMs ? ' · ' + fmtSec(avgMs) : '') } : null,
         actions: acts
       });
     } else {
@@ -1159,7 +1221,7 @@
       RT.penUntil = Date.now() + RT.penSec * 1000;
       RT.lastErr = val + '개는 오답입니다! ' + RT.penSec + '초 페널티 적용';
       if (window.SSDUX) SSDUX.sfx('lose');
-      A.say(RT.lastErr, 'bad');
+      A.say('');
     }
     commit();
   }
@@ -1171,7 +1233,9 @@
     var d = view();
 
     if (a === 'leave') { leave().then(function () { A.showList(); }); return; }
+    if (a === 'towatch') { start('S', RT.code); return; }
     if (a === 'quit') {
+      if (RT.role === 'S') { leave().then(function () { A.showList(); }); return; }
       A.confirmNav('게임을 그만할까요?', '지금 나가면 진행 중인 네모 세기 라운드가 종료돼요.', '대기실로', function () {
         leave().then(function () { A.showList(); });
       });
@@ -1202,11 +1266,11 @@
       if (RT.solo) {
         startSolo(RT.solo, { max: RT.max, diff: RT.diff, rounds: RT.rounds, shapeMode: RT.shapeMode, penSec: RT.penSec });
       } else if (RT.role === 'A') {
+        var activeSeats = (d.seats || []).filter(function (s, idx) {
+          return s.p === RT.pid || (!RT.gone[s.p] && !(d.away && d.away[idx]));
+        }).map(function (s) { return { p: s.p, n: s.n, av: s.av || '' }; });
         RT.epoch++;
         RT.seed = randSeed();
-        RT.seats = d.seats.map(function (s) { return { p: s.p, n: s.n, av: s.av || '' }; });
-        RT.seatsEp = RT.epoch;
-        RT.go = RT.epoch;
         RT.rec = newRec();
         RT.rTimes = {};
         RT.gKey = '';
@@ -1214,6 +1278,20 @@
         RT.input = '';
         RT.penUntil = 0;
         RT.lastErr = '';
+        RT.revIdx = 0;
+        RT.revRound = -1;
+        if (activeSeats.length >= 2) {
+          RT.seats = activeSeats;
+          RT.ok = activeSeats.map(function (s) { return s.p; });
+          RT.seatsEp = RT.epoch;
+          RT.go = RT.epoch;
+        } else {
+          RT.seats = [];
+          RT.ok = [RT.pid];
+          RT.seatsEp = -1;
+          RT.go = -1;
+          A.say('남은 참가자가 부족해 대기실로 돌아왔어요');
+        }
         commit();
       }
       return;
@@ -1254,15 +1332,26 @@
       commit();
       return;
     }
-    if (a === 'revstep' && d.phase !== 'play' && d.puzzle && d.puzzle.rects.length) {
-      var len = d.puzzle.rects.length;
+    if (a === 'revr' && d.phase === 'end' && d.history && d.history.length) {
+      RT.revRound = Math.max(0, Math.min(d.history.length - 1, +ds.r || 0));
+      RT.revIdx = 0;
+      if (window.SSDUX) SSDUX.sfx('tap');
+      render(d);
+      return;
+    }
+    if (a === 'revstep' && d.phase !== 'play') {
+      var revPuz1 = (endEntry(d) || d).puzzle;
+      if (!revPuz1 || !revPuz1.rects.length) return;
+      var len = revPuz1.rects.length;
       RT.revIdx = (RT.revIdx + (+ds.d || 0) + len) % len;
       if (window.SSDUX) SSDUX.sfx('tap');
       render(d);
       return;
     }
-    if (a === 'revpick' && d.phase !== 'play' && d.puzzle && d.puzzle.rects.length) {
-      var idx = Math.max(0, Math.min(d.puzzle.rects.length - 1, +ds.i || 0));
+    if (a === 'revpick' && d.phase !== 'play') {
+      var revPuz2 = (endEntry(d) || d).puzzle;
+      if (!revPuz2 || !revPuz2.rects.length) return;
+      var idx = Math.max(0, Math.min(revPuz2.rects.length - 1, +ds.i || 0));
       RT.revIdx = idx;
       if (window.SSDUX) SSDUX.sfx('tap');
       render(d);
@@ -1292,10 +1381,12 @@
         if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
         e.preventDefault(); act('key', { k: 'ok' });
       }
-    } else if (d.phase === 'reveal') {
+    } else if (d.phase === 'reveal' || d.phase === 'end') {
+      var rpop = document.getElementById('resPop');
+      if (rpop && !rpop.hidden) return;
       if (e.key === 'ArrowLeft') { e.preventDefault(); act('revstep', { d: -1 }); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); act('revstep', { d: 1 }); }
-      else if (e.key === 'Enter') {
+      else if (e.key === 'Enter' && d.phase === 'reveal') {
         if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
         if (d.me >= 0 && d.need && d.need.indexOf(d.me) >= 0) { e.preventDefault(); act('next'); }
       }
@@ -1392,7 +1483,9 @@
     b.add('rect');
     startTimer();
     commit();
-    A.say(soloKind === 'solo' ? '네모 세기 타임어택을 시작합니다!' : '네모 세기 AI 대전을 시작합니다!');
+    A.say(RT.dailyDate
+      ? ('📅 ' + RT.dailyDate + ' 오늘의 네모 세기 (' + DIFF[RT.diff].rows + '×' + DIFF[RT.diff].cols + ' · ' + RT.rounds + '라운드)!')
+      : (soloKind === 'solo' ? '네모 세기 타임어택을 시작합니다!' : '네모 세기 AI 대전을 시작합니다!'));
   }
 
   async function leave() {
@@ -1442,7 +1535,7 @@
     + '.rtcell.hl{border-color:#7ef2c2;background:linear-gradient(160deg,#1c4d3c,#113226);color:#e9fff6}'
     + '.rtov{position:absolute;inset:6px;display:grid;grid-template-columns:repeat(var(--rc,5),minmax(0,1fr));grid-template-rows:repeat(var(--rr,5),minmax(0,1fr));gap:6px;pointer-events:none;z-index:4}'
     + '.rthlbox{box-sizing:border-box;border:3px solid #7ef2c2;border-radius:10px;box-shadow:0 0 18px rgba(126,242,194,.45),inset 0 0 12px rgba(126,242,194,.18)}'
-    + '.rtrevbar{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;width:100%}'
+    + '.rtrevbar,.rtrtabs{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;width:100%}'
     + '.rtrev-txt{font-size:13px;color:var(--ink)}.rtrev-txt b{color:var(--gold2)}'
     + '.rtcard{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);text-align:center}'
     + '.rtcard.ok{border-color:var(--g)}.rtcard.rev{border-color:var(--gold)}'
@@ -1451,8 +1544,12 @@
     + '.rtans-big{margin:0;font:900 34px/1.1 var(--serif);color:var(--gold2)}'
     + '.rtchips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-height:112px;overflow-y:auto}'
     + '.rtdisp{min-height:54px;display:flex;align-items:center;justify-content:center;gap:4px;border:1.5px solid var(--gold);border-radius:10px;background:#101016;font:900 30px/1 var(--serif);color:var(--gold2);letter-spacing:.03em}'
+    + '.rtdisp.locked{border-color:#c84b4b;animation:rtshake .32s ease-out}'
+    + '@keyframes rtshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}'
     + '.rtdisp em{font-style:normal;font-size:16px;color:var(--sub);margin-left:2px}.rtdisp .ph{font:700 15px/1 sans-serif;color:var(--sub)}'
-    + '.rtpen{padding:7px 10px;border-radius:8px;background:#47181d;border:1px solid #a8333f;color:#ffb4bc;font-size:13px;font-weight:800}'
+    + '.rtpen{display:grid;gap:5px;padding:7px 10px;border-radius:8px;background:#47181d;border:1px solid #a8333f;color:#ffb4bc;font-size:13px;font-weight:800}'
+    + '.rtpen-bar{display:block;height:5px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}'
+    + '.rtpen-bar i{display:block;height:100%;background:#ff8f99;transition:width .12s linear}'
     + '.rterr{margin:0;color:#ff8f99;font-size:12.5px;font-weight:700}'
     + '.rtpad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;touch-action:manipulation}'
     + '.rtk{min-height:48px;border:1px solid var(--line);border-radius:10px;background:#1a1a24;color:var(--ink);font:800 20px/1 var(--serif);cursor:pointer;transition:transform .08s,border-color .12s}'
@@ -1463,7 +1560,7 @@
     + '.rtrrow.me{border-color:var(--gold)}.rtrrow span{display:inline-flex;align-items:center;gap:5px;font-weight:700}.rtrrow em{font-style:normal;color:var(--sub);font-size:12px}.rtrrow b{color:var(--gold2)}'
     + '.rtacts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.rtwait{color:var(--sub);font-size:12.5px}'
     + '@media (max-width:767px){'
-    + 'body.rect .who{min-height:42px;font-size:15px;margin-bottom:4px}'
+    + 'body.rect .who{min-height:40px;font-size:14px;margin-bottom:4px}'
     + '.rtstage{padding:8px;gap:6px}.rttgt{padding:6px 8px;gap:6px}.rttgt b{font-size:22px}.rtgrid-wrap{max-width:320px}.rtgrid{gap:4px;padding:4px}.rtov{inset:4px;gap:4px}'
     + '.rtcell{border-radius:7px;font-size:clamp(16px,4.8vw,22px)}'
     + '.rtcard{padding:10px;gap:8px}.rtdisp{min-height:44px;font-size:24px}.rtpad{gap:6px}.rtk{min-height:42px;font-size:18px}'
@@ -1539,7 +1636,7 @@
     b.add('rect');
     startTimer();
     commit();
-    A.say('이전 네모 세기 진행 상태로 돌아왔어요');
+    A.say(RT.dailyDate ? (RT.dailyDate + ' 오늘의 네모 세기를 이어서 풀어요') : '이전 네모 세기 진행 상태로 돌아왔어요');
     return true;
   };
   api.peek = function () {
@@ -1551,7 +1648,7 @@
       rects: d.puzzle ? d.puzzle.rects.slice() : [],
       score: d.score ? d.score.slice() : [],
       n: d.seats ? d.seats.length : 0, role: RT.role,
-      input: RT.input, penLeft: penMsLeft(), revIdx: RT.revIdx,
+      input: RT.input, penLeft: penMsLeft(), revIdx: RT.revIdx, revRound: RT.revRound,
       winners: d.winners ? d.winners.slice() : []
     };
   };

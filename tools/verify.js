@@ -125,6 +125,22 @@ ok('게임규칙은 처음에 접혀 있고 8종 탭과 기억포커 족보가 �
   && (html.match(/class="rtab" role="tab"/g)||[]).length === 8 && html.includes('class="poker-ranks"'));
 
 ok('상단 고정 시간 게이지(#topGauge) 요소가 존재한다', /<div class="topgauge" id="topGauge" hidden><\/div>/.test(html));
+const manifestObj = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
+const uxSrc0 = fs.readFileSync(path.join(root, 'ux.js'), 'utf8');
+const omokSrc0 = fs.readFileSync(path.join(root, 'omok.js'), 'utf8');
+const cubeSrc0 = fs.readFileSync(path.join(root, 'cube.js'), 'utf8');
+const rectSrc0 = fs.readFileSync(path.join(root, 'rect.js'), 'utf8');
+ok('8종 게임 URL 해시 접두사 충돌이 없고 큐브 세기는 #u/#y를 사용한다',
+  omokSrc0.includes("'z-' : 'o-'")
+  && cubeSrc0.includes("'y-' : 'u-'")
+  && cubeSrc0.includes('#([uy])-')
+  && !cubeSrc0.includes("'z-'")
+  && !cubeSrc0.includes('[uz]')
+  && rectSrc0.includes("'t-' : 's-'"));
+ok('매니페스트·전적 초기화 문구·수식 규칙 안내가 8종 최신 상태와 일치한다',
+  manifestObj.description.includes('8종') && manifestObj.description.includes('히든워드')
+  && manifestObj.description.includes('큐브 세기') && manifestObj.description.includes('네모 세기')
+  && uxSrc0.includes('저장된 8개 게임의') && !html.includes('초록 ✓'));
 
 console.log('\n=== 2단계: 게임 규칙 단위 검수 ===');
 for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js', 'tests/omok-rules.js', 'tests/cube-rules.js', 'tests/rect-rules.js']) {
@@ -455,6 +471,14 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('오늘의 기억포커 날짜와 카드 시드가 복구된다',
     todayPk.dailyDate === dailyDate && todayPk.seed === 41725 && SSDPoker.boot()
     && JSON.parse(store['ssd-pk-solo']).dailyDate === dailyDate);
+  todayPk.rec = { v: 6, m: { '0': 2, '1': 2, '2': 2 }, p: { '0': [0, 1], '1': [2, 3], '2': [4, 5] }, n: { '0': 2, '1': 2, '2': 2 } };
+  todayPk.ai = [{ rec: { m: { '0': 2, '1': 2, '2': 2 }, p: { '0': [6, 7], '1': [8, 9], '2': [10, 11] }, n: { '0': 2, '1': 2, '2': 2 } } }];
+  store['ssd-pk-solo'] = JSON.stringify(todayPk);
+  SSDPoker.boot();
+  firePk('revr', { r: '0' });
+  const pkRevTabOk = SSDPoker.peek().phase === 'end' && SSDPoker.peek().revRound === 0
+    && pkPaint.board.includes('data-pk="revr" data-r="0" role="tab" aria-selected="true"');
+  ok('기억포커 종료 화면에서 라운드별 복기 탭(1R~NR)으로 이전 라운드를 조회할 수 있다', pkRevTabOk);
   await SSDPoker.leave();
 
   // 벽바둑 AI 대전 모듈 로드 및 실전 진행(2인 배치 → AI 자동 배치 → 본 게임 이동·벽 설치 → 3인 벽 부수기 UI → 새로고침 복구) 검증
@@ -660,7 +684,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('포인트 오목 혼자하기(AI 대전) 새로고침 시 이전 라운드 상태가 자동 복구된다', bootedOm);
   await SSDOmok.leave();
 
-  // 큐브 세기(cube.js) AI 대전 · 오답 페널티 20초 잠금 · 정답 제출 · 층별 분해 · 새로고침 복구 검증
+  // 큐브 세기(cube.js) AI 대전 · 오답 페널티 20초 잠금 · 정답 제출 · 층별 분해 · 새로고침 복구 · 온라인 예외 검증
   let cbClick = null;
   const origAdd5 = global.document.addEventListener;
   global.document.addEventListener = (ev, fn) => { if (ev === 'click') cbClick = fn; };
@@ -669,12 +693,12 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   global.document.addEventListener = origAdd5;
   ok('SSDCube.startSolo 함수가 정상 노출되어 있다', typeof SSDCube.startSolo === 'function');
 
-  let cbPaint = null;
+  let cbPaint = null, cbMockRoom = null, cbLastRes = null, cbConfirmCalls = 0;
   SSDCube.init({
     paint: (who, board, ctrl, info, _in, _ks, topG) => { cbPaint = { who, board, ctrl, info, topG }; },
     say: () => {},
     esc: s => String(s),
-    getRoom: async () => null,
+    getRoom: async () => cbMockRoom,
     newCode: () => 'cbcd',
     gauge: (id) => `<span class="gauge" id="${id}"><i></i></span>`,
     setGauge: () => {},
@@ -683,10 +707,10 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     limMs: m => m * 60000,
     showList: () => {},
     askName: () => {},
-    showResult: () => {},
+    showResult: (cfg) => { cbLastRes = cfg; },
     reopenResult: () => {},
     openMake: () => {},
-    confirmNav: () => {},
+    confirmNav: () => { cbConfirmCalls++; },
     getMode: () => mode,
     setMode: m => { mode = m; },
     myName: () => '검수자',
@@ -733,21 +757,135 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     cbRev.phase === 'reveal' && cbPaint.board.includes('data-cb="layer"') && cbPaint.board.includes('data-cb="heights"'));
   await SSDCube.leave();
 
-  // 네모 세기(rect.js) 타임어택 · 오답 페널티 20초 잠금 · 새로고침 복구 · 정답 네모 하이라이트 탐색 검증
-  let rtClick = null;
+  // 오늘의 큐브 세기 데일리 시드·날짜 복구 및 완료 결과(stat.daily) 검증
+  cbLastRes = null;
+  await SSDCube.startSolo('solo', { diff: 'normal', rounds: 3, viewMode: 'fix', penSec: 20, dailySeed: 55111, dailyDate });
+  const cbDailySaved = JSON.parse(store['ssd-cb-solo'] || '{}');
+  const cbDailyBootOk = cbDailySaved.dailyDate === dailyDate && cbDailySaved.seed === 55111 && SSDCube.boot();
+  for (let r = 0; r < 3; r++) {
+    if (r > 0) fireCb('next');
+    const curCb = SSDCube.peek();
+    for (const ch of String(curCb.total)) fireCb('key', { k: ch });
+    fireCb('key', { k: 'ok' });
+  }
+  const cbR0Total = SSDCube.rules.genPuzzle(55111, 0, 'normal', 'fix').total;
+  fireCb('revr', { r: '0' });
+  const cbRevTabOk = SSDCube.peek().phase === 'end' && SSDCube.peek().revRound === 0
+    && cbPaint.board.includes('data-cb="revr" data-r="0"')
+    && cbPaint.board.includes('1R 정답 공개')
+    && cbPaint.board.includes(String(cbR0Total) + '개');
+  ok('오늘의 큐브 세기 날짜·시드 복구 및 완료 시 데일리 결과(stat.daily)가 전달된다',
+    cbDailyBootOk && cbLastRes && cbLastRes.title.includes('오늘의 큐브 세기')
+    && cbLastRes.stat && cbLastRes.stat.game === 'cube' && cbLastRes.stat.daily === true
+    && cbLastRes.stat.dailyDate === dailyDate && cbLastRes.stat.outcome === 'win');
+  ok('큐브 세기 종료 화면에서 라운드별 복기 탭(1R~NR)으로 이전 라운드 큐브를 조회할 수 있다', cbRevTabOk);
+  await SSDCube.leave();
+
+  // 큐브 세기 관전 해시(#y- vs #z-), 만원 방 관전 전환(full), 관전자 결과팝업/기권경고 차단, 재경기 이탈자 제외
+  let cbPeersList = [];
+  cbMockRoom = {
+    join: async () => ({
+      peers: () => cbPeersList,
+      presence: async () => {},
+      onPeers: () => () => {},
+      leave: async () => {}
+    })
+  };
+  global.location.hash = '#z-abcd';
+  const cbRejectZ = SSDCube.fromHash();
+  global.location.hash = '#y-abcd';
+  const cbAcceptY = SSDCube.fromHash();
+  await new Promise(r => setTimeout(r, 10));
+  const cbWatchRole = SSDCube.peek().role;
+  await SSDCube.leave();
+  ok('큐브 세기 fromHash: #z-는 거부하고 #y-는 관전(role=S)으로 진입한다', !cbRejectZ && cbAcceptY && cbWatchRole === 'S');
+
+  cbPeersList = [{
+    updatedAt: Date.now(),
+    presence: {
+      g: 'cube', code: 'cbf1', role: 'A', pid: 'h1', name: '방장', ep: 0, go: 0, sep: 0,
+      max: 2, diff: 'normal', rounds: 1, vm: 'fix', pen: 20, ok: ['h1', 'p2'],
+      seats: [{ p: 'h1', n: '방장' }, { p: 'p2', n: '상대' }],
+      rec: { v: 1, a: { '0': [{ v: 1, t: 1000 }] }, n: {} }
+    }
+  }];
+  await SSDCube.start('B', 'cbf1');
+  const cbFullOk = SSDCube.peek().phase === 'full' && cbPaint.board.includes('data-cb="towatch"');
+  await SSDCube.leave();
+  ok('큐브 세기 만원/진행중 방 입장 시 full 화면과 관전 전환 버튼이 표시된다', cbFullOk);
+
+  const cbAns0 = SSDCube.rules.genPuzzle(12345, 0, 'normal').total;
+  const cbAns1 = SSDCube.rules.genPuzzle(12345, 1, 'normal').total;
+  const cbAns2 = SSDCube.rules.genPuzzle(12345, 2, 'normal').total;
+  const cbDoneRecA = { v: 5, a: { '0': [{ v: cbAns0, t: 1000 }], '1': [{ v: cbAns1, t: 1000 }], '2': [{ v: cbAns2, t: 1000 }] }, n: { '0': 1, '1': 1 } };
+  const cbDoneRecB = { v: 5, a: { '0': [{ v: cbAns0, t: 1500 }], '1': [{ v: cbAns1, t: 1500 }], '2': [{ v: cbAns2, t: 1500 }] }, n: { '0': 1, '1': 1 } };
+  cbPeersList = [
+    {
+      updatedAt: Date.now(),
+      presence: {
+        g: 'cube', code: 'cbs1', role: 'A', pid: 'h1', name: '방장', ep: 0, go: 0, sep: 0,
+        max: 2, diff: 'normal', rounds: 3, vm: 'fix', pen: 20, ok: ['h1', 'p2'], seed: 12345,
+        seats: [{ p: 'h1', n: '방장' }, { p: 'p2', n: '상대' }],
+        rec: cbDoneRecA
+      }
+    },
+    {
+      updatedAt: Date.now(),
+      presence: {
+        g: 'cube', code: 'cbs1', role: 'B', pid: 'p2', name: '상대', ep: 0,
+        rec: cbDoneRecB
+      }
+    }
+  ];
+  cbLastRes = 'unset'; cbConfirmCalls = 0;
+  await SSDCube.start('S', 'cbs1');
+  const cbSpecEndOk = SSDCube.peek().phase === 'end' && cbLastRes === null && !cbPaint.ctrl.includes('data-cb="respop"') && !cbPaint.ctrl.includes('data-cb="quit"');
+  fireCb('quit');
+  await new Promise(r => setTimeout(r, 10));
+  ok('큐브 세기 관전자는 종료 결과 팝업과 기권 확인 팝업 없이 퇴장한다', cbSpecEndOk && cbConfirmCalls === 0 && !SSDCube.active());
+
+  cbPeersList = [
+    { updatedAt: Date.now(), presence: { g: 'cube', code: 'cbr1', role: 'B', pid: 'p2', name: '생존', ep: 0, rec: { v: 0, a: {}, n: {} }, left: false } },
+    { updatedAt: Date.now(), presence: { g: 'cube', code: 'cbr1', role: 'B', pid: 'p3', name: '이탈', ep: 0, rec: { v: 0, a: {}, n: {} }, left: true } }
+  ];
+  await SSDCube.start('A', 'cbr1', {
+    made: true, max: 3, diff: 'normal', rounds: 1, viewMode: 'fix', penSec: 20,
+    restore: {
+      code: 'cbr1', role: 'A', made: true, name: '방장', pid: 'h1', epoch: 0, go: 0, seed: 12345,
+      ok: ['h1', 'p2', 'p3'], seatsEp: 0, seats: [{ p: 'h1', n: '방장' }, { p: 'p2', n: '생존' }, { p: 'p3', n: '이탈' }],
+      rec: { v: 0, a: {}, n: {} }
+    }
+  });
+  fireCb('again');
+  const cbRematchActive = JSON.parse(store['ssd-cb'] || '{}');
+  const cbActiveKeepOk = cbRematchActive.epoch === 1 && cbRematchActive.go === 1
+    && Array.isArray(cbRematchActive.seats) && cbRematchActive.seats.length === 2
+    && cbRematchActive.seats.every(s => s.p !== 'p3');
+  cbPeersList = [
+    { updatedAt: Date.now(), presence: { g: 'cube', code: 'cbr1', role: 'B', pid: 'p2', name: '생존', ep: 1, rec: { v: 0, a: {}, n: {} }, left: true } }
+  ];
+  fireCb('again');
+  const cbRematchLobby = JSON.parse(store['ssd-cb'] || '{}');
+  const cbFallbackLobbyOk = cbRematchLobby.epoch === 2 && cbRematchLobby.go === -1 && Array.isArray(cbRematchLobby.ok) && cbRematchLobby.ok.length === 1;
+  await SSDCube.leave();
+  cbMockRoom = null;
+  ok('큐브 세기 온라인 재경기 시 이탈자는 제외되고 2인 미만이면 대기실로 복귀한다', cbActiveKeepOk && cbFallbackLobbyOk);
+
+  // 네모 세기(rect.js) 타임어택 · 오답 페널티 20초 잠금 · 새로고침 복구 · 정답 네모 하이라이트 탐색 · 온라인 예외 검증
+  let rtClick = null, rtKey = null;
   const origAdd6 = global.document.addEventListener;
-  global.document.addEventListener = (ev, fn) => { if (ev === 'click') rtClick = fn; };
+  global.document.addEventListener = (ev, fn) => { if (ev === 'click') rtClick = fn; else if (ev === 'keydown') rtKey = fn; };
   delete require.cache[require.resolve(path.join(root, 'rect.js'))];
   const SSDRect = require(path.join(root, 'rect.js'));
   global.document.addEventListener = origAdd6;
   ok('SSDRect.startSolo 함수가 정상 노출되어 있다', typeof SSDRect.startSolo === 'function');
 
-  let rtPaint = null;
+  let rtPaint = null, rtMockRoom = null, rtLastRes = null, rtConfirmCalls = 0;
   SSDRect.init({
     paint: (who, board, ctrl, info, _in, _ks, topG) => { rtPaint = { who, board, ctrl, info, topG }; },
     say: () => {},
     esc: s => String(s),
-    getRoom: async () => null,
+    getRoom: async () => rtMockRoom,
     newCode: () => 'rtcd',
     gauge: (id) => `<span class="gauge" id="${id}"><i></i></span>`,
     setGauge: () => {},
@@ -756,10 +894,10 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     limMs: m => m * 60000,
     showList: () => {},
     askName: () => {},
-    showResult: () => {},
+    showResult: (cfg) => { rtLastRes = cfg; },
     reopenResult: () => {},
     openMake: () => {},
-    confirmNav: () => {},
+    confirmNav: () => { rtConfirmCalls++; },
     getMode: () => mode,
     setMode: m => { mode = m; },
     myName: () => '검수자',
@@ -802,7 +940,131 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const rtStepped = SSDRect.peek().revIdx === (rtRev.total > 1 ? 1 : 0);
   ok('네모 세기 정답 제출: reveal 단계로 전환되고 정답 직사각형 하이라이트(.rthlbox)와 이전/다음 탐색이 동작한다',
     rtRev.phase === 'reveal' && rtPaint.board.includes('class="rthlbox"') && rtPaint.board.includes('data-rt="revstep"') && rtStepped);
+
+  // 마지막 라운드까지 완료해 end 화면에서도 결과 팝업 닫힘 상태의 화살표 키 탐색이 동작하는지 검증
+  for (let r = 0; r < 2; r++) {
+    fireRt('next');
+    const curRt = SSDRect.peek();
+    for (const ch of String(curRt.total)) fireRt('key', { k: ch });
+    fireRt('key', { k: 'ok' });
+  }
+  const rtEnd = SSDRect.peek();
+  global.document.getElementById('bdPop').hidden = true;
+  const resPopEl = global.document.getElementById('resPop');
+  resPopEl.hidden = false;
+  const beforeEndIdx = SSDRect.peek().revIdx;
+  if (rtKey) rtKey({ key: 'ArrowRight', preventDefault() {} });
+  const blockedWhileModal = SSDRect.peek().revIdx === beforeEndIdx;
+  resPopEl.hidden = true;
+  if (rtKey) rtKey({ key: 'ArrowRight', preventDefault() {} });
+  const steppedInEnd = SSDRect.peek().revIdx === (rtEnd.total > 1 ? (beforeEndIdx + 1) % rtEnd.total : 0);
+  ok('네모 세기 종료 화면에서도 결과 팝업이 닫혀 있으면 ←/→ 키로 정답 네모를 탐색할 수 있다',
+    rtEnd.phase === 'end' && blockedWhileModal && steppedInEnd);
   await SSDRect.leave();
+
+  // 오늘의 네모 세기 데일리 시드·날짜 복구 및 완료 결과(stat.daily) 검증
+  rtLastRes = null;
+  await SSDRect.startSolo('solo', { diff: 'normal', rounds: 3, shapeMode: 'mix', penSec: 20, dailySeed: 66222, dailyDate });
+  const rtDailySaved = JSON.parse(store['ssd-rt-solo'] || '{}');
+  const rtDailyBootOk = rtDailySaved.dailyDate === dailyDate && rtDailySaved.seed === 66222 && SSDRect.boot();
+  for (let r = 0; r < 3; r++) {
+    if (r > 0) fireRt('next');
+    const curRt2 = SSDRect.peek();
+    for (const ch of String(curRt2.total)) fireRt('key', { k: ch });
+    fireRt('key', { k: 'ok' });
+  }
+  const rtR0Puz = SSDRect.rules.genPuzzle(66222, 0, 'normal', 'mix');
+  fireRt('revr', { r: '0' });
+  const rtRevTabOk = SSDRect.peek().phase === 'end' && SSDRect.peek().revRound === 0
+    && rtPaint.board.includes('data-rt="revr" data-r="0"')
+    && rtPaint.board.includes('1R 정답 · 타깃 ' + rtR0Puz.target);
+  ok('오늘의 네모 세기 날짜·시드 복구 및 완료 시 데일리 결과(stat.daily)가 전달된다',
+    rtDailyBootOk && rtLastRes && rtLastRes.title.includes('오늘의 네모 세기')
+    && rtLastRes.stat && rtLastRes.stat.game === 'rect' && rtLastRes.stat.daily === true
+    && rtLastRes.stat.dailyDate === dailyDate && rtLastRes.stat.outcome === 'win');
+  ok('네모 세기 종료 화면에서 라운드별 복기 탭(1R~NR)으로 이전 라운드 네모를 조회할 수 있다', rtRevTabOk);
+  await SSDRect.leave();
+
+  // 네모 세기 만원 방 관전 전환(full), 관전자 결과팝업/기권경고 차단, 재경기 이탈자 제외
+  let rtPeersList = [];
+  rtMockRoom = {
+    join: async () => ({
+      peers: () => rtPeersList,
+      presence: async () => {},
+      onPeers: () => () => {},
+      leave: async () => {}
+    })
+  };
+  rtPeersList = [{
+    updatedAt: Date.now(),
+    presence: {
+      g: 'rect', code: 'rtf1', role: 'A', pid: 'h1', name: '방장', ep: 0, go: 0, sep: 0,
+      max: 2, diff: 'normal', rounds: 1, sm: 'mix', pen: 20, ok: ['h1', 'p2'],
+      seats: [{ p: 'h1', n: '방장' }, { p: 'p2', n: '상대' }],
+      rec: { v: 1, a: { '0': [{ v: 1, t: 1000 }] }, n: {} }
+    }
+  }];
+  await SSDRect.start('B', 'rtf1');
+  const rtFullOk = SSDRect.peek().phase === 'full' && rtPaint.board.includes('data-rt="towatch"');
+  await SSDRect.leave();
+  ok('네모 세기 만원/진행중 방 입장 시 full 화면과 관전 전환 버튼이 표시된다', rtFullOk);
+
+  const rtAns0 = SSDRect.rules.genPuzzle(12345, 0, 'normal', 'mix').total;
+  const rtAns1 = SSDRect.rules.genPuzzle(12345, 1, 'normal', 'mix').total;
+  const rtAns2 = SSDRect.rules.genPuzzle(12345, 2, 'normal', 'mix').total;
+  const rtDoneRecA = { v: 5, a: { '0': [{ v: rtAns0, t: 1000 }], '1': [{ v: rtAns1, t: 1000 }], '2': [{ v: rtAns2, t: 1000 }] }, n: { '0': 1, '1': 1 } };
+  const rtDoneRecB = { v: 5, a: { '0': [{ v: rtAns0, t: 1500 }], '1': [{ v: rtAns1, t: 1500 }], '2': [{ v: rtAns2, t: 1500 }] }, n: { '0': 1, '1': 1 } };
+  rtPeersList = [
+    {
+      updatedAt: Date.now(),
+      presence: {
+        g: 'rect', code: 'rts1', role: 'A', pid: 'h1', name: '방장', ep: 0, go: 0, sep: 0,
+        max: 2, diff: 'normal', rounds: 3, sm: 'mix', pen: 20, ok: ['h1', 'p2'], seed: 12345,
+        seats: [{ p: 'h1', n: '방장' }, { p: 'p2', n: '상대' }],
+        rec: rtDoneRecA
+      }
+    },
+    {
+      updatedAt: Date.now(),
+      presence: {
+        g: 'rect', code: 'rts1', role: 'B', pid: 'p2', name: '상대', ep: 0,
+        rec: rtDoneRecB
+      }
+    }
+  ];
+  rtLastRes = 'unset'; rtConfirmCalls = 0;
+  await SSDRect.start('S', 'rts1');
+  const rtSpecEndOk = SSDRect.peek().phase === 'end' && rtLastRes === null && !rtPaint.ctrl.includes('data-rt="respop"') && !rtPaint.ctrl.includes('data-rt="quit"');
+  fireRt('quit');
+  await new Promise(r => setTimeout(r, 10));
+  ok('네모 세기 관전자는 종료 결과 팝업과 기권 확인 팝업 없이 퇴장한다', rtSpecEndOk && rtConfirmCalls === 0 && !SSDRect.active());
+
+  rtPeersList = [
+    { updatedAt: Date.now(), presence: { g: 'rect', code: 'rtr1', role: 'B', pid: 'p2', name: '생존', ep: 0, rec: { v: 0, a: {}, n: {} }, left: false } },
+    { updatedAt: Date.now(), presence: { g: 'rect', code: 'rtr1', role: 'B', pid: 'p3', name: '이탈', ep: 0, rec: { v: 0, a: {}, n: {} }, left: true } }
+  ];
+  await SSDRect.start('A', 'rtr1', {
+    made: true, max: 3, diff: 'normal', rounds: 1, shapeMode: 'mix', penSec: 20,
+    restore: {
+      code: 'rtr1', role: 'A', made: true, name: '방장', pid: 'h1', epoch: 0, go: 0, seed: 12345,
+      ok: ['h1', 'p2', 'p3'], seatsEp: 0, seats: [{ p: 'h1', n: '방장' }, { p: 'p2', n: '생존' }, { p: 'p3', n: '이탈' }],
+      rec: { v: 0, a: {}, n: {} }
+    }
+  });
+  fireRt('again');
+  const rtRematchActive = JSON.parse(store['ssd-rt'] || '{}');
+  const rtActiveKeepOk = rtRematchActive.epoch === 1 && rtRematchActive.go === 1
+    && Array.isArray(rtRematchActive.seats) && rtRematchActive.seats.length === 2
+    && rtRematchActive.seats.every(s => s.p !== 'p3');
+  rtPeersList = [
+    { updatedAt: Date.now(), presence: { g: 'rect', code: 'rtr1', role: 'B', pid: 'p2', name: '생존', ep: 1, rec: { v: 0, a: {}, n: {} }, left: true } }
+  ];
+  fireRt('again');
+  const rtRematchLobby = JSON.parse(store['ssd-rt'] || '{}');
+  const rtFallbackLobbyOk = rtRematchLobby.epoch === 2 && rtRematchLobby.go === -1 && Array.isArray(rtRematchLobby.ok) && rtRematchLobby.ok.length === 1;
+  await SSDRect.leave();
+  rtMockRoom = null;
+  ok('네모 세기 온라인 재경기 시 이탈자는 제외되고 2인 미만이면 대기실로 복귀한다', rtActiveKeepOk && rtFallbackLobbyOk);
 
   const wordSrc = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
   const pokerSrc = fs.readFileSync(path.join(root, 'poker.js'), 'utf8');
@@ -838,10 +1100,25 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const uxSt = SSDUX.getStats();
   SSDUX.markDaily('math', '3/6');
   const uxDl = SSDUX.getDaily();
+  SSDUX.openStats();
+  const statsHtml = els.uxStatsPop ? els.uxStatsPop.innerHTML : '';
+  const mathStatsRow = (statsHtml.split('ux-srow').find(s => s.includes('수식신호등')) || '');
+  const linkStatsRow = (statsHtml.split('ux-srow').find(s => s.includes('컬러링크')) || '');
+  const rectStatsRow = (statsHtml.split('ux-srow').find(s => s.includes('네모 세기')) || '');
+  ok('수식신호등 둘이하기·다인전 전적·결과 공유가 연결되고 전적 팝업에 불가능한 수식신호등 AI 배지가 제외된다',
+    html.includes("stat:{game:'math',outcome},shareText:share")
+    && html.includes("SSDUX.recordResult({key:rcKey,game:'math',outcome})")
+    && html.includes('data-act="rcshare"')
+    && html.includes('SSDUX.copyShare(el._share)')
+    && mathStatsRow.includes('수식신호등') && !mathStatsRow.includes('ux-bdgs')
+    && linkStatsRow.includes('ux-bdgs') && rectStatsRow.includes('ux-bdgs'));
   ok('공용 UX 모듈(ux.js): 데일리 시드 결정론 · 전적 중복 방지 기록 · AI 격파 배지 · 데일리 스트릭 정상 동작',
     dSeed1 === dSeed2 && dSeed1 !== dSeed3
     && uxSt.g.omok.w === 1 && uxSt.g.omok.ai.hard === 1
-    && uxDl.done.math === '3/6' && uxDl.streak >= 1);
+    && uxDl.done.math === '3/6' && uxDl.streak >= 1 && uxDl.total === 5
+    && uxSrc0.includes('오늘의 큐브 세기') && uxSrc0.includes('오늘의 네모 세기')
+    && html.includes('dl.done.cube') && html.includes('dl.done.rect')
+    && html.includes('cube:(seed,dt)=>') && html.includes('rect:(seed,dt)=>'));
   SSDUX.markDaily('link', '완료', '2000-01-01');
   ok('이전 날짜의 판으로 오늘의 문제를 완료할 수 없다', !SSDUX.getDaily().done.link);
   SSDUX.saveGamePrefs('link', 'puzzle', {bn:9, sh:'oct', nb:2, diff:'hard'});
@@ -993,13 +1270,40 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const ic512 = fs.existsSync(path.join(root, 'icons/icon-512.png')) && pngSig(fs.readFileSync(path.join(root, 'icons/icon-512.png')));
   const icIos = fs.existsSync(path.join(root, 'icons/apple-touch-icon.png')) && pngSig(fs.readFileSync(path.join(root, 'icons/apple-touch-icon.png')));
   const icSvg = fs.existsSync(path.join(root, 'icons/icon.svg')) && fs.readFileSync(path.join(root, 'icons/icon.svg'), 'utf8').includes('<svg');
-  const swOk = fs.existsSync(path.join(root, 'sw.js')) && fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes('fetch');
+  const swSrc = fs.existsSync(path.join(root, 'sw.js')) ? fs.readFileSync(path.join(root, 'sw.js'), 'utf8') : '';
+  const swOk = swSrc.includes('SHELL_CACHE') && swSrc.includes('ASSET_CACHE') && swSrc.includes("tag !== 'ssd-turn'") && swSrc.includes('caches.match');
   ok('PWA 게임 바로가기 아이콘 만들기(manifest.webmanifest · sw.js · 192/512/iOS PNG+SVG 앱 아이콘 · 설치 버튼 및 기기별 안내)가 적용되어 있다',
     mfOk && ic192 && ic512 && icIos && icSvg && swOk
     && html.includes('rel="manifest" href="manifest.webmanifest"')
     && html.includes('rel="apple-touch-icon"')
     && html.includes('data-act="install"') && html.includes("act==='install'")
     && typeof SSDUX.promptInstall === 'function' && uxSrc.includes('beforeinstallprompt'));
+  ok('전 게임(8종) 공용 기기 차례 알림(#alertBtn · ssd-turn)이 연결되어 있다',
+    typeof SSDUX.turnAlertsSupported === 'function' && typeof SSDUX.toggleTurnAlerts === 'function'
+    && uxSrc.includes("tag: 'ssd-turn'") && html.includes('id="alertBtn"') && uxSrc.includes('body:not(.inplay) #alertBtn')
+    && html.includes("'math:'+ON.code+':'+ON.gKey") && wordSrc.includes("'wd:' + W.code + ':' + W.gKey")
+    && pokerSrc.includes("'pk:' + P.code + ':' + P.gKey") && wallSrc.includes("'wl:' + W.code + ':' + W.gKey")
+    && omokSrc.includes("'om:' + O.code + ':' + O.gKey") && cubeSrc.includes("'cb:' + CB.code + ':' + CB.gKey")
+    && rectSrc.includes("'rt:' + RT.code + ':' + RT.gKey"));
+  ok('모바일 겹침·조작성(3×3 필터 · 신규 배지 · 채팅 여백 · 오목 40px 버튼 · 큐브/네모 오답 중복 제거 및 .who 정렬)이 적용되어 있다',
+    html.includes('grid-template-columns:repeat(3,minmax(0,1fr))')
+    && html.includes('--chat-space:52px;padding-bottom:46px')
+    && !html.includes('left:6px;font-size:10px')
+    && uxSrc.includes('body.mathplay:has(.ux-rbar:not([hidden])) .box{padding-bottom:54px}')
+    && omokSrc.includes('.ombtn{min-width:32px;min-height:40px')
+    && !omokSrc.includes('min-height:28px')
+    && cubeSrc.includes('body.cube .who{min-height:40px;font-size:14px;margin-bottom:4px}')
+    && rectSrc.includes('body.rect .who{min-height:40px;font-size:14px;margin-bottom:4px}')
+    && !cubeSrc.includes("A.say(CB.lastErr, 'bad')")
+    && !rectSrc.includes("A.say(RT.lastErr, 'bad')"));
+  ok('디자인·대비·연출 다듬기(첫 화면 타이틀 · 클릭형 데일리 · 다크골드 통일 · 벽바둑 번호 · 페널티 바 · 결과 모달)가 적용되어 있다',
+    html.includes('class="intro-ttl">악마들의 계획') && html.includes('data-dlgo="cube"') && html.includes('data-dlgo="rect"')
+    && html.includes('@keyframes lc-spin') && html.includes('@keyframes popin') && html.includes('.popin.win')
+    && html.includes('body.tg-critical:not(.ux-paused) .box') && html.includes('background:#4d7c1b')
+    && uxSrc.includes('background:#161512') && uxSrc.includes('background:#262421') && !uxSrc.includes('#0e1017')
+    && wallSrc.includes('class="wlpo"') && wallSrc.includes('#257de0')
+    && cubeSrc.includes('class="cbpen-bar"') && cubeSrc.includes('.cbdisp.locked')
+    && rectSrc.includes('class="rtpen-bar"') && rectSrc.includes('.rtdisp.locked'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

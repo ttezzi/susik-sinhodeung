@@ -9,8 +9,8 @@
   var N = 7, MAXP = 3;
   var COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
   var DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-  var PCOLORS = ['#e85a4f', '#3b9eff', '#2ec995'];
-  var PTINTS = ['rgba(232,90,79,.22)', 'rgba(59,158,255,.22)', 'rgba(46,201,149,.22)'];
+  var PCOLORS = ['#d9463c', '#257de0', '#189e70'];
+  var PTINTS = ['rgba(217,70,60,.24)', 'rgba(37,125,224,.24)', 'rgba(24,158,112,.24)'];
   var PNAMES_COLOR = ['레드', '블루', '그린'];
 
   /* ---------- 결정론 난수 · 좌표/경계 유틸 ---------- */
@@ -1008,7 +1008,8 @@
         else if (la.w) root.SSDUX.sfx('wall');
         else if (la.setup) root.SSDUX.sfx('stone');
       }
-      root.SSDUX.setTurnAlert(W.role !== 'S' && (d.phase === 'setup' || d.phase === 'play') && d.mover === d.me, '벽바둑 내 차례!');
+      var myTurnWl = W.role !== 'S' && (d.phase === 'setup' || d.phase === 'play') && d.mover === d.me;
+      root.SSDUX.setTurnAlert(myTurnWl, '벽바둑 · 내 차례!', !W.solo && myTurnWl ? ('wl:' + W.code + ':' + W.gKey) : '');
     }
     return d;
   }
@@ -1416,7 +1417,7 @@
           if (pc) {
             var pcls = 'wlpc ' + pc.type + (pc.id === W.selPiece ? ' sel' : '');
             var glyph = pc.type === 'sq' ? '✚' : '↱';
-            inner = '<span class="' + pcls + '" style="background:' + PCOLORS[pc.owner] + '" title="' + (pc.type === 'sq' ? '사각 말(직진 1~2칸)' : '원형 말(1칸·꺾기)') + '">' + glyph + '</span>';
+            inner = '<span class="' + pcls + '" style="background:' + PCOLORS[pc.owner] + '" title="' + (pc.type === 'sq' ? '사각 말(직진 1~2칸)' : '원형 말(1칸·꺾기)') + '">' + glyph + '<em class="wlpo">' + (pc.owner + 1) + '</em></span>';
             if (endInfo) inner += '<i class="wlhbadge" style="background:' + PCOLORS[endInfo.owner] + '">' + endInfo.num + '</i>';
           } else if (endInfo) {
             inner = '<span class="wlhnum" style="color:' + PCOLORS[endInfo.owner] + '">' + endInfo.num + '</span>';
@@ -1820,7 +1821,8 @@
     + '.wldestdot{width:16px;height:16px;border-radius:50%;background:rgba(127,224,179,.85);display:flex;align-items:center;justify-content:center;font-size:13px;line-height:1}'
     + '.wlcell.tap.dest.brk .wldestdot{background:transparent;width:auto;height:auto;font-size:17px}'
     + '.wlfromdot{font-size:16px;font-weight:900;color:var(--gold2);opacity:.78}'
-    + '.wlpc{width:76%;height:76%;display:flex;align-items:center;justify-content:center;color:#fff;font:900 clamp(16px,4.2vw,24px)/1 sans-serif;border:2px solid rgba(255,255,255,.85);box-shadow:0 3px 8px rgba(0,0,0,.5)}'
+    + '.wlpc{position:relative;width:76%;height:76%;display:flex;align-items:center;justify-content:center;color:#fff;font:900 clamp(16px,4.2vw,24px)/1 sans-serif;border:2px solid rgba(255,255,255,.85);box-shadow:0 3px 8px rgba(0,0,0,.5)}'
+    + '.wlpo{position:absolute;right:2px;bottom:1px;font:900 9.5px/1 sans-serif;font-style:normal;opacity:.92;text-shadow:0 1px 2px rgba(0,0,0,.7)}'
     + '.wlpc.sq{border-radius:7px}.wlpc.ci{border-radius:50%}'
     + '.wlpc.sel{box-shadow:0 0 0 3px var(--gold2),0 3px 10px rgba(0,0,0,.6)}'
     + '.wlhnum{font:900 clamp(16px,4vw,24px)/1 var(--serif);text-shadow:0 1px 4px rgba(0,0,0,.75)}'

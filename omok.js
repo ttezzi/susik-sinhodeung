@@ -729,7 +729,7 @@
     }
     if (root.SSDUX) {
       var myTurnNow = O.role !== 'S' && d.me >= 0 && ((d.phase === 'pick' && d.selector === d.me) || (d.phase === 'bid' && !O.rec.c[String(d.round)]));
-      root.SSDUX.setTurnAlert(myTurnNow, d.phase === 'bid' ? '비밀 배팅 차례!' : '세 점 출제 차례!');
+      root.SSDUX.setTurnAlert(myTurnNow, '포인트 오목 · ' + (d.phase === 'bid' ? '비밀 배팅 차례!' : '세 점 출제 차례!'), !O.solo && myTurnNow ? ('om:' + O.code + ':' + O.gKey) : '');
     }
     return d;
   }
@@ -1618,10 +1618,10 @@
     + '.omslot{padding:9px 8px;border:1px solid var(--line);border-radius:6px;background:#161620;display:grid;gap:7px;justify-items:center}'
     + '.omslhd{display:flex;align-items:center;gap:5px;font-size:13.5px;color:var(--ink)}.omslhd b{color:var(--gold2);font-size:16px}'
     + '.omstep{display:flex;align-items:center;gap:8px}'
-    + '.ombtn{min-width:34px;min-height:34px;padding:0;font-size:18px;font-weight:900;line-height:1}'
+    + '.ombtn{min-width:38px;min-height:38px;padding:0;font-size:18px;font-weight:900;line-height:1}'
     + '.omval{min-width:26px;text-align:center;font:900 20px/1 var(--serif);color:var(--gold2)}'
     + '.ompre{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}'
-    + '.ompre .sm{min-height:30px;padding:0 10px;font-size:12px}'
+    + '.ompre .sm{min-height:36px;padding:0 11px;font-size:12.5px}'
     + '.omstat{margin:0;font-size:13px;color:var(--sub);text-align:center}.omstat b{color:var(--gold2)}'
     + '.omlocks{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}'
     + '.omlock{padding:5px 10px;border-radius:14px;background:#19231f;border:1px solid rgba(53,201,139,.4);font-size:13px;color:var(--ink)}.omlock b{color:var(--gold2)}'
@@ -1639,7 +1639,7 @@
     + '.omnote{text-align:center;color:var(--sub);font-size:13.5px;margin:6px 0}'
     + '.omguide{display:grid;gap:5px;text-align:left;max-width:460px;padding:11px 14px;border:1px solid var(--line);border-radius:6px;background:#0c0c11;font-size:13px;color:var(--sub);line-height:1.45;margin:6px auto}'
     + '.omguide b{color:var(--gold2)}.omguide>b{font:900 14px/1.2 var(--serif);margin-bottom:2px}'
-    + '@media (max-width:480px){.omcols{font-size:9px}.omrows{font-size:9px}.omgrid{padding:3px}.omslots{gap:5px}.omslot{padding:7px 4px}.omstep{gap:4px}.ombtn{min-width:28px;min-height:28px;font-size:16px}.omval{font-size:17px}}'
+    + '@media (max-width:480px){.omcols{font-size:10px}.omrows{font-size:10px}.omgrid{padding:3px}.omslots{gap:5px}.omslot{padding:7px 4px}.omstep{gap:3px}.ombtn{min-width:32px;min-height:40px;font-size:17px}.omval{min-width:20px;font-size:17px}}'
     + '@media (min-width:768px){body.omok .wrap{max-width:980px}body.omok .box{padding:12px 14px 10px}'
     + '.omlayout{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:14px;align-items:start}'
     + '.omleft,.omright{display:grid;gap:8px;align-content:start}'
@@ -1648,13 +1648,13 @@
     + '.omsc{justify-content:flex-start}.omp{flex:1;justify-content:center;padding:5px 8px;font-size:13px}'
     + '.omrole{min-height:auto;padding:8px 11px}.omrole strong{font-size:14px}.omrole small{font-size:12px}'
     + '.omacts{margin:0}.omacts .go{width:100%;min-height:42px;font-size:15.5px}'
-    + '.ombid{padding:10px 11px;gap:8px}.omslots{gap:6px}.omslot{padding:7px 5px}.omstep{gap:5px}.ombtn{min-width:28px;min-height:28px;font-size:16px}.omval{font-size:18px}'
+    + '.ombid{padding:10px 11px;gap:8px}.omslots{gap:6px}.omslot{padding:7px 5px}.omstep{gap:3px}.ombtn{min-width:34px;min-height:38px;font-size:17px}.omval{min-width:20px;font-size:18px}'
     + '.omprev{padding:7px 10px}.omleg{margin-top:4px;font-size:11.5px}.omlog{max-width:none;margin-top:10px}}'
     + '@media (min-width:1080px){body.omok .wrap{max-width:1180px}body.omok .box{padding:14px 18px 12px}'
     + '.omlayout{grid-template-columns:minmax(0,1fr) 390px;gap:20px}'
     + '.omwrap{max-width:min(680px,calc(100dvh - 190px))}'
     + '.omright{gap:10px}.omp{padding:6px 10px;font-size:13.5px}.omrole{padding:10px 13px}.omrole strong{font-size:15px}'
-    + '.ombid{padding:12px 14px;gap:9px}.ombtn{min-width:32px;min-height:32px}.omval{font-size:20px}}';
+    + '.ombid{padding:12px 14px;gap:9px}.ombtn{min-width:38px;min-height:38px}.omval{font-size:20px}}';
 
   api.init = function (h) {
     A = h;

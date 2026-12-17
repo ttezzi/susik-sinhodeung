@@ -1032,7 +1032,7 @@
     syncResPop(d, e);
     if (root.SSDUX && !S) {
       var myTurnWd = (d.phase === 'pick' && d.need.indexOf(me) >= 0) || (d.phase === 'hint' && d.setter === me) || (d.phase === 'guess' && d.need.indexOf(me) >= 0);
-      root.SSDUX.setTurnAlert(myTurnWd, '히든워드 내 차례!');
+      root.SSDUX.setTurnAlert(myTurnWd, '히든워드 · 내 차례!', !W.solo && myTurnWd ? ('wd:' + W.code + ':' + W.gKey) : '');
     }
     if (A.showResult) {
       if (!S && d.phase === 'end') {

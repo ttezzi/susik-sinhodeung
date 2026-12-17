@@ -305,7 +305,7 @@
       max: 4, rounds: 5, memSec: 20, epoch: 0, go: -1, seed: 1,
       ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {},
       sel: [], gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: [], aiT: null,
-      revKey: '', revStep: 0, revT: null,
+      revKey: '', revStep: 0, revT: null, revRound: -1,
       dealAnimKey: '', flipAnimKey: '', dailyDate: ''
     };
   }
@@ -389,7 +389,7 @@
     if (P.seats) P.seats.forEach(function (x) { if (x.p !== P.pid) P.seen[x.p] = nowR; });
   }
   function reset(ep) {
-    P.epoch = ep; P.seats = null; P.seatsEp = -1; P.rec = newRec(); P.sel = []; P.gKey = ''; P.gAt = 0; P.seed = ((Math.random() * 1e9) | 0) + 1;
+    P.epoch = ep; P.seats = null; P.seatsEp = -1; P.rec = newRec(); P.sel = []; P.gKey = ''; P.gAt = 0; P.revRound = -1; P.seed = ((Math.random() * 1e9) | 0) + 1;
   }
   function elapsed() { return P.gAt ? Date.now() - P.gAt : 0; }
   function stepMs(d) { return d.phase === 'memorize' ? memMs() : d.phase === 'pick' ? pickMs() : 0; }
@@ -440,7 +440,10 @@
     } else if (d.phase === 'end' && was) {
       A.say(d.alone ? '다른 사람이 모두 나가서 게임이 끝났어요' : '기억포커 게임 종료!', 'win');
     }
-    if (root.SSDUX) root.SSDUX.setTurnAlert(P.role !== 'S' && d.phase === 'pick' && d.need.indexOf(d.me) >= 0, '카드 2장을 고르세요!');
+    if (root.SSDUX) {
+      var myTurnPk = P.role !== 'S' && d.phase === 'pick' && d.need.indexOf(d.me) >= 0;
+      root.SSDUX.setTurnAlert(myTurnPk, '기억포커 · 카드 2장을 고르세요!', !P.solo && myTurnPk ? ('pk:' + P.code + ':' + P.gKey) : '');
+    }
     return d;
   }
   function commit() {
@@ -644,6 +647,11 @@
       + (selOrder ? '<b class="pksel">' + selOrder + '</b>' : '')
       + '</div>';
   }
+  function endEntry(d) {
+    if (!d || d.phase !== 'end' || !Array.isArray(d.history) || !d.history.length) return null;
+    var idx = P.revRound >= 0 && P.revRound < d.history.length ? P.revRound : (d.history.length - 1);
+    return d.history[idx];
+  }
   function render() {
     if (!on()) return;
     var d = view(), e = A.esc, S = P.role === 'S', me = d.me, who = '', ctrl = '', board = '';
@@ -663,8 +671,15 @@
     }
     if (board) { A.paint('', board, back, info, false, {}); return; }
 
+    if (d.phase !== 'end') P.revRound = -1;
+    var revH = endEntry(d);
+    var viewRound = revH ? revH.r : d.round;
+    var viewDeal = revH ? revH.deal : d.deal;
+    var viewPicks = revH ? revH.picks : d.picks;
+    var viewHands = revH ? revH.hands : d.hands;
+    var viewBest = revH ? revH.best : d.best;
     var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranksOf(d.score);
-    var revOrd = (d.phase === 'reveal' || d.phase === 'end') ? revealOrder(d.round, seats.length, d.picks) : [];
+    var revOrd = (d.phase === 'reveal' || d.phase === 'end') ? revealOrder(viewRound, seats.length, viewPicks) : [];
     var revDone = d.phase !== 'reveal' || P.revStep >= revOrd.length;
     var sc = '<div class="pksc" id="pkSc">' + seats.map(function (s, i) {
       var stTag = '', dispSc = d.score[i];
@@ -685,9 +700,9 @@
     if (doDeal) P.dealAnimKey = mAnimKey;
     var doFlip = d.phase === 'pick' && P.flipAnimKey !== pAnimKey;
     if (doFlip) P.flipAnimKey = pAnimKey;
-    if (d.deal) {
+    if (viewDeal) {
       commHtml = '<div class="pkcomm"><span class="pkclbl">공유 카드 3장</span><div class="pkcrow">'
-        + d.deal.board.map(function (cid, ci) {
+        + viewDeal.board.map(function (cid, ci) {
           return showBoard
             ? cardFaceHtml(cid, ' big' + (doFlip ? ' commdeal' : ''), '', doFlip ? ('--ci:' + ci) : '')
             : cardBackHtml(' big' + (doDeal ? ' pkdeal' : ''), 0, 0, doDeal ? ('--di:' + (ci + 16)) : '');
@@ -744,7 +759,7 @@
         } else {
           var dupBefore = shownEvents.slice(0, shownCount - 1).some(function (ev) { return ev.cardIdx === lastEv.cardIdx; });
           roleBox = '<div class="pkrole rev"><span class="pkrb">🃏 카드 순차 오픈 (' + shownCount + '/' + revOrd.length + ')</span>'
-            + '<strong>' + nm(lastEv.seat) + ' 님의 ' + (lastEv.slot + 1) + '번째 카드: <span class="pkhl">' + cardText(d.deal.grid[lastEv.cardIdx]) + '</span> (' + (lastEv.cardIdx + 1) + '번)' + (dupBefore ? ' · 중복 선택!' : '') + '</strong>'
+            + '<strong>' + nm(lastEv.seat) + ' 님의 ' + (lastEv.slot + 1) + '번째 카드: <span class="pkhl">' + cardText(viewDeal.grid[lastEv.cardIdx]) + '</span> (' + (lastEv.cardIdx + 1) + '번)' + (dupBefore ? ' · 중복 선택!' : '') + '</strong>'
             + (nextEv ? '<small>다음 차례: <b>' + nm(nextEv.seat) + '</b> 님의 ' + (nextEv.slot + 1) + '번째 카드</small>' : '') + '</div>';
         }
       } else if (d.phase === 'reveal') {
@@ -757,9 +772,9 @@
           + '<small>' + seats.map(function (s, i) { return nm(i) + ' ' + d.score[i] + '점'; }).join(' · ') + '</small>';
       }
       // 족보 순위표 (게이머별 2줄 카드: 오픈 중엔 턴 순서 고정, 완료 시 족보 순위 정렬)
-      var startSeat = seats.length ? (d.round % seats.length) : 0;
+      var startSeat = seats.length ? (viewRound % seats.length) : 0;
       var pRows = seats.map(function (s, i) {
-        return { i: i, ord: (i - startSeat + seats.length) % seats.length, n: s.n, a: s.a, p: d.picks[i], h: d.hands[i] };
+        return { i: i, ord: (i - startSeat + seats.length) % seats.length, n: s.n, a: s.a, p: viewPicks[i], h: viewHands[i] };
       }).filter(function (x) { return x.p && x.h; });
       if (revDone) pRows.sort(function (a, b) { return compareHands(b.h, a.h) || a.i - b.i; });
       else pRows.sort(function (a, b) { return a.ord - b.ord; });
@@ -768,7 +783,7 @@
         var op = revDone ? [true, true] : (seatOpen[x.i] || [false, false]);
         var bothOpen = op[0] && op[1];
         var isTurn = !revDone && lastEv && lastEv.seat === x.i;
-        var c1 = d.deal.grid[x.p[0]], c2 = d.deal.grid[x.p[1]];
+        var c1 = viewDeal.grid[x.p[0]], c2 = viewDeal.grid[x.p[1]];
         var j0 = !revDone && lastEv && lastEv.seat === x.i && lastEv.slot === 0 ? ' just' : '';
         var j1 = !revDone && lastEv && lastEv.seat === x.i && lastEv.slot === 1 ? ' just' : '';
         var mc1 = op[0] ? miniCardHtml(c1, j0) : '<span class="pkmc hide">?</span>';
@@ -785,7 +800,7 @@
       }).join('') + '</div>';
 
       // 4×4 격자: 순차 오픈 중에는 열린 카드만 앞면으로 뒤집고, 완료 시 전체 16장 공개
-      gridHtml = '<div class="pkgrid rev" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
+      gridHtml = '<div class="pkgrid rev" id="pkGrid">' + viewDeal.grid.map(function (cid, i) {
         var owners = cardOwners[i] || [];
         var isJust = !revDone && lastEv && lastEv.cardIdx === i;
         if (!revDone && !owners.length) {
@@ -794,7 +809,7 @@
         var tags = owners.map(function (si) {
           return '<span class="pktag' + (si === me ? ' me' : '') + '">' + e(seats[si].n.slice(0, 3)) + '</span>';
         });
-        var isBest = revDone && d.best && d.best.pair.indexOf(i) >= 0;
+        var isBest = revDone && viewBest && viewBest.pair.indexOf(i) >= 0;
         var isMine = me >= 0 && owners.indexOf(me) >= 0;
         var restCls = revDone && !owners.length && !isBest ? ' rest' : '';
         return '<div class="pkslot">' + cardFaceHtml(cid, (isMine ? ' mine' : '') + (isBest ? ' best' : '') + (isJust ? ' just' : '') + restCls, tags.join('')) + '</div>';
@@ -809,6 +824,14 @@
         if (needNext) actHtml = '<div class="pkacts"><button type="button" class="go" data-pk="next">' + nextLbl + '</button></div>';
         else if (!S) actHtml = '<p class="pknote">다음 라운드 준비 완료 · 다른 참가자를 기다리는 중…</p>';
       } else {
+        if (d.history && d.history.length > 1) {
+          var curHi = P.revRound >= 0 && P.revRound < d.history.length ? P.revRound : (d.history.length - 1);
+          actHtml = '<div class="pkrtabs" role="tablist" aria-label="라운드별 복기">'
+            + d.history.map(function (h, hi) {
+                return '<button type="button" class="chip' + (hi === curHi ? ' on' : '') + '" data-pk="revr" data-r="' + hi + '" role="tab" aria-selected="' + (hi === curHi) + '">' + (h.r + 1) + 'R</button>';
+              }).join('')
+            + '</div>';
+        }
         if (P.role === 'A') ctrl = '<button type="button" class="go" data-pk="new">새 게임</button>';
         if (!S) ctrl += '<button type="button" class="ghost" data-pk="respop">결과 보기</button><button type="button" class="ghost" data-pk="tolist">목록으로</button>';
       }
@@ -864,6 +887,15 @@
       leave().then(function () { A.showList(); }); return;
     }
     if (a === 'respop') { if (A.reopenResult) A.reopenResult(); return; }
+    if (a === 'revr') {
+      var dE = view();
+      if (dE.phase === 'end' && dE.history && dE.history.length) {
+        P.revRound = Math.max(0, Math.min(dE.history.length - 1, +b.dataset.r || 0));
+        if (root.SSDUX) root.SSDUX.sfx('tap');
+        render();
+      }
+      return;
+    }
     if (a === 'revnext' || a === 'revall') {
       var dR = view();
       if (dR.phase !== 'reveal' || !dR.seats) return;
@@ -988,6 +1020,7 @@
     + '.pkmc.red{color:#c92a3a}.pkmc.hide{background:#191924;border-color:#3a3a4c;color:var(--sub)}.pkmc.just{border-color:var(--gold2);box-shadow:0 0 0 2px rgba(236,215,164,.65);animation:pkflip .35s ease-out both}'
     + '.pkrpos{font-size:12px;color:var(--sub);margin-left:2px}'
     + '.pkacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}'
+    + '.pkrtabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0;order:6}'
     + '.pknote{text-align:center;color:var(--sub);font-size:14px;margin:8px 0}'
     + '@media (max-width:767px){'
     + 'body.poker .who{min-height:44px;font-size:15px;margin-bottom:5px}body.poker .who small{font-size:11px;margin-top:1px}'
@@ -1066,7 +1099,7 @@
   };
   api.peek = function () {
     var d = view();
-    return { phase: d.phase, round: d.round, rounds: d.rounds, me: d.me, need: d.need, score: d.score, n: d.seats ? d.seats.length : 0, role: P.role, sel: P.sel.slice(), winners: d.winners ? d.winners.slice() : [] };
+    return { phase: d.phase, round: d.round, rounds: d.rounds, me: d.me, need: d.need, score: d.score, n: d.seats ? d.seats.length : 0, role: P.role, sel: P.sel.slice(), winners: d.winners ? d.winners.slice() : [], revRound: P.revRound };
   };
   api.pauseInfo = function () {
     if (!on()) return null;

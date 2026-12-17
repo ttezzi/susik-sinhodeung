@@ -671,7 +671,7 @@
       input: '', penUntil: 0, lastErr: '',
       yaw: 45, pitch: 35.264, drag: null,
       layerFilter: -1, showHeights: false,
-      lastRoundKey: '', lastPhase: '',
+      lastRoundKey: '', lastPhase: '', revRound: -1,
       dailyDate: ''
     };
   }
@@ -851,8 +851,12 @@
         CB.input = '';
         CB.penUntil = 0;
         CB.lastErr = '';
+        CB.layerFilter = -1;
+        CB.revRound = -1;
         CB.gKey = '';
         CB.gAt = 0;
+        CB.layerFilter = -1;
+        CB.revRound = -1;
       }
       CB.go = typeof h.go === 'number' ? h.go : -1;
       CB.seed = +h.seed || 1;
@@ -873,6 +877,9 @@
 
     if (CB.go !== CB.epoch || CB.seatsEp !== CB.epoch || CB.seats.length < 2) {
       var inMe = CB.role === 'S' || CB.role === 'A' || okIds.indexOf(CB.pid) >= 0;
+      if (CB.role === 'B' && !inMe && (okIds.length >= okMax(h.max) || (h.ph && h.ph !== CB.ph))) {
+        return { phase: 'full', seats: lobbySeats, me: -1, inMe: false, h: h, need: [], score: [], winners: [] };
+      }
       return { phase: 'lobby', seats: lobbySeats, me: inMe ? 0 : -1, inMe: inMe, h: h, need: [], score: [], winners: [] };
     }
 
@@ -886,6 +893,10 @@
       awayFlags.push(!!(pe && pe.away) || (!pe && !isGone));
       var rr = pe && +pe.ep === CB.epoch ? cleanRec(pe.rec) : newRec();
       recsOn.push(rr);
+    }
+
+    if (CB.role === 'B' && meIdx < 0) {
+      return { phase: 'full', seats: CB.seats, me: -1, inMe: false, h: h, need: [], score: [], winners: [] };
     }
 
     var d = replay(CB.seed, CB.seats.length, recsOn, leftFlags, {
@@ -911,6 +922,8 @@
         CB.input = '';
         CB.penUntil = 0;
         CB.lastErr = '';
+        CB.layerFilter = -1;
+        CB.revRound = -1;
         CB.layerFilter = -1;
         CB.showHeights = false;
         CB.yaw = 45;
@@ -995,7 +1008,12 @@
           var pEl = document.getElementById('cbPenBox');
           if (pLeft > 0) {
             if (pEl) {
-              pEl.textContent = '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능';
+              var pTxt = document.getElementById('cbPenTxt');
+              var pFill = document.getElementById('cbPenFill');
+              var msgTxt = '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능';
+              if (pTxt) pTxt.textContent = msgTxt;
+              else pEl.textContent = msgTxt;
+              if (pFill) pFill.style.width = Math.max(0, Math.min(100, (pLeft / (CB.penSec * 1000)) * 100)).toFixed(1) + '%';
               pEl.hidden = false;
             }
           } else {
@@ -1090,10 +1108,16 @@
     return parts.join('');
   }
 
+  function endEntry(d) {
+    if (!d || d.phase !== 'end' || !Array.isArray(d.history) || !d.history.length) return null;
+    var idx = CB.revRound >= 0 && CB.revRound < d.history.length ? CB.revRound : (d.history.length - 1);
+    return d.history[idx];
+  }
   function updateStageSvg(d) {
     var box = document.getElementById('cbStageIn');
-    if (!box || !d || !d.puzzle) return;
-    box.innerHTML = renderSvg(d.puzzle, {
+    var src = endEntry(d) || d;
+    if (!box || !src || !src.puzzle) return;
+    box.innerHTML = renderSvg(src.puzzle, {
       layerFilter: d.phase !== 'play' ? CB.layerFilter : -1,
       showHeights: d.phase !== 'play' && CB.showHeights
     });
@@ -1113,12 +1137,20 @@
       board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 다시 시도해 주세요.</small></div>';
       ctrl = '<button type="button" class="ghost" data-cb="leave">대기실로</button>';
       A.paint('', board, ctrl, info, false, {}, null);
+      A.showResult(null);
+      return;
+    }
+    if (d.phase === 'full') {
+      board = '<div class="curtain"><p>이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요.</small><button type="button" class="go" data-cb="towatch">관전 화면 보기</button><button type="button" class="ghost" data-cb="leave">대기실로</button></div>';
+      A.paint('', board, '', info, false, {}, null);
+      A.showResult(null);
       return;
     }
     if (d.phase === 'connecting' || d.phase === 'wait') {
       board = '<div class="curtain"><p>' + (d.phase === 'connecting' ? '방 ' + esc(CB.code) + '에 연결 중…' : '방장 신호를 기다리는 중…') + '</p></div>';
       ctrl = '<button type="button" class="ghost" data-cb="leave">나가기</button>';
       A.paint('', board, ctrl, info, false, {}, null);
+      A.showResult(null);
       return;
     }
     if (d.phase === 'lobby') {
@@ -1138,21 +1170,32 @@
         + startBtn + copyBtn + '</div>';
       ctrl = '<button type="button" class="ghost" data-cb="leave">대기실로</button>';
       A.paint('', board, ctrl, info, false, {}, null);
+      A.showResult(null);
       return;
     }
 
     // 게임 진행(play / reveal / end)
+    if (d.phase !== 'end') CB.revRound = -1;
+    var revH = endEntry(d);
+    var viewRound = revH ? revH.round : d.round;
+    var viewPuz = revH ? revH.puzzle : d.puzzle;
+    var viewEvals = revH ? revH.evals : d.evals;
+    var viewPts = revH ? revH.pts : d.pts;
     var me = d.me;
     var myEv = me >= 0 && d.evals[me] ? d.evals[me] : null;
     var canRot = CB.viewMode === 'rot' || d.phase !== 'play';
     var pLeft = penMsLeft();
     var mySolved = !!(myEv && myEv.solvedAt !== null);
+    if (window.SSDUX && !CB.solo && CB.role !== 'S') {
+      var myTurnCb = d.phase === 'play' && me >= 0 && !mySolved;
+      SSDUX.setTurnAlert(myTurnCb, '큐브 세기 · ' + (d.round + 1) + '라운드 시작!', myTurnCb ? ('cb:' + CB.code + ':' + CB.gKey) : '');
+    }
 
     who = '<span>큐브 세기 · <b>' + (d.round + 1) + ' / ' + d.rounds + ' 라운드</b> · ' + df.size + '×' + df.size + '</span>'
       + '<small>' + (d.phase === 'play'
         ? (mySolved ? '정답 제출 완료! (' + fmtSec(myEv.solvedAt) + ')' : (canRot ? '돌려서 숨은 큐브까지 세세요' : '숨은 큐브까지 세세요') + ' · 오답 시 ' + CB.penSec + '초 잠금')
         : d.phase === 'reveal'
-          ? '정답 ' + d.puzzle.total + '개 · 3D 회전과 층별 분해로 직접 확인해 보세요'
+          ? '정답 ' + viewPuz.total + '개 · 3D 회전과 층별 분해로 직접 확인해 보세요'
           : '모든 라운드가 끝났어요!') + '</small>';
 
     if (d.phase === 'play') {
@@ -1191,16 +1234,16 @@
 
     var layerBar = '';
     if (d.phase !== 'play') {
-      var chips = '<button type="button" class="chip' + (CB.layerFilter === -1 ? ' on' : '') + '" data-cb="layer" data-z="-1">전체 (' + d.puzzle.total + ')</button>';
-      for (var z = 0; z < d.puzzle.layers.length; z++) {
-        chips += '<button type="button" class="chip' + (CB.layerFilter === z ? ' on' : '') + '" data-cb="layer" data-z="' + z + '">' + (z + 1) + '층 (' + d.puzzle.layers[z] + ')</button>';
+      var chips = '<button type="button" class="chip' + (CB.layerFilter === -1 ? ' on' : '') + '" data-cb="layer" data-z="-1">전체 (' + viewPuz.total + ')</button>';
+      for (var z = 0; z < viewPuz.layers.length; z++) {
+        chips += '<button type="button" class="chip' + (CB.layerFilter === z ? ' on' : '') + '" data-cb="layer" data-z="' + z + '">' + (z + 1) + '층 (' + viewPuz.layers[z] + ')</button>';
       }
       layerBar = '<div class="cblayers">' + chips + '</div>';
     }
 
     var stageHtml = '<div class="cbstage' + (canRot ? ' rot' : '') + '" id="cbStage">'
       + '<div class="cbstage-in" id="cbStageIn">'
-      + renderSvg(d.puzzle, { layerFilter: d.phase !== 'play' ? CB.layerFilter : -1, showHeights: d.phase !== 'play' && CB.showHeights })
+      + renderSvg(viewPuz, { layerFilter: d.phase !== 'play' ? CB.layerFilter : -1, showHeights: d.phase !== 'play' && CB.showHeights })
       + '</div>'
       + (canRot ? '<small class="cbdrag-tip">화면을 드래그하여 360° 회전해 보세요</small>' : '')
       + rotControls + layerBar + '</div>';
@@ -1220,8 +1263,10 @@
           + skipBtn + '</div>';
       } else {
         var locked = pLeft > 0;
+        var penPct = locked ? Math.max(0, Math.min(100, (pLeft / (CB.penSec * 1000)) * 100)) : 0;
         var penBox = '<div class="cbpen" id="cbPenBox"' + (locked ? '' : ' hidden') + '>'
-          + (locked ? '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능' : '') + '</div>';
+          + '<span id="cbPenTxt">' + (locked ? '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능' : '') + '</span>'
+          + '<span class="cbpen-bar"><i id="cbPenFill" style="width:' + penPct.toFixed(1) + '%"></i></span></div>';
         var errLine = CB.lastErr ? '<p class="cberr">' + esc(CB.lastErr) + '</p>' : '';
         var dispVal = CB.input ? esc(CB.input) + '<em>개</em>' : '<span class="ph">개수 입력</span>';
         var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map(function (k) {
@@ -1231,21 +1276,30 @@
           return '<button type="button" class="' + cls + '" data-cb="key" data-k="' + k + '"' + dis + '>' + lab + '</button>';
         }).join('');
         rightBody = '<div class="cbcard count-answer">'
-          + '<div class="cbdisp" id="cbDisp">' + dispVal + '</div>'
+          + '<div class="cbdisp' + (locked ? ' locked' : '') + '" id="cbDisp">' + dispVal + '</div>'
           + penBox + errLine
           + '<div class="cbpad" role="group" aria-label="정답 입력">' + keys + '</div>'
           + '</div>';
       }
     } else {
-      var lyText = d.puzzle.layers.map(function (cnt, idx) { return (idx + 1) + '층 ' + cnt; }).join(' + ') + ' = ' + d.puzzle.total + '개';
+      var lyText = viewPuz.layers.map(function (cnt, idx) { return (idx + 1) + '층 ' + cnt; }).join(' + ') + ' = ' + viewPuz.total + '개';
       var rRows = d.seats.map(function (s, idx) {
-        var ev = d.evals[idx];
-        var pt = d.pts && d.pts[idx] ? ('+' + d.pts[idx] + '점') : '0점';
+        var ev = viewEvals[idx];
+        var pt = viewPts && viewPts[idx] ? ('+' + viewPts[idx] + '점') : '0점';
         var st = ev && ev.solvedAt !== null ? ('✓ ' + fmtSec(ev.solvedAt) + (ev.wrongs ? ' (오답 ' + ev.wrongs + ')' : '')) : '시간 초과';
         return '<div class="cbrrow' + (idx === me ? ' me' : '') + '">'
           + '<span>' + avTag(s.av, s.n, 'xs') + ' ' + esc(s.n) + '</span>'
           + '<em>' + st + ' · <b>' + pt + '</b></em></div>';
       }).join('');
+      var rTabs = '';
+      if (d.phase === 'end' && d.history && d.history.length > 1) {
+        var curHi = CB.revRound >= 0 && CB.revRound < d.history.length ? CB.revRound : (d.history.length - 1);
+        rTabs = '<div class="cbrtabs" role="tablist" aria-label="라운드별 복기">'
+          + d.history.map(function (h, hi) {
+              return '<button type="button" class="chip' + (hi === curHi ? ' on' : '') + '" data-cb="revr" data-r="' + hi + '" role="tab" aria-selected="' + (hi === curHi) + '">' + (h.round + 1) + 'R</button>';
+            }).join('')
+          + '</div>';
+      }
       var nextBtn = '';
       if (d.phase === 'reveal') {
         var iNeed = me >= 0 && d.need && d.need.indexOf(me) >= 0;
@@ -1256,8 +1310,9 @@
         nextBtn = '<button type="button" class="ghost" data-cb="respop">최종 결과 보기</button>';
       }
       rightBody = '<div class="cbcard rev">'
-        + '<span class="cbbadge">' + (d.round + 1) + 'R 정답 공개</span>'
-        + '<p class="cbans-big">' + d.puzzle.total + '개</p>'
+        + rTabs
+        + '<span class="cbbadge">' + (viewRound + 1) + 'R 정답 공개</span>'
+        + '<p class="cbans-big">' + viewPuz.total + '개</p>'
         + '<p class="cbbreak">' + esc(lyText) + '</p>'
         + '<div class="cbrlist">' + rRows + '</div>'
         + '<div class="cbacts">' + nextBtn + '</div>'
@@ -1270,24 +1325,31 @@
       + '</div>';
 
     if (d.phase === 'end') {
-      ctrl = (CB.solo || CB.role === 'A' ? '<button type="button" class="go" data-cb="again">한 판 더</button>' : '')
-        + '<button type="button" class="ghost" data-cb="respop">결과 보기</button>'
-        + '<button type="button" class="ghost" data-cb="leave">대기실로</button>';
+      ctrl = CB.role === 'S'
+        ? '<button type="button" class="ghost" data-cb="leave">대기실로</button>'
+        : ((CB.solo || CB.role === 'A' ? '<button type="button" class="go" data-cb="again">한 판 더</button>' : '')
+          + '<button type="button" class="ghost" data-cb="respop">결과 보기</button>'
+          + '<button type="button" class="ghost" data-cb="leave">대기실로</button>');
     } else {
-      ctrl = '<button type="button" class="ghost" data-cb="quit">그만하기</button>';
+      ctrl = CB.role === 'S'
+        ? '<button type="button" class="ghost" data-cb="leave">관전 나가기</button>'
+        : '<button type="button" class="ghost" data-cb="quit">그만하기</button>';
     }
 
     A.paint(who, board, ctrl, info, false, {}, topG);
     bindDrag(canRot);
 
-    if (d.phase === 'end') {
+    if (d.phase === 'end' && CB.role !== 'S') {
+      var isDaily = !!CB.dailyDate;
       var winNames = d.winners.map(function (i) { return d.seats[i].n; }).join(', ');
       var myWin = me >= 0 && d.winners.indexOf(me) >= 0;
       var outcome = CB.solo === 'solo'
         ? (d.correctCnt[0] >= Math.ceil(d.rounds * 0.6) ? 'win' : 'lose')
         : (myWin ? (d.winners.length > 1 ? 'draw' : 'win') : 'lose');
       var ttl = CB.solo === 'solo'
-        ? ('타임어택 완료! ' + d.correctCnt[0] + '/' + d.rounds + ' 정답')
+        ? (isDaily
+          ? ((outcome === 'win' ? '📅 오늘의 큐브 세기 완료! ' : '오늘의 큐브 세기 종료 · ') + d.correctCnt[0] + '/' + d.rounds + ' 정답')
+          : ('타임어택 완료! ' + d.correctCnt[0] + '/' + d.rounds + ' 정답'))
         : (myWin ? (d.winners.length > 1 ? '공동 우승!' : '우승했습니다!') : (winNames + ' 님 우승!'));
       var avgMs = me >= 0 && d.correctCnt[me] > 0 ? Math.round(d.totalMs[me] / d.correctCnt[me]) : 0;
       var sub = df.label + ' (' + df.size + '×' + df.size + ') · ' + d.rounds + '라운드'
@@ -1303,16 +1365,19 @@
         var ev = me >= 0 ? h.evals[me] : null;
         return ev && ev.solvedAt !== null ? '🟦' : '🟥';
       }).join('');
-      var share = '악마들의 계획 · 큐브 세기 (' + df.label + ' ' + df.size + '×' + df.size + ' · ' + d.rounds + 'R)\n'
+      var shareTag = isDaily
+        ? ('오늘의 큐브 세기 (' + CB.dailyDate + ' · ' + df.size + '×' + df.size + ' · ' + d.rounds + 'R)')
+        : ('큐브 세기 (' + df.label + ' ' + df.size + '×' + df.size + ' · ' + d.rounds + 'R)');
+      var share = '악마들의 계획 · ' + shareTag + '\n'
         + emo + ' ' + (me >= 0 ? (d.correctCnt[me] + '/' + d.rounds + ' 정답' + (avgMs ? ' · 평균 ' + fmtSec(avgMs) : '')) : winNames + ' 우승');
       var acts = [];
-      if (CB.solo || CB.role === 'A') acts.push({ label: '한 판 더 (같은 설정)', cls: 'go', onClick: function () { act('again'); } });
+      if (CB.solo || CB.role === 'A') acts.push({ label: CB.solo && isDaily ? '일반 타임어택 한 판 더' : '한 판 더 (같은 설정)', cls: 'go', onClick: function () { act('again'); } });
       if (CB.solo) acts.push({ label: '옵션 변경', cls: 'new', onClick: function () { A.openMake({ kind: 'cube', cbMode: CB.solo }); } });
       acts.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { act('leave'); } });
       A.showResult({
         key: 'cb-' + (CB.solo || CB.code) + '-' + CB.epoch + '-' + CB.seed,
         title: ttl, sub: sub, list: listHtml, shareText: share,
-        stat: me >= 0 ? { game: 'cube', outcome: outcome, diff: CB.solo === 'ai' ? CB.diff : '' } : null,
+        stat: me >= 0 ? { game: 'cube', outcome: outcome, diff: CB.solo === 'ai' ? CB.diff : '', daily: isDaily, dailyDate: CB.dailyDate, dailyNote: d.correctCnt[me] + '/' + d.rounds + (avgMs ? ' · ' + fmtSec(avgMs) : '') } : null,
         actions: acts
       });
     } else {
@@ -1381,7 +1446,7 @@
       CB.penUntil = Date.now() + CB.penSec * 1000;
       CB.lastErr = val + '개는 오답입니다! ' + CB.penSec + '초 페널티 적용';
       if (window.SSDUX) SSDUX.sfx('lose');
-      A.say(CB.lastErr, 'bad');
+      A.say('');
     }
     commit();
   }
@@ -1393,7 +1458,9 @@
     var d = view();
 
     if (a === 'leave') { leave().then(function () { A.showList(); }); return; }
+    if (a === 'towatch') { start('S', CB.code); return; }
     if (a === 'quit') {
+      if (CB.role === 'S') { leave().then(function () { A.showList(); }); return; }
       A.confirmNav('게임을 그만할까요?', '지금 나가면 진행 중인 큐브 세기 라운드가 종료돼요.', '대기실로', function () {
         leave().then(function () { A.showList(); });
       });
@@ -1424,11 +1491,11 @@
       if (CB.solo) {
         startSolo(CB.solo, { max: CB.max, diff: CB.diff, rounds: CB.rounds, viewMode: CB.viewMode, penSec: CB.penSec });
       } else if (CB.role === 'A') {
+        var activeSeats = (d.seats || []).filter(function (s, idx) {
+          return s.p === CB.pid || (!CB.gone[s.p] && !(d.away && d.away[idx]));
+        }).map(function (s) { return { p: s.p, n: s.n, av: s.av || '' }; });
         CB.epoch++;
         CB.seed = randSeed();
-        CB.seats = d.seats.map(function (s) { return { p: s.p, n: s.n, av: s.av || '' }; });
-        CB.seatsEp = CB.epoch;
-        CB.go = CB.epoch;
         CB.rec = newRec();
         CB.rTimes = {};
         CB.gKey = '';
@@ -1436,6 +1503,20 @@
         CB.input = '';
         CB.penUntil = 0;
         CB.lastErr = '';
+        CB.layerFilter = -1;
+        CB.revRound = -1;
+        if (activeSeats.length >= 2) {
+          CB.seats = activeSeats;
+          CB.ok = activeSeats.map(function (s) { return s.p; });
+          CB.seatsEp = CB.epoch;
+          CB.go = CB.epoch;
+        } else {
+          CB.seats = [];
+          CB.ok = [CB.pid];
+          CB.seatsEp = -1;
+          CB.go = -1;
+          A.say('남은 참가자가 부족해 대기실로 돌아왔어요');
+        }
         commit();
       }
       return;
@@ -1474,6 +1555,13 @@
       }
       if (window.SSDUX) SSDUX.sfx('tap');
       commit();
+      return;
+    }
+    if (a === 'revr' && d.phase === 'end' && d.history && d.history.length) {
+      CB.revRound = Math.max(0, Math.min(d.history.length - 1, +ds.r || 0));
+      CB.layerFilter = -1;
+      if (window.SSDUX) SSDUX.sfx('tap');
+      render(d);
       return;
     }
     if (a === 'rot') {
@@ -1564,11 +1652,11 @@
 
     A.setMode('cube');
     var b = document.body.classList;
-    b.remove('home', 'race', 'ctl', 'link', 'word', 'poker', 'wall', 'omok');
+    b.remove('home', 'race', 'ctl', 'link', 'word', 'poker', 'wall', 'omok', 'rect');
     b.toggle('watch', role === 'S');
     b.add('cube');
     if (!(role === 'A' && CB.made)) {
-      try { history.replaceState(null, '', '#' + (role === 'S' ? 'z-' : 'u-') + code); } catch (e) {}
+      try { history.replaceState(null, '', '#' + (role === 'S' ? 'y-' : 'u-') + code); } catch (e) {}
     }
 
     CB.status = 'connecting';
@@ -1612,11 +1700,13 @@
     }
     A.setMode('cube');
     var b = document.body.classList;
-    b.remove('home', 'race', 'ctl', 'link', 'word', 'poker', 'wall', 'omok', 'watch');
+    b.remove('home', 'race', 'ctl', 'link', 'word', 'poker', 'wall', 'omok', 'rect', 'watch');
     b.add('cube');
     startTimer();
     commit();
-    A.say(soloKind === 'solo' ? '큐브 세기 타임어택을 시작합니다!' : '큐브 세기 AI 대전을 시작합니다!');
+    A.say(CB.dailyDate
+      ? ('📅 ' + CB.dailyDate + ' 오늘의 큐브 세기 (' + DIFF[CB.diff].size + '×' + DIFF[CB.diff].size + ' · ' + CB.rounds + '라운드)!')
+      : (soloKind === 'solo' ? '큐브 세기 타임어택을 시작합니다!' : '큐브 세기 AI 대전을 시작합니다!'));
   }
 
   async function leave() {
@@ -1633,7 +1723,7 @@
       document.body.classList.remove('cube', 'watch');
     }
     try { sessionStorage.removeItem('ssd-cb'); sessionStorage.removeItem('ssd-cb-solo'); } catch (e) {}
-    if (typeof location !== 'undefined' && location.hash && /^#[uz]-/.test(location.hash)) {
+    if (typeof location !== 'undefined' && location.hash && /^#[uy]-/.test(location.hash)) {
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
     }
   }
@@ -1655,7 +1745,7 @@
     + '.cbstage-in{width:100%;max-width:440px;aspect-ratio:1.15/1;display:flex;align-items:center;justify-content:center;user-select:none}'
     + '.cbsvg{width:100%;height:100%;max-height:360px;overflow:visible;filter:drop-shadow(0 12px 18px rgba(0,0,0,.45))}'
     + '.cbdrag-tip{font-size:11.5px;color:var(--sub);margin-top:-4px}'
-    + '.cbrotbar,.cblayers{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}'
+    + '.cbrotbar,.cblayers,.cbrtabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}'
     + '.cbfix-tag{font-size:11.5px;color:var(--sub);padding:3px 10px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03)}'
     + '.cbcard{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);text-align:center}'
     + '.cbcard.ok{border-color:var(--g)}.cbcard.rev{border-color:var(--gold)}'
@@ -1664,8 +1754,12 @@
     + '.cbans-big{margin:0;font:900 34px/1.1 var(--serif);color:var(--gold2)}'
     + '.cbbreak{margin:0;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.04);font-size:13.5px;font-weight:700;color:var(--ink)}'
     + '.cbdisp{min-height:54px;display:flex;align-items:center;justify-content:center;gap:4px;border:1.5px solid var(--gold);border-radius:10px;background:#101016;font:900 30px/1 var(--serif);color:var(--gold2);letter-spacing:.03em}'
+    + '.cbdisp.locked{border-color:#c84b4b;animation:cbshake .32s ease-out}'
+    + '@keyframes cbshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}'
     + '.cbdisp em{font-style:normal;font-size:16px;color:var(--sub);margin-left:2px}.cbdisp .ph{font:700 15px/1 sans-serif;color:var(--sub)}'
-    + '.cbpen{padding:7px 10px;border-radius:8px;background:#47181d;border:1px solid #a8333f;color:#ffb4bc;font-size:13px;font-weight:800}'
+    + '.cbpen{display:grid;gap:5px;padding:7px 10px;border-radius:8px;background:#47181d;border:1px solid #a8333f;color:#ffb4bc;font-size:13px;font-weight:800}'
+    + '.cbpen-bar{display:block;height:5px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}'
+    + '.cbpen-bar i{display:block;height:100%;background:#ff8f99;transition:width .12s linear}'
     + '.cberr{margin:0;color:#ff8f99;font-size:12.5px;font-weight:700}'
     + '.cbpad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;touch-action:manipulation}'
     + '.cbk{min-height:48px;border:1px solid var(--line);border-radius:10px;background:#1a1a24;color:var(--ink);font:800 20px/1 var(--serif);cursor:pointer;transition:transform .08s,border-color .12s}'
@@ -1676,7 +1770,7 @@
     + '.cbrrow.me{border-color:var(--gold)}.cbrrow span{display:inline-flex;align-items:center;gap:5px;font-weight:700}.cbrrow em{font-style:normal;color:var(--sub);font-size:12px}.cbrrow b{color:var(--gold2)}'
     + '.cbacts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.cbwait{color:var(--sub);font-size:12.5px}'
     + '@media (max-width:767px){'
-    + 'body.cube .who{min-height:42px;font-size:15px;margin-bottom:4px}'
+    + 'body.cube .who{min-height:40px;font-size:14px;margin-bottom:4px}'
     + '.cbstage{padding:8px}.cbstage-in{max-width:340px;aspect-ratio:1.25/1}.cbsvg{max-height:255px}'
     + '.cbcard{padding:10px;gap:8px}.cbdisp{min-height:44px;font-size:24px}.cbpad{gap:6px}.cbk{min-height:42px;font-size:18px}'
     + '}'
@@ -1711,9 +1805,9 @@
     };
   };
   api.fromHash = function () {
-    var m = /^#([uz])-([a-z0-9]{4,8})(?:-([a-z0-9]{1,12}))?$/.exec(location.hash || '');
+    var m = /^#([uy])-([a-z0-9]{4,8})(?:-([a-z0-9]{1,12}))?$/.exec(location.hash || '');
     if (!m || !A) return false;
-    var watch = m[1] === 'z', code = m[2];
+    var watch = m[1] === 'y', code = m[2];
     if (on() && CB.code === code && (CB.role === 'S') === watch && (CB.R || CB.status === 'connecting')) return true;
     if (watch) { start('S', code); return true; }
     var s = readSession();
@@ -1747,11 +1841,11 @@
     CB.dailyDate = typeof ss.dailyDate === 'string' ? ss.dailyDate : '';
     A.setMode('cube');
     var b = document.body.classList;
-    b.remove('home', 'race', 'ctl', 'link', 'word', 'poker', 'wall', 'omok', 'watch');
+    b.remove('home', 'race', 'ctl', 'link', 'word', 'poker', 'wall', 'omok', 'rect', 'watch');
     b.add('cube');
     startTimer();
     commit();
-    A.say('이전 큐브 세기 진행 상태로 돌아왔어요');
+    A.say(CB.dailyDate ? (CB.dailyDate + ' 오늘의 큐브 세기를 이어서 풀어요') : '이전 큐브 세기 진행 상태로 돌아왔어요');
     return true;
   };
   api.peek = function () {
@@ -1763,7 +1857,7 @@
       score: d.score ? d.score.slice() : [],
       n: d.seats ? d.seats.length : 0, role: CB.role,
       input: CB.input, penLeft: penMsLeft(),
-      yaw: CB.yaw, pitch: CB.pitch,
+      yaw: CB.yaw, pitch: CB.pitch, revRound: CB.revRound,
       winners: d.winners ? d.winners.slice() : []
     };
   };
