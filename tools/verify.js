@@ -69,16 +69,38 @@ ok('공통 타이머: 20초 게이지, 10초부터 매초 경고음과 상단바
 function checkPartialMath(){
   const a=html.indexOf('const isMathTile='), b=html.indexOf('function clearInput()',a);
   const c=html.indexOf('const SCORE_LABELS='),d=html.indexOf('function tilesInput()',c);
+  const p=html.indexOf('function press(k){'), q=html.indexOf('\n\n/* ---------- 둘이(QR)',p);
   const run=new Function('KEYS','L','cur','draftTouched','esc',html.slice(a,b)+html.slice(c,d)+';return {score,mathDraft,tilesDone,keyStates,allG}');
   const x=run('0123456789+-×÷='.split(''),6,['1','','','+','','4'],[false,false,false,true,false,true],String);
   const exact=x.score('1+3=04','1+3=04'),partial=x.score('1?+?04','1+3=04');
   const tile=x.tilesDone('1?+?04',partial,true);
+  const runPress=(ph,curInit,modeInit)=>{
+    const sent=[],msgs=[];let shook=0;
+    const fn=new Function('window','KEYS','OPS','LV','lv','L','mode','cur','draftTouched','sel','inputPhase','check','say','shake','render','fillGreens','clearInput','rcSubmit','submitOnline','submitLocal',
+      html.slice(a,html.indexOf('function score(',a))+html.slice(p,q)+';press("ok");');
+    fn({},'0123456789+−×÷='.split(''),['+','−','×','÷'],{1:{ops:['+','−']}},1,6,modeInit,curInit.slice(),curInit.map(()=>false),0,()=>ph,
+      s=>s==='7+5=12'?'':'err', (m,cl)=>msgs.push([m,cl]), ()=>shook++, ()=>{}, ()=>{}, ()=>{},
+      s=>sent.push(['race',s]), s=>sent.push(['online',s]), s=>sent.push(['local',s]));
+    return {sent,msgs,shook};
+  };
+  const blockedSolo=runPress('play',['1','','','+','','4'],'solo');
+  const blockedOnline=runPress('play',['7','+','','=','1',''],'online');
+  const blockedRace=runPress('play',['7','+','5','=','1',''],'race');
+  const okGuess=runPress('play',['1','+','2','+','3','+'],'solo');
+  const okPrefilled=runPress('play',['7','+','5','=','1','2'],'online');
+  const blockedSet=runPress('set',['7','+','5','=','1',''],'online');
   return exact==='gggggg'&&partial==='g-y-gg'&&x.score('??????','1+3=04')==='------'
     &&x.score('?++???','1+3=04')==='-gr---'&&x.mathDraft()==='???+?4'
     &&(tile.match(/role="img"/g)||[]).length===4&&!tile.includes('?')&&!tile.includes('undefined')
-    &&(!x.keyStates(['1?+?04'],[partial])['?'])&&!x.allG(partial)&&!html.includes('.t.g::after{content:');
+    &&(!x.keyStates(['1?+?04'],[partial])['?'])&&!x.allG(partial)&&!html.includes('.t.g::after{content:')
+    &&!blockedSolo.sent.length&&blockedSolo.shook===1&&blockedSolo.msgs[0][0]==='칸을 모두 채워 주세요'
+    &&!blockedOnline.sent.length&&blockedOnline.shook===1
+    &&!blockedRace.sent.length&&blockedRace.shook===1
+    &&okGuess.sent.length===1&&okGuess.sent[0][1]==='1+2+3+'
+    &&okPrefilled.sent.length===1&&okPrefilled.sent[0][1]==='7+5=12'
+    &&!blockedSet.sent.length&&blockedSet.shook===1;
 }
-ok('수식신호등 입력된 칸만 채점: 빈 칸과 이전 확정 자동입력은 제외, 안내 아이콘 제거',checkPartialMath());
+ok('수식신호등 확인 빈칸 차단 · 시간 종료 시에만 입력된 칸만 채점',checkPartialMath());
 const scriptMatch = html.match(/<script>\s*\{([\s\S]*?)\}\s*<\/script>/);
 ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
   if (!scriptMatch) return false;

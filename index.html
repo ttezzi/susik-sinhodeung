@@ -699,7 +699,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-16T12:31+09:00">update 20261216-1231</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-17T16:44+09:00">update 20261217-1644</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
@@ -717,7 +717,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
     <ul>
       <li>숨은 <b>참인 수식</b>을 6번 안에 맞히면 성공이에요. (<span class="dot" style="background:var(--g)"></span><b>초록 ✓</b> 자리·기호 일치 / <span class="dot" style="background:var(--y)"></span><b>노랑 ↔</b> 다른 자리 / <span class="dot" style="background:var(--r)"></span><b>빨강 ×</b> 없음)</li>
       <li><b>=</b>는 한 번만, 수식은 = 의 한쪽에만 쓰고 반대쪽은 숫자 하나예요. (7+5=12 ○, 12=7+5 ○, 3+4=6+1 ✕)</li>
-      <li>확인을 누르거나 시간이 끝나면 입력한 칸만 채점해요. 빈 칸은 색을 칠하지 않고, 초록으로 맞힌 칸은 다음 줄에 자동 입력돼요. 4단계 설정 시 1~4단계 문제가 모두 출제돼요.</li>
+      <li>추측은 모든 칸을 채워야 확인할 수 있고, 식이 성립하지 않아도 채점돼요. 단계 시간이 끝나면 입력한 칸만 채점하며 빈 칸은 색을 칠하지 않아요. 초록으로 맞힌 칸은 다음 줄에 자동 입력되고, 4단계 설정 시 1~4단계 문제가 모두 출제돼요.</li>
       <li><b>둘이하기</b>는 한 단계 결과가 두 사람이 모두 마쳤을 때 함께 열려요. <b>여러 명이 하기</b>는 적은 횟수 → 짧은 시간 순으로 우승해요.</li>
       <li>키보드 입력 지원: 숫자, + − * / =, ← → 칸 이동, Enter(확인), Backspace(지우기)</li>
     </ul>
@@ -823,15 +823,15 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261216-1231"></script>
-<script src="ux.js?v=20261216-1231"></script>
-<script src="link.js?v=20261216-1231"></script>
-<script src="word.js?v=20261216-1231"></script>
-<script src="poker.js?v=20261216-1231"></script>
-<script src="wall.js?v=20261216-1231"></script>
-<script src="omok.js?v=20261216-1231"></script>
-<script src="cube.js?v=20261216-1231"></script>
-<script src="rect.js?v=20261216-1231"></script>
+<script src="net.js?v=20261217-1644"></script>
+<script src="ux.js?v=20261217-1644"></script>
+<script src="link.js?v=20261217-1644"></script>
+<script src="word.js?v=20261217-1644"></script>
+<script src="poker.js?v=20261217-1644"></script>
+<script src="wall.js?v=20261217-1644"></script>
+<script src="omok.js?v=20261217-1644"></script>
+<script src="cube.js?v=20261217-1644"></script>
+<script src="rect.js?v=20261217-1644"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -2217,10 +2217,9 @@ function press(k){
   if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
   const ph=inputPhase();if(!ph)return;
   if(k==='ok'){
-    const str=ph==='set'?cur.join(''):mathDraft();
-    // 출제할 때만 수식의 완성과 계산을 검증한다. 추측은 적은 칸만 채점한다.
-    const err=ph==='set'?(cur.some(x=>!x)?'칸을 모두 채워 주세요':check(str))
-      :(!Array.from(str).some(isMathTile)?'채점할 숫자나 기호를 먼저 입력해 주세요':'');
+    const str=cur.join('');
+    // 출제할 때만 수식의 계산을 검증하고, 추측은 모든 칸을 채워야 확인된다(부분 채점은 단계 시간 종료 시에만 적용).
+    const err=cur.some(x=>!isMathTile(x))?'칸을 모두 채워 주세요':(ph==='set'?check(str):'');
     if(err){say(err,'bad');shake();return}
     if(window.SSDUX)SSDUX.sfx('card');
     if(mode==='race')rcSubmit(str);else if(mode==='online')submitOnline(str);else submitLocal(str);

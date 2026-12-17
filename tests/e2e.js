@@ -134,6 +134,8 @@ function ok(name, cond, detail) {
 
   await click(S, '[data-act="sstart"]');
   ok('"게임 시작"을 누르면 시작되고, 칸수·레벨과 "새 게임" 버튼이 사라진다 ("처음으로"만 남음)', (await S.$$('#board [data-cell]')).length === 6 && await padOn(S) && !(await shown(S, '.set')) && !(await shown(S, '#newBtn')) && await shown(S, '#homeBtn'));
+  await fill(S, '12'); await tap(S, 'ok');
+  ok('단계 시간이 남았을 때 빈 칸이 있으면 확인을 눌러도 다음 단계로 넘어가지 않는다', /칸을 모두 채워 주세요/.test(await txt(S, '#msg')) && (await rowsOf(S, '#board')).length === 0);
   await type(S, '12=7+5');
   ok('"12=7+5"처럼 = 왼쪽이 숫자인 식도 낼 수 있다', (await rowsOf(S, '#board')).length === 1 && !/bad/.test(await S.$eval('#msg', e => e.className)));
   await type(S, '8+4=13');
