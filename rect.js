@@ -1087,7 +1087,8 @@
         var penBox = '<div class="rtpen" id="rtPenBox"' + (locked ? '' : ' hidden') + '>'
           + '<span id="rtPenTxt">' + (locked ? '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능' : '') + '</span>'
           + '<span class="rtpen-bar"><i id="rtPenFill" style="width:' + penPct.toFixed(1) + '%"></i></span></div>';
-        var errLine = RT.lastErr ? '<p class="rterr">' + esc(RT.lastErr) + '</p>' : '';
+        var statusMsg = locked ? '' : RT.lastErr ? '<p class="rterr">' + esc(RT.lastErr) + '</p>' : '<span class="rthint">네모 개수를 입력하고 제출을 누르세요</span>';
+        var statusSlot = '<div class="rtstatus">' + penBox + statusMsg + '</div>';
         var dispVal = RT.input ? esc(RT.input) + '<em>개</em>' : '<span class="ph">네모 개수 입력</span>';
         var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map(function (k) {
           var lab = k === 'del' ? '⌫' : k === 'ok' ? '제출' : k;
@@ -1097,7 +1098,7 @@
         }).join('');
         rightBody = '<div class="rtcard count-answer">'
           + '<div class="rtdisp' + (locked ? ' locked' : '') + '" id="rtDisp">' + dispVal + '</div>'
-          + penBox + errLine
+          + statusSlot
           + '<div class="rtpad" role="group" aria-label="정답 입력">' + keys + '</div>'
           + '</div>';
       }
@@ -1566,13 +1567,15 @@
     + '.rtdisp.locked{border-color:var(--r);animation:rtshake .32s ease-out}'
     + '@keyframes rtshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}'
     + '.rtdisp em{font-style:normal;font-size:16px;color:var(--sub);margin-left:2px}.rtdisp .ph{font:600 15px/1 var(--font);color:var(--sub)}'
-    + '.rtpen{display:grid;gap:5px;padding:8px 10px;border-radius:10px;background:rgba(255,69,58,.16);border:.5px solid rgba(255,69,58,.5);color:#ff9b93;font-size:13px;font-weight:700}'
+    + '.rtstatus{min-height:44px;height:44px;display:flex;align-items:center;justify-content:center}'
+    + '.rthint{font-size:12.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.rtpen{width:100%;display:grid;gap:4px;padding:5px 10px;border-radius:10px;background:rgba(255,69,58,.16);border:.5px solid rgba(255,69,58,.5);color:#ff9b93;font-size:12.5px;font-weight:700}'
     + '.rtpen-bar{display:block;height:5px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}'
     + '.rtpen-bar i{display:block;height:100%;background:#ff6961;transition:width .12s linear}'
-    + '.rterr{margin:0;color:#ff6961;font-size:12.5px;font-weight:600}'
+    + '.rterr{margin:0;color:#ff6961;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
     + '.rtpad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;touch-action:manipulation}'
-    + '.rtk{min-height:48px;border:.5px solid rgba(255,255,255,.1);border-radius:12px;background:#242426;color:var(--ink);font:700 20px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .08s,border-color .12s,background-color .12s}'
-    + '.rtk:hover:not(:disabled){border-color:var(--accent);background:#2c2c2e}.rtk:active:not(:disabled){transform:scale(.96)}.rtk:disabled{opacity:.4;cursor:not-allowed}'
+    + '.rtk{min-height:48px;border:.5px solid rgba(255,255,255,.1);border-radius:12px;background:#242426;color:var(--ink);font:700 20px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;transition:border-color .12s,background-color .12s}'
+    + '.rtk:hover:not(:disabled){border-color:var(--accent);background:#2c2c2e}.rtk:active:not(:disabled){background:#3a3a3e}.rtk:disabled{opacity:.4;cursor:not-allowed}'
     + '.rtk.del{font-size:17px;color:var(--sub)}.rtk.ok{background:var(--accent-fill);border-color:var(--accent);color:#fff;font-family:var(--font);font-size:16px;font-weight:700}'
     + '.rtrlist{display:grid;gap:5px;text-align:left}'
     + '.rtwin{padding:8px 10px;border-radius:10px;font-size:13.5px;border:.5px solid rgba(10,132,255,.5);background:rgba(10,132,255,.15);color:#fff}'
@@ -1584,7 +1587,7 @@
     + 'body.rect .who{min-height:40px;font-size:14px;margin-bottom:4px}'
     + '.rtstage{padding:8px;gap:6px}.rttgt{padding:6px 8px;gap:6px}.rttgt b{font-size:22px}.rtgrid-wrap{max-width:320px}.rtgrid{gap:4px;padding:4px}.rtov{inset:4px;gap:4px}'
     + '.rtcell{border-radius:7px;font-size:clamp(16px,4.8vw,22px)}'
-    + '.rtcard{padding:10px;gap:8px}.rtdisp{min-height:44px;font-size:24px}.rtpad{gap:6px}.rtk{min-height:42px;font-size:18px}'
+    + '.rtcard{padding:10px;gap:7px}.rtstatus{min-height:36px;height:36px}.rthint,.rterr,.rtpen{font-size:12px}.rtdisp{min-height:44px;font-size:24px}.rtpad{gap:6px}.rtk{min-height:42px;font-size:18px}'
     + '}'
     + '@media (min-width:768px){'
     + 'body.rect .wrap{max-width:980px}body.rect .box{padding:12px 14px 10px}'

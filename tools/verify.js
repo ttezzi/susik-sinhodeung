@@ -1318,16 +1318,17 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && rectSrc.includes('body.rect .who{min-height:40px;font-size:14px;margin-bottom:4px}')
     && !cubeSrc.includes("A.say(CB.lastErr, 'bad')")
     && !rectSrc.includes("A.say(RT.lastErr, 'bad')"));
-  ok('애플 디자인 시스템(Apple Dark · System Blue · Liquid Glass · 모바일 줌방지/터치피드백 · 접근성 3종) 및 연출이 적용되어 있다',
+  ok('애플 디자인 시스템(Apple Dark · System Blue · Liquid Glass · 모바일 줌방지/틀고정 · 접근성 3종) 및 연출이 적용되어 있다',
     html.includes('class="intro-ttl">악마들의 계획') && html.includes('data-dlgo="${id}"') && html.includes("closest('[data-dlgo]')")
     && html.includes('@keyframes lc-spin') && html.includes('@keyframes popin') && html.includes('.popin.win')
     && html.includes('body.tg-critical:not(.ux-paused) .box') && html.includes('--accent-fill:#0974df') && html.includes('--bg:#000000')
     && html.includes('backdrop-filter:blur(24px) saturate(180%)') && html.includes('prefers-reduced-transparency:reduce')
-    && html.includes('prefers-contrast:more') && html.includes('scale(0.97)')
+    && html.includes('prefers-contrast:more') && !html.includes('scale(0.97)') && html.includes('scrollbar-gutter:stable')
     && uxSrc.includes('background:#000000') && uxSrc.includes('background:#1c1c1e') && uxSrc.includes('font-size:16px') && !uxSrc.includes('#0e1017')
     && wallSrc.includes('class="wlpo"') && wallSrc.includes('#257de0')
-    && cubeSrc.includes('class="cbpen-bar"') && cubeSrc.includes('.cbdisp.locked')
-    && rectSrc.includes('class="rtpen-bar"') && rectSrc.includes('.rtdisp.locked'));
+    && cubeSrc.includes('class="cbpen-bar"') && cubeSrc.includes('.cbdisp.locked') && cubeSrc.includes('class="cbstatus"')
+    && rectSrc.includes('class="rtpen-bar"') && rectSrc.includes('.rtdisp.locked') && rectSrc.includes('class="rtstatus"')
+    && pokerSrc.includes('min-height:56px') && omokSrc.includes('min-height:84px'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

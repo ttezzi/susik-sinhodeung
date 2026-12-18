@@ -1281,7 +1281,8 @@
         var penBox = '<div class="cbpen" id="cbPenBox"' + (locked ? '' : ' hidden') + '>'
           + '<span id="cbPenTxt">' + (locked ? '오답 페널티 · ' + Math.ceil(pLeft / 1000) + '초 뒤 재도전 가능' : '') + '</span>'
           + '<span class="cbpen-bar"><i id="cbPenFill" style="width:' + penPct.toFixed(1) + '%"></i></span></div>';
-        var errLine = CB.lastErr ? '<p class="cberr">' + esc(CB.lastErr) + '</p>' : '';
+        var statusMsg = locked ? '' : CB.lastErr ? '<p class="cberr">' + esc(CB.lastErr) + '</p>' : '<span class="cbhint">개수를 입력하고 제출을 누르세요</span>';
+        var statusSlot = '<div class="cbstatus">' + penBox + statusMsg + '</div>';
         var dispVal = CB.input ? esc(CB.input) + '<em>개</em>' : '<span class="ph">개수 입력</span>';
         var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map(function (k) {
           var lab = k === 'del' ? '⌫' : k === 'ok' ? '제출' : k;
@@ -1291,7 +1292,7 @@
         }).join('');
         rightBody = '<div class="cbcard count-answer">'
           + '<div class="cbdisp' + (locked ? ' locked' : '') + '" id="cbDisp">' + dispVal + '</div>'
-          + penBox + errLine
+          + statusSlot
           + '<div class="cbpad" role="group" aria-label="정답 입력">' + keys + '</div>'
           + '</div>';
       }
@@ -1776,13 +1777,15 @@
     + '.cbdisp.locked{border-color:var(--r);animation:cbshake .32s ease-out}'
     + '@keyframes cbshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}'
     + '.cbdisp em{font-style:normal;font-size:16px;color:var(--sub);margin-left:2px}.cbdisp .ph{font:600 15px/1 var(--font);color:var(--sub)}'
-    + '.cbpen{display:grid;gap:5px;padding:8px 10px;border-radius:10px;background:rgba(255,69,58,.16);border:.5px solid rgba(255,69,58,.5);color:#ff9b93;font-size:13px;font-weight:700}'
+    + '.cbstatus{min-height:44px;height:44px;display:flex;align-items:center;justify-content:center}'
+    + '.cbhint{font-size:12.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.cbpen{width:100%;display:grid;gap:4px;padding:5px 10px;border-radius:10px;background:rgba(255,69,58,.16);border:.5px solid rgba(255,69,58,.5);color:#ff9b93;font-size:12.5px;font-weight:700}'
     + '.cbpen-bar{display:block;height:5px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}'
     + '.cbpen-bar i{display:block;height:100%;background:#ff6961;transition:width .12s linear}'
-    + '.cberr{margin:0;color:#ff6961;font-size:12.5px;font-weight:600}'
+    + '.cberr{margin:0;color:#ff6961;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
     + '.cbpad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;touch-action:manipulation}'
-    + '.cbk{min-height:48px;border:.5px solid rgba(255,255,255,.1);border-radius:12px;background:#242426;color:var(--ink);font:700 20px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .08s,border-color .12s,background-color .12s}'
-    + '.cbk:hover:not(:disabled){border-color:var(--accent);background:#2c2c2e}.cbk:active:not(:disabled){transform:scale(.96)}.cbk:disabled{opacity:.4;cursor:not-allowed}'
+    + '.cbk{min-height:48px;border:.5px solid rgba(255,255,255,.1);border-radius:12px;background:#242426;color:var(--ink);font:700 20px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;transition:border-color .12s,background-color .12s}'
+    + '.cbk:hover:not(:disabled){border-color:var(--accent);background:#2c2c2e}.cbk:active:not(:disabled){background:#3a3a3e}.cbk:disabled{opacity:.4;cursor:not-allowed}'
     + '.cbk.del{font-size:17px;color:var(--sub)}.cbk.ok{background:var(--accent-fill);border-color:var(--accent);color:#fff;font-family:var(--font);font-size:16px;font-weight:700}'
     + '.cbrlist{display:grid;gap:5px;text-align:left}'
     + '.cbwin{padding:8px 10px;border-radius:10px;font-size:13.5px;border:.5px solid rgba(10,132,255,.5);background:rgba(10,132,255,.15);color:#fff}'
@@ -1793,7 +1796,7 @@
     + '@media (max-width:767px){'
     + 'body.cube .who{min-height:40px;font-size:14px;margin-bottom:4px}'
     + '.cbstage{padding:8px}.cbstage-in{max-width:340px;aspect-ratio:1.25/1}.cbsvg{max-height:255px}'
-    + '.cbcard{padding:10px;gap:8px}.cbdisp{min-height:44px;font-size:24px}.cbpad{gap:6px}.cbk{min-height:42px;font-size:18px}'
+    + '.cbcard{padding:10px;gap:7px}.cbstatus{min-height:36px;height:36px}.cbhint,.cberr,.cbpen{font-size:12px}.cbdisp{min-height:44px;font-size:24px}.cbpad{gap:6px}.cbk{min-height:42px;font-size:18px}'
     + '}'
     + '@media (min-width:768px){'
     + 'body.cube .wrap{max-width:980px}body.cube .box{padding:12px 14px 10px}'

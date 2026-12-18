@@ -1388,6 +1388,8 @@
           + '<button type="button" class="ghost sm" data-om="clearpick">다시 고르기</button></div>';
       } else if (O.anchor) {
         pickActs = '<div class="omacts"><button type="button" class="ghost sm" data-om="clearpick">선택 취소</button></div>';
+      } else {
+        pickActs = '<div class="omacts"></div>';
       }
     }
 
@@ -1585,7 +1587,7 @@
     + '.omdot.sm{width:11px;height:11px}'
     + '.omdot.blk{background:radial-gradient(circle at 35% 30%,#555,#111 65%,#000);border:1.5px solid #8a8a98}'
     + '.omdot.wht{background:radial-gradient(circle at 35% 30%,#fff,#e4e0d5 70%,#b8b2a2);border:1.5px solid #8d877a}'
-    + '.omrole{max-width:640px;min-height:76px;align-content:center;margin:0 auto 9px;padding:11px 14px;border:.5px solid var(--line);border-left:4px solid var(--accent);border-radius:14px;background:var(--panel2);text-align:left;display:grid;gap:3px}'
+    + '.omrole{max-width:640px;min-height:84px;align-content:center;margin:0 auto 9px;padding:11px 14px;border:.5px solid var(--line);border-left:4px solid var(--accent);border-radius:14px;background:var(--panel2);text-align:left;display:grid;gap:3px}'
     + '.omrole.my{border-left-color:var(--g);background:linear-gradient(135deg,rgba(48,209,88,.14),var(--panel2))}'
     + '.omrole.bid{border-left-color:var(--accent);background:linear-gradient(135deg,rgba(10,132,255,.16),var(--panel2))}'
     + '.omrole.wait{border-left-color:rgba(142,142,147,.6)}.omrole.end{border-left-color:var(--accent)}'
@@ -1598,7 +1600,7 @@
     + '.ompi{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:var(--panel2);border:.5px solid var(--line);font-size:12px;color:var(--ink)}'
     + '.ompi.won{border-color:rgba(53,201,139,.5);background:rgba(53,201,139,.1)}'
     + '.ompi b{color:var(--gold2)}.ompi small{color:var(--sub);font-size:11px}'
-    + '.omacts{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin:6px 0 9px}'
+    + '.omacts{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;min-height:44px;margin:6px 0 9px}'
     + '.omwrap{width:100%;max-width:620px;margin:0 auto 10px;user-select:none;overscroll-behavior:contain}'
     + '.omcols{display:grid;grid-template-columns:18px repeat(15,1fr);margin-bottom:2px;padding:0 5px;font-size:10.5px;color:var(--sub);text-align:center;font-weight:700}'
     + '.ommain{display:grid;grid-template-columns:18px 1fr;align-items:stretch}'
@@ -1663,7 +1665,7 @@
     + '.omsc,.omrole,.omprev,.omacts,.omwrap,.ombid,.omleg,.omlayout .ux-rpl{order:initial;max-width:none;width:100%;margin:0}'
     + '.omwrap{max-width:min(100%,calc(100dvh - 205px));margin:0 auto}'
     + '.omsc{justify-content:flex-start}.omp{flex:1;justify-content:center;padding:5px 8px;font-size:13px}'
-    + '.omrole{min-height:auto;padding:8px 11px}.omrole strong{font-size:14px}.omrole small{font-size:12px}'
+    + '.omrole{min-height:74px;padding:8px 11px}.omrole strong{font-size:14px}.omrole small{font-size:12px}'
     + '.omacts{margin:0}.omacts .go{width:100%;min-height:42px;font-size:15.5px}'
     + '.ombid{padding:10px 11px;gap:8px}.omslots{gap:6px}.omslot{padding:7px 5px}.omstep{gap:3px}.ombtn{min-width:34px;min-height:38px;font-size:17px}.omval{min-width:20px;font-size:18px}'
     + '.omprev{padding:7px 10px}.omleg{margin-top:4px;font-size:11.5px}.omlog{max-width:none;margin-top:10px}}'

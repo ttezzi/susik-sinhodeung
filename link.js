@@ -1171,7 +1171,7 @@
             ? '먼저 이전 차례의 ‘' + NAMES[single] + '’ 짝을 놓을 칸을 두 번 눌러 확정한 뒤, 새 색 1개를 골라 두 번 눌러 확정하세요. 확정한 첫 말은 다시 누르면 거둬요.'
             : '색을 고르고 빈 칸을 한 번 누르면 미리보기, 같은 칸을 한 번 더 누르면 즉시 확정돼요.';
           below = '<div class="lkp" id="lkPal">' + below + '</div><small class="lktip">' + tipTxt + (d.n >= 1 ? ' 상대가 놓은 판을 풀 수 없다고 보면 말을 놓지 말고 불가능을 선언하세요.' : '') + '</small>';
-          ctrl = (pend.length ? '<button type="button" class="ghost" data-lk="undopend">첫 말 거두기</button>' : '')
+          ctrl = '<button type="button" class="ghost" data-lk="undopend"' + (pend.length ? '' : ' disabled') + '>첫 말 거두기</button>'
             + (d.n >= 1 ? '<button type="button" class="ghost" data-lk="call"' + (pend.length ? ' disabled' : '') + '>' + (LK.arm === 'call' ? '한 번 더 누르면 선언해요' : '불가능 선언') + '</button>' : '');
         } else {
           below = '<div class="lkwait"><b>' + avOf(d.mover, 'sm') + ' ' + name(d.mover) + ' 님 차례</b><span>' + (S ? '말 ' + d.need + '개를 놓는 중이에요.' : '상대가 말을 고르는 중이에요. 잠시만 기다려 주세요.') + '</span></div>';
@@ -1540,7 +1540,8 @@
     + '.lktip{display:block;text-align:center;color:var(--sub);font-size:13px;margin-top:10px}'
     + '@media (max-width:480px){.lkst{font-size:clamp(11px,3.6vw,18px)}.lkchip{min-height:40px;padding:3px 9px 3px 5px;font-size:12px}.lkchip .lkst{width:26px;font-size:12px}}'
     + '@media (min-width:640px){.lkb{width:min(100%,480px)}body.watch .lkb{width:min(100%,620px)}}'
-    + '@media (min-width:768px){body.link .wrap{max-width:980px}body.link .who{min-height:52px}.lklayout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}.lkright{display:grid;gap:8px;align-content:start}.lkwait{text-align:left}.lkb{width:min(100%,520px,calc(100dvh - 210px))}.lkp{margin-top:0;justify-content:flex-start}.lktip{text-align:left;margin-top:4px}}'
+    + '@media (max-width:767px){body.link .who{min-height:48px;display:flex;flex-direction:column;justify-content:center}body.link .ctrl{min-height:44px;align-items:center}}'
+    + '@media (min-width:768px){body.link .wrap{max-width:980px}body.link .who{min-height:52px;display:flex;flex-direction:column;justify-content:center}body.link .ctrl{min-height:46px;align-items:center}.lklayout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}.lkright{display:grid;gap:8px;align-content:start}.lkwait{text-align:left}.lkb{width:min(100%,520px,calc(100dvh - 210px))}.lkp{margin-top:0;justify-content:flex-start}.lktip{text-align:left;margin-top:4px}}'
     + '@media (min-width:1080px){body.link .wrap{max-width:1180px}.lklayout{grid-template-columns:minmax(0,1fr) 350px;gap:20px}.lkb{width:min(100%,560px,calc(100dvh - 195px))}}';
 
   api.init = function (h) {
