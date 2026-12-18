@@ -145,6 +145,18 @@ test('다라운드 replay 점수·순위·동점 타이브레이크(누적 풀�
   assert.deepStrictEqual(d.winners, [1]);
 });
 
+test('단판(1라운드) replay: 정답 1회 제출 시 즉시 end 단계로 전환한다', () => {
+  const seed = 13579;
+  const p0 = rules.genPuzzle(seed, 0, 'normal', 'fix');
+  const r0 = rules.newRec();
+  r0.a['0'] = [{ v: p0.total, t: 5000 }];
+  const d = rules.replay(seed, 1, [r0], [false], { diff: 'normal', rounds: 1, viewMode: 'fix', penSec: 20 });
+  assert.strictEqual(d.phase, 'end');
+  assert.strictEqual(d.rounds, 1);
+  assert.deepStrictEqual(d.correctCnt, [1]);
+  assert.deepStrictEqual(d.winners, [0]);
+});
+
 test('AI 풀이 일정(aiPlan): 결정론적이며 제한 시간과 오답 페널티 간격을 항상 지킨다', () => {
   for (const diff of ['easy', 'normal', 'hard']) {
     const p = rules.genPuzzle(99999, 0, diff, 'fix');

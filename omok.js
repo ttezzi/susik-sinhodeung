@@ -575,7 +575,7 @@
       ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {}, joinedAt: 0,
       anchor: null, previewPick: null, draftBid: [1, 1, 1], bidKey: '', pubBCnt: 0,
       gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: null, aiT: null,
-      rplStep: -1, stoneAnimKey: ''
+      rplStep: -1, stoneAnimKey: '', toastRound: -1
     };
   }
   var O = fresh(), saved = '';
@@ -687,7 +687,7 @@
   function reset(ep) {
     O.epoch = ep; O.seats = null; O.seatsEp = -1; O.rec = newRec();
     O.anchor = null; O.previewPick = null; O.draftBid = [1, 1, 1]; O.bidKey = ''; O.pubBCnt = 0;
-    O.gKey = ''; O.gAt = 0; O.seed = ((Math.random() * 1e9) | 0) + 1; O.rplStep = -1; O.stoneAnimKey = '';
+    O.gKey = ''; O.gAt = 0; O.seed = ((Math.random() * 1e9) | 0) + 1; O.rplStep = -1; O.stoneAnimKey = ''; O.toastRound = -1;
   }
   function elapsed() { return O.gAt ? Date.now() - O.gAt : 0; }
   function msLeft() { var d = view(); return (d.phase === 'pick' || d.phase === 'bid') ? Math.max(0, stepMs() - elapsed()) : 0; }
@@ -715,6 +715,18 @@
     if (d.phase !== 'end') O.rplStep = -1;
     if (d.phase === 'pick' && d.me >= 0) {
       if (d.history.length && root.SSDUX) root.SSDUX.sfx('stone');
+      if (was && d.history.length) {
+        var lastR = d.history[d.history.length - 1];
+        if (O.toastRound !== lastR.round) {
+          O.toastRound = lastR.round;
+          var c0t = 0, c1t = 0;
+          lastR.owners.forEach(function (ow) { if (ow === 0) c0t++; else c1t++; });
+          var rW = c0t > c1t ? 0 : 1, wC = Math.max(c0t, c1t), lC = Math.min(c0t, c1t);
+          if (root.SSDUX && root.SSDUX.showToast && d.seats && d.seats[rW]) {
+            root.SSDUX.showToast('🏆 ' + (lastR.round + 1) + 'R · ' + d.seats[rW].n + ' 님 승리! (' + wC + ':' + lC + ')', rW === d.me ? 'ok' : '');
+          }
+        }
+      }
       if (d.selector === d.me) A.say((d.round + 1) + '라운드 출제 차례! 한 줄로 이어진 빈 점 3개를 고르세요');
       else A.say((d.round + 1) + '라운드! 상대가 세 점을 고르고 있어요 (이번 라운드 동점 우선권은 나!)');
     } else if (d.phase === 'bid' && d.me >= 0) {
@@ -973,7 +985,11 @@
       return '<span class="ompi' + (ow === d.me ? ' won' : '') + '"><b>' + NUM_BADGE[i] + ' ' + lbl + '</b> <i class="omdot sm ' + stoneCls(d, ow) + '"></i> ' + A.esc(d.seats[ow].n) + (detail ? ' <small>(' + detail + ')</small>' : '') + '</span>';
     }).join('');
     var myCarryTxt = (!showBoth && d.me >= 0) ? (' · 내 이월 +' + last.carry[d.me] + 'pt') : '';
-    return '<div class="omprev"><span class="omprevh">직전 ' + (last.round + 1) + 'R 결과' + myCarryTxt + '</span><div class="omprevi">' + items + '</div></div>';
+    var c0 = 0, c1 = 0;
+    last.owners.forEach(function (ow) { if (ow === 0) c0++; else c1++; });
+    var rWin = c0 > c1 ? 0 : 1, wCnt = Math.max(c0, c1), lCnt = Math.min(c0, c1);
+    var rWinTxt = (last.round + 1) + '라운드 · ' + A.esc(d.seats[rWin].n) + ' 님 승리! (' + wCnt + ':' + lCnt + ' · ' + (wCnt === 3 ? '3칸 전승' : '2칸 확보') + ')';
+    return '<div class="omprev"><div class="omprev-win">🏆 <b>' + rWinTxt + '</b></div><span class="omprevh">직전 ' + (last.round + 1) + 'R 결과' + myCarryTxt + '</span><div class="omprevi">' + items + '</div></div>';
   }
 
   function replayBoardAt(d, step) {
@@ -1206,7 +1222,7 @@
     }).join('') + '</ol>';
     var title = d.alone ? '상대 이탈로 종료'
       : d.draw ? '무승부!'
-      : d.me >= 0 ? (d.winners.indexOf(d.me) >= 0 ? '포인트 오목 승리!' : '아쉽게 패배했어요')
+      : d.me >= 0 ? (d.winners.indexOf(d.me) >= 0 ? '포인트 오목 승리!' : (d.seats[d.winners[0]].n + ' 님 승리! (패배)'))
       : (d.seats[d.winners[0]].n + ' 님 승리!');
     var sub = d.alone ? '상대가 방을 나갔어요.'
       : d.draw ? '총 ' + d.history.length + '라운드 접전 끝에 무승부로 끝났어요.'
@@ -1576,6 +1592,7 @@
     + '.omrb{font-size:11px;font-weight:900;color:var(--gold2)}.omrole.my .omrb{color:#7fe0b3}'
     + '.omrole strong{font:900 15px/1.3 var(--serif);color:var(--ink)}.omrole small{font-size:12.5px;color:var(--sub);line-height:1.4}'
     + '.omprev{max-width:640px;margin:0 auto 9px;padding:8px 11px;border:1px solid #2b2720;border-radius:6px;background:#121116;display:grid;gap:5px;text-align:left}'
+    + '.omprev-win{padding:5px 9px;border-radius:5px;border:1px solid rgba(212,166,74,.45);background:rgba(212,166,74,.12);font-size:12.5px;color:#f5dea2}'
     + '.omprevh{font-size:11.5px;font-weight:900;color:var(--gold2)}'
     + '.omprevi{display:flex;flex-wrap:wrap;gap:6px}'
     + '.ompi{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:12px;background:#1a1922;border:1px solid #2d2c3a;font-size:12px;color:var(--ink)}'

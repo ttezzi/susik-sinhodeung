@@ -863,17 +863,29 @@
       var nextTxt = d.phase === 'pick' ? '이제 2라운드 비밀 단어를 고릅니다 (점수 2배!)'
         : doneTurn ? ('다음 출제자: ' + (d.setter >= 0 ? nm(d.setter) + ' 님' : ''))
         : ('이어서 ' + (found.k + 2) + '차 힌트로 진행합니다.');
+      var r1Box = '';
+      if (d.phase === 'pick' && d.round === 1 && d.score) {
+        var r1Rk = ranks(d.score), r1Top = [];
+        r1Rk.forEach(function (rkV, idx) { if (rkV === 1) r1Top.push(nm(idx)); });
+        var r1Max = Math.max.apply(null, d.score);
+        var r1Row = d.seats.map(function (s, idx) {
+          return '<span class="wdla' + (r1Rk[idx] === 1 ? ' ok' : '') + '">' + e(s.n) + ' <b>' + d.score[idx] + '점</b></span>';
+        }).join('');
+        r1Box = '<div class="wdpop-r1"><b>🏆 1라운드 종료 · ' + (r1Top.length > 1 ? (r1Top.join(', ') + ' 님 공동 1위') : (r1Top.join(', ') + ' 님 1위')) + ' (' + r1Max + '점)</b><div class="wdlas center">' + r1Row + '</div></div>';
+      }
       bodyHtml = '<div class="wdpop-ico">' + ico + '</div>'
         + '<span class="wdpop-meta">' + (found.t.r + 1) + '라운드 · ' + nm(found.t.s) + ' 님 ' + (found.k + 1) + '차 채점</span>'
         + '<p class="rttl">' + ttl + '</p>'
         + '<p class="wdpop-sub">' + desc + '</p>'
         + (openW ? '<div class="wdpop-sec">비밀 단어 <b>' + e(openW) + '</b></div>' : '')
         + (ans.length ? '<div class="wdlas center">' + ans.join('') + '</div>' : '')
+        + r1Box
         + '<small>' + nextTxt + '</small>';
     }
+    var okLbl = d.phase === 'pick' ? '확인 · 2라운드 시작 →' : '확인 · 계속하기';
     var html = '<div class="popin wdpop-card" role="dialog" aria-modal="true" aria-label="채점 결과">'
       + bodyHtml
-      + '<div class="popacts"><button type="button" class="go" data-wd="resok">확인 · 계속하기</button></div></div>';
+      + '<div class="popacts"><button type="button" class="go" data-wd="resok">' + okLbl + '</button></div></div>';
     if (el._h !== html) { el._h = html; el.innerHTML = html; }
     el.hidden = false;
   }
@@ -1173,6 +1185,7 @@
     + '.wdpop-sub{margin:0;font-size:16px;font-weight:800;color:var(--ink)}.wdpop-sub b{color:var(--gold2)}'
     + '.wdpop-sec{padding:9px 16px;border-radius:8px;background:rgba(236,215,164,.14);border:1.5px solid var(--gold2);font-size:14px;color:var(--sub)}'
     + '.wdpop-sec b{font:900 22px/1 var(--serif);color:var(--gold2);margin-left:6px}'
+    + '.wdpop-r1{width:100%;display:grid;gap:6px;padding:8px 10px;border-radius:7px;border:1px solid var(--gold);background:rgba(212,166,74,.11)}.wdpop-r1 b{font-size:13px;color:var(--gold2)}'
     + '.wdlas.center{justify-content:center}'
     + '.wdlas{display:flex;flex-wrap:wrap;gap:5px}.wdla{font-size:12px;padding:2px 7px;border:1px solid var(--line);border-radius:4px;color:var(--sub)}.wdla b{color:var(--ink)}.wdla.ok{border-color:var(--g);color:#7fe0b3}.wdla.ok b{color:#7fe0b3}'
     + '.wdclues{max-width:600px;margin:0 auto 10px;padding:10px 12px;border:1px solid var(--gold);border-radius:6px;background:linear-gradient(180deg,#171510,#111117);display:grid;gap:7px;text-align:left}'

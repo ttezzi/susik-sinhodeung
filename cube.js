@@ -32,7 +32,7 @@
     return ((+seed || 1) * 2654435761 + (r + 1) * 1013904223) >>> 0;
   }
   function okDiff(d) { return DIFF[d] ? d : 'normal'; }
-  function okRounds(n) { return ROUNDS_LIST.indexOf(+n) >= 0 ? +n : 5; }
+  function okRounds(n) { return +n === 1 || ROUNDS_LIST.indexOf(+n) >= 0 ? +n : 5; }
   function okPen(n) { return PEN_LIST.indexOf(+n) >= 0 ? +n : 20; }
   function okView(v) { return VIEW_LIST.indexOf(v) >= 0 ? v : 'fix'; }
   function okMax(n, solo) {
@@ -1181,6 +1181,20 @@
     var viewPuz = revH ? revH.puzzle : d.puzzle;
     var viewEvals = revH ? revH.evals : d.evals;
     var viewPts = revH ? revH.pts : d.pts;
+    var viewSolvers = revH ? revH.solvers : (d.solvers || []);
+    var rWinSeat = viewSolvers.length ? viewSolvers[0].i : -1;
+    var rWinTxt = '';
+    if (d.phase !== 'play') {
+      if (CB.solo === 'solo') {
+        rWinTxt = rWinSeat === 0
+          ? ((viewRound + 1) + '라운드 정답 성공! (' + fmtSec(viewSolvers[0].t) + ')')
+          : ((viewRound + 1) + '라운드 시간 초과 (정답 ' + viewPuz.total + '개)');
+      } else if (rWinSeat >= 0) {
+        rWinTxt = (viewRound + 1) + '라운드 · ' + esc(d.seats[rWinSeat].n) + ' 님 승리! (+' + (viewPts[rWinSeat] || 0) + '점 · ' + fmtSec(viewSolvers[0].t) + ')';
+      } else {
+        rWinTxt = (viewRound + 1) + '라운드 전원 시간 초과 (무승부)';
+      }
+    }
     var me = d.me;
     var myEv = me >= 0 && d.evals[me] ? d.evals[me] : null;
     var canRot = CB.viewMode === 'rot' || d.phase !== 'play';
@@ -1195,7 +1209,7 @@
       + '<small>' + (d.phase === 'play'
         ? (mySolved ? '정답 제출 완료! (' + fmtSec(myEv.solvedAt) + ')' : (canRot ? '돌려서 숨은 큐브까지 세세요' : '숨은 큐브까지 세세요') + ' · 오답 시 ' + CB.penSec + '초 잠금')
         : d.phase === 'reveal'
-          ? '정답 ' + viewPuz.total + '개 · 3D 회전과 층별 분해로 직접 확인해 보세요'
+          ? (rWinTxt + ' · 정답 ' + viewPuz.total + '개')
           : '모든 라운드가 끝났어요!') + '</small>';
 
     if (d.phase === 'play') {
@@ -1287,10 +1301,12 @@
         var ev = viewEvals[idx];
         var pt = viewPts && viewPts[idx] ? ('+' + viewPts[idx] + '점') : '0점';
         var st = ev && ev.solvedAt !== null ? ('✓ ' + fmtSec(ev.solvedAt) + (ev.wrongs ? ' (오답 ' + ev.wrongs + ')' : '')) : '시간 초과';
-        return '<div class="cbrrow' + (idx === me ? ' me' : '') + '">'
-          + '<span>' + avTag(s.av, s.n, 'xs') + ' ' + esc(s.n) + '</span>'
+        var isRWin = idx === rWinSeat;
+        return '<div class="cbrrow' + (isRWin ? ' win' : '') + (idx === me ? ' me' : '') + '">'
+          + '<span>' + (isRWin ? '🏆 ' : '') + avTag(s.av, s.n, 'xs') + ' ' + esc(s.n) + '</span>'
           + '<em>' + st + ' · <b>' + pt + '</b></em></div>';
       }).join('');
+      var rWinBanner = '<div class="cbwin ' + (rWinSeat >= 0 ? 'ok' : 'miss') + '"><b>' + (rWinSeat >= 0 ? (CB.solo === 'solo' ? '🎉 ' : '🏆 ') : '⏱️ ') + rWinTxt + '</b></div>';
       var rTabs = '';
       if (d.phase === 'end' && d.history && d.history.length > 1) {
         var curHi = CB.revRound >= 0 && CB.revRound < d.history.length ? CB.revRound : (d.history.length - 1);
@@ -1312,6 +1328,7 @@
       rightBody = '<div class="cbcard rev">'
         + rTabs
         + '<span class="cbbadge">' + (viewRound + 1) + 'R 정답 공개</span>'
+        + rWinBanner
         + '<p class="cbans-big">' + viewPuz.total + '개</p>'
         + '<p class="cbbreak">' + esc(lyText) + '</p>'
         + '<div class="cbrlist">' + rRows + '</div>'
@@ -1348,11 +1365,13 @@
         : (myWin ? (d.winners.length > 1 ? 'draw' : 'win') : 'lose');
       var ttl = CB.solo === 'solo'
         ? (isDaily
-          ? ((outcome === 'win' ? '📅 오늘의 큐브 세기 완료! ' : '오늘의 큐브 세기 종료 · ') + d.correctCnt[0] + '/' + d.rounds + ' 정답')
+          ? (d.rounds === 1
+            ? (outcome === 'win' ? '📅 오늘의 큐브 세기 정답 성공!' : '오늘의 큐브 세기 실패 (시간 초과)')
+            : ((outcome === 'win' ? '📅 오늘의 큐브 세기 완료! ' : '오늘의 큐브 세기 종료 · ') + d.correctCnt[0] + '/' + d.rounds + ' 정답'))
           : ('타임어택 완료! ' + d.correctCnt[0] + '/' + d.rounds + ' 정답'))
         : (myWin ? (d.winners.length > 1 ? '공동 우승!' : '우승했습니다!') : (winNames + ' 님 우승!'));
       var avgMs = me >= 0 && d.correctCnt[me] > 0 ? Math.round(d.totalMs[me] / d.correctCnt[me]) : 0;
-      var sub = df.label + ' (' + df.size + '×' + df.size + ') · ' + d.rounds + '라운드'
+      var sub = df.label + ' (' + df.size + '×' + df.size + ') · ' + (d.rounds === 1 ? '단판 (1문제)' : (d.rounds + '라운드'))
         + (avgMs ? (' · 내 평균 ' + fmtSec(avgMs)) : '');
       var listHtml = '<ol>' + d.order.map(function (idx, rk) {
         var s = d.seats[idx];
@@ -1766,8 +1785,10 @@
     + '.cbk:hover:not(:disabled){border-color:var(--gold)}.cbk:active:not(:disabled){transform:scale(.96)}.cbk:disabled{opacity:.4;cursor:not-allowed}'
     + '.cbk.del{font-size:17px;color:var(--sub)}.cbk.ok{background:linear-gradient(180deg,#d4a64a,#9f7324);border-color:#f5cf72;color:#151107;font-family:sans-serif;font-size:16px;font-weight:900}'
     + '.cbrlist{display:grid;gap:5px;text-align:left}'
+    + '.cbwin{padding:8px 10px;border-radius:8px;font-size:13.5px;border:1px solid var(--gold);background:linear-gradient(135deg,rgba(212,166,74,.18),rgba(255,255,255,.03));color:#f7e2aa}'
+    + '.cbwin.miss{border-color:#7c4d52;background:rgba(168,51,63,.16);color:#f3b5bb}'
     + '.cbrrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid var(--line);font-size:13px}'
-    + '.cbrrow.me{border-color:var(--gold)}.cbrrow span{display:inline-flex;align-items:center;gap:5px;font-weight:700}.cbrrow em{font-style:normal;color:var(--sub);font-size:12px}.cbrrow b{color:var(--gold2)}'
+    + '.cbrrow.win{border-color:var(--gold);background:rgba(212,166,74,.1)}.cbrrow.me{border-color:var(--gold)}.cbrrow span{display:inline-flex;align-items:center;gap:5px;font-weight:700}.cbrrow em{font-style:normal;color:var(--sub);font-size:12px}.cbrrow b{color:var(--gold2)}'
     + '.cbacts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.cbwait{color:var(--sub);font-size:12.5px}'
     + '@media (max-width:767px){'
     + 'body.cube .who{min-height:40px;font-size:14px;margin-bottom:4px}'

@@ -711,7 +711,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-18T08:34+09:00">update 20261218-0834</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-18T09:09+09:00">update 20261218-0909</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
@@ -835,15 +835,15 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261218-0834"></script>
-<script src="ux.js?v=20261218-0834"></script>
-<script src="link.js?v=20261218-0834"></script>
-<script src="word.js?v=20261218-0834"></script>
-<script src="poker.js?v=20261218-0834"></script>
-<script src="wall.js?v=20261218-0834"></script>
-<script src="omok.js?v=20261218-0834"></script>
-<script src="cube.js?v=20261218-0834"></script>
-<script src="rect.js?v=20261218-0834"></script>
+<script src="net.js?v=20261218-0909"></script>
+<script src="ux.js?v=20261218-0909"></script>
+<script src="link.js?v=20261218-0909"></script>
+<script src="word.js?v=20261218-0909"></script>
+<script src="poker.js?v=20261218-0909"></script>
+<script src="wall.js?v=20261218-0909"></script>
+<script src="omok.js?v=20261218-0909"></script>
+<script src="cube.js?v=20261218-0909"></script>
+<script src="rect.js?v=20261218-0909"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -1512,9 +1512,11 @@ function renderList(){
   const roomBody=!BD.R?`<div class="lc-empty">${BD.joining?'방 목록을 불러오는 중…':'대기실에 연결하지 못했어요. 새로고침을 눌러 주세요.'}</div>`
     :(rows?`<div class="lc-tbl"><div class="lc-tbl-hd"><span>게임</span><span>방 이름 · 설정</span><span>인원</span><span style="text-align:right">참여</span></div>${rows}</div>`
       :`<div class="lc-empty"><b>${allRooms.length&&!rooms.length?'선택한 게임의 열린 방이 없습니다':'현재 열린 온라인 방이 없습니다'}</b><small>방을 만들면 대기 중인 상대를 초대할 수 있어요.</small></div>`);
-  const dl=window.SSDUX?SSDUX.getDaily():{today:'',done:{},streak:0,total:5};
-  const dTot=dl.total||5;
-  const dCnt=['math','link','poker','cube','rect'].filter(k=>dl.done&&dl.done[k]).length;
+  const dl=window.SSDUX?SSDUX.getDaily():{today:'',games:['math','link','poker'],done:{},streak:0,total:3};
+  const dGames=Array.isArray(dl.games)&&dl.games.length?dl.games:['math','link','poker'];
+  const dTot=dGames.length;
+  const dCnt=dGames.filter(k=>dl.done&&dl.done[k]).length;
+  const dMeta=(window.SSDUX&&SSDUX.DAILY_META)||{math:{short:'수식신호등'},link:{short:'컬러링크'},poker:{short:'기억포커'},cube:{short:'큐브 세기'},rect:{short:'네모 세기'}};
   const st=window.SSDUX?SSDUX.getStats():null;
   let totW=0,totG=0;
   if(st)Object.keys(st.g).forEach(k=>{totW+=st.g[k].w;totG+=st.g[k].w+st.g[k].l+st.g[k].d});
@@ -1535,12 +1537,8 @@ function renderList(){
         <button type="button" class="ghost lc-side-btn" data-act="ldaily">오늘의 문제</button>
         ${window.SSDUX&&SSDUX.isInstalled&&SSDUX.isInstalled()?'':'<button type="button" class="ghost lc-side-btn" data-act="install">📲 바로가기 아이콘 만들기</button>'}
         <div class="lc-daily-box">
-          <div class="lc-daily-hd"><span>오늘의 챌린지</span><small>${dCnt}/${dTot} 완료${dl.streak?` · ${dl.streak}일 연속`:''}</small></div>
-          <button type="button" class="lc-drow${dl.done.math?' done':''}" data-dlgo="math"><span>수식신호등</span><span>${dl.done.math?'완료':'도전 →'}</span></button>
-          <button type="button" class="lc-drow${dl.done.link?' done':''}" data-dlgo="link"><span>컬러링크</span><span>${dl.done.link?'완료':'도전 →'}</span></button>
-          <button type="button" class="lc-drow${dl.done.poker?' done':''}" data-dlgo="poker"><span>기억포커</span><span>${dl.done.poker?'완료':'도전 →'}</span></button>
-          <button type="button" class="lc-drow${dl.done.cube?' done':''}" data-dlgo="cube"><span>큐브 세기</span><span>${dl.done.cube?'완료':'도전 →'}</span></button>
-          <button type="button" class="lc-drow${dl.done.rect?' done':''}" data-dlgo="rect"><span>네모 세기</span><span>${dl.done.rect?'완료':'도전 →'}</span></button>
+          <div class="lc-daily-hd"><span>오늘의 챌린지 (단판)</span><small>${dCnt}/${dTot} 완료${dl.streak?` · ${dl.streak}일 연속`:''}</small></div>
+          ${dGames.map(id=>{const lb=(dMeta[id]&&dMeta[id].short)||id;const ok=dl.done&&dl.done[id];return`<button type="button" class="lc-drow${ok?' done':''}" data-dlgo="${id}"><span>${esc(lb)}</span><span>${ok?'완료':'도전 →'}</span></button>`;}).join('')}
         </div>
       </aside>
       <div class="lc-main">
@@ -2183,9 +2181,9 @@ function dailyLaunchers(){
   return {
     math:(seed,dt)=>runDaily('오늘의 수식신호등',()=>startDailyMath(seed,dt)),
     link:(seed,dt)=>runDaily('오늘의 컬러링크 퍼즐',()=>SSDLink.startSolo('puzzle',{bn:7,nb:4,sh:'sq',diff:'normal',dailySeed:seed,dailyDate:dt})),
-    poker:(seed,dt)=>runDaily('오늘의 기억포커',()=>SSDPoker.startSolo({max:2,diff:'normal',rounds:3,memSec:20,dailySeed:seed,dailyDate:dt})),
-    cube:(seed,dt)=>runDaily('오늘의 큐브 세기',()=>SSDCube.startSolo('solo',{diff:'normal',rounds:3,viewMode:'fix',penSec:20,dailySeed:seed,dailyDate:dt})),
-    rect:(seed,dt)=>runDaily('오늘의 네모 세기',()=>SSDRect.startSolo('solo',{diff:'normal',rounds:3,shapeMode:'mix',penSec:20,dailySeed:seed,dailyDate:dt}))
+    poker:(seed,dt)=>runDaily('오늘의 기억포커',()=>SSDPoker.startSolo({max:2,diff:'normal',rounds:1,memSec:20,dailySeed:seed,dailyDate:dt})),
+    cube:(seed,dt)=>runDaily('오늘의 큐브 세기',()=>SSDCube.startSolo('solo',{diff:'normal',rounds:1,viewMode:'fix',penSec:20,dailySeed:seed,dailyDate:dt})),
+    rect:(seed,dt)=>runDaily('오늘의 네모 세기',()=>SSDRect.startSolo('solo',{diff:'normal',rounds:1,shapeMode:'mix',penSec:20,dailySeed:seed,dailyDate:dt}))
   };
 }
 function openDailyPop(){

@@ -300,7 +300,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     linkSrc.includes('.lkc.lknew::after') && !linkSrc.includes('.lkc.new') && /grid-template-columns:repeat.*minmax\(0,1fr\).*grid-template-rows:repeat.*minmax\(0,1fr\)/.test(linkSrc));
   ok('컬러링크는 내 차례 키로 알림을 구분하고 증명 실패 시 완전 탐색 여부에 따라 판정한다',
     linkSrc.includes("myTurnLk ? LK.gKey : ''") && linkSrc.includes("prev.why !== 'noproof'") && linkSrc.includes("result.exact ? 'impossible' : 'unknown'"));
-  ok('컬러링크 증명 선 레이어(.lks z-index:2, .lkst z-index:3)가 모든 맵 모양에서 칸 배경 위에 표시된다', linkSrc.includes('.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2') && linkSrc.includes('.lkst{position:relative;z-index:3'));
+  ok('컬러링크 증명 선 레이어(.lks z-index:2, .lkst z-index:3)와 라운드 승자 배너(.lkrwin)가 적용되어 있다', linkSrc.includes('.lks{position:absolute;inset:0;width:100%;height:100%;z-index:2') && linkSrc.includes('.lkst{position:relative;z-index:3') && linkSrc.includes('class="lkrwin"'));
   ok('컬러링크 판 고정: 2열 레이아웃 붕괴 방지(.lkright 상시 유지), 상단 높이 고정(body.link .who), 보드 터치 스크롤 차단(touch-action:none)이 적용되어 있다',
     !linkSrc.includes(':not(:has(.lkright))') && linkSrc.includes('body.link .who{min-height:') && linkSrc.includes('.lkwait{') && linkSrc.includes('overscroll-behavior:contain'));
   ok('결과 팝업(showResult) 및 옵션 변경(askMake 프리셋) 함수가 index.html에 구현되어 있다', html.includes('function showResult(') && html.includes('function askMake(preset,invitee)') && html.includes('레벨 · 옵션 변경') && html.includes('대기실로 이동'));
@@ -394,9 +394,10 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('95% 이상에서 추리로 전환해도 먼저 공개한 힌트를 한 번만 표시한다', SSDWord.peek().phase==='guess'
     && els.wdLive.innerHTML.includes(stopCand) && els.wdLive.innerHTML.split(hintCand).length===2);
   const wdSrcCheck = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
-  ok('히든워드 규칙은 하단 탭에 모으고 채점 팝업과 입력창 부분 갱신은 유지한다',
+  ok('히든워드 규칙은 하단 탭에 모으고 채점 팝업(1R 순위 요약 포함)과 입력창 부분 갱신은 유지한다',
     html.includes('data-rtab="word">히든워드') && html.includes('피스 2개')
     && wdSrcCheck.includes('data-wd="resok"') && !wdSrcCheck.includes('data-wd="help"')
+    && wdSrcCheck.includes('wdpop-r1') && wdSrcCheck.includes('2라운드 시작')
     && wdSrcCheck.includes('id="wdEndBar"') && wdSrcCheck.includes('wdmisses')
     && wdSrcCheck.includes('ph-guess') && wdSrcCheck.includes('wdst-tag'));
 
@@ -460,20 +461,35 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   firePk('revnext');
   const pkStep1Ok = pkPaint && pkPaint.board.includes('카드 순차 오픈 (1/4)') && pkPaint.board.includes('1번째 카드');
   firePk('revall');
-  ok('기억포커 AI 대전: 순차 오픈(1장씩) 및 전체 공개 후 상단에 라운드와 점수를 한 번만 표시한다',
-    pkStep1Ok && pkPaint && pkPaint.board.includes('pkr-top') && pkPaint.board.includes('pkr-bot') && pkPaint.who.includes('라운드') && pkPaint.who.includes(' : ') && !/승리|👑|pkSc/.test(pkPaint.board) && !pkPaint.who.includes('승리') && !pkPaint.board.includes('class="pknum"'));
+  ok('기억포커 AI 대전: 순차 오픈(1장씩) 및 전체 공개 후 상단 중복 없이 라운드 승자 배너와 점수를 명확히 표시한다',
+    pkStep1Ok && pkPaint && pkPaint.board.includes('pkr-top') && pkPaint.board.includes('pkr-bot')
+    && pkPaint.board.includes('pkrole rev win') && pkPaint.board.includes('라운드 결과') && pkPaint.board.includes('pkrrow win')
+    && pkPaint.who.includes('라운드') && pkPaint.who.includes(' : ') && pkPaint.who.includes('승리')
+    && !pkPaint.board.includes('id="pkSc"') && !pkPaint.board.includes('class="pknum"'));
 
   const savedPk = store['ssd-pk-solo'];
   const bootedPk = !!savedPk && SSDPoker.boot() && SSDPoker.peek().phase === 'reveal';
   ok('기억포커 혼자하기(AI 대전) 새로고침 시 이전 라운드 상태로 자동 복구된다', bootedPk);
-  await SSDPoker.startSolo({max:2, diff:'normal', rounds:3, memSec:20, dailySeed:41725, dailyDate});
+  await SSDPoker.startSolo({max:2, diff:'normal', rounds:1, memSec:20, dailySeed:41725, dailyDate});
   const todayPk = JSON.parse(store['ssd-pk-solo']);
-  ok('오늘의 기억포커 날짜와 카드 시드가 복구된다',
-    todayPk.dailyDate === dailyDate && todayPk.seed === 41725 && SSDPoker.boot()
-    && JSON.parse(store['ssd-pk-solo']).dailyDate === dailyDate);
-  todayPk.rec = { v: 6, m: { '0': 2, '1': 2, '2': 2 }, p: { '0': [0, 1], '1': [2, 3], '2': [4, 5] }, n: { '0': 2, '1': 2, '2': 2 } };
-  todayPk.ai = [{ rec: { m: { '0': 2, '1': 2, '2': 2 }, p: { '0': [6, 7], '1': [8, 9], '2': [10, 11] }, n: { '0': 2, '1': 2, '2': 2 } } }];
-  store['ssd-pk-solo'] = JSON.stringify(todayPk);
+  const pkDailyRecoverOk = todayPk.dailyDate === dailyDate && todayPk.seed === 41725 && todayPk.rounds === 1 && SSDPoker.boot()
+    && JSON.parse(store['ssd-pk-solo']).dailyDate === dailyDate;
+  firePk('memok');
+  firePk('card', { i: '0' });
+  firePk('card', { i: '1' });
+  firePk('pickok');
+  await new Promise(r => setTimeout(r, 1050));
+  firePk('revall');
+  const pkDailyRevOk = SSDPoker.peek().phase === 'reveal' && pkPaint.board.includes('최종 결과 보기');
+  firePk('next');
+  ok('오늘의 기억포커 날짜와 카드 시드가 복구되고 단판(1라운드) 승자 확인 후 즉시 종료된다',
+    pkDailyRecoverOk && pkDailyRevOk && SSDPoker.peek().phase === 'end');
+
+  await SSDPoker.startSolo({max:2, diff:'normal', rounds:3, memSec:20});
+  const multiPk = JSON.parse(store['ssd-pk-solo']);
+  multiPk.rec = { v: 6, m: { '0': 2, '1': 2, '2': 2 }, p: { '0': [0, 1], '1': [2, 3], '2': [4, 5] }, n: { '0': 2, '1': 2, '2': 2 } };
+  multiPk.ai = [{ rec: { m: { '0': 2, '1': 2, '2': 2 }, p: { '0': [6, 7], '1': [8, 9], '2': [10, 11] }, n: { '0': 2, '1': 2, '2': 2 } } }];
+  store['ssd-pk-solo'] = JSON.stringify(multiPk);
   SSDPoker.boot();
   firePk('revr', { r: '0' });
   const pkRevTabOk = SSDPoker.peek().phase === 'end' && SSDPoker.peek().revRound === 0
@@ -676,8 +692,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   fireOm('submitbid');
   await new Promise(r => setTimeout(r, 700));
   const omS3 = SSDOmok.peek();
-  ok('포인트 오목 배팅·이월: 프리셋·증감([2,1,1]) 후 2라운드 진입 시 이월(+3pt → 13pt)과 직전 결과 요약이 표시된다',
-    omAdjOk && omS3.round === 1 && omS3.avail[0] === 13 && omS3.lastCarry[0] === 3 && omPaint && omPaint.board.includes('직전 1R 결과'));
+  ok('포인트 오목 배팅·이월: 프리셋·증감([2,1,1]) 후 2라운드 진입 시 이월(+3pt → 13pt)과 라운드 승자 요약(.omprev-win)이 표시된다',
+    omAdjOk && omS3.round === 1 && omS3.avail[0] === 13 && omS3.lastCarry[0] === 3 && omPaint && omPaint.board.includes('직전 1R 결과') && omPaint.board.includes('class="omprev-win"') && omPaint.board.includes('님 승리!'));
 
   const savedOm = store['ssd-om-solo'];
   const bootedOm = !!savedOm && SSDOmok.boot() && SSDOmok.peek().round >= 1;
@@ -753,32 +769,36 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   for (const ch of String(cbS1.total)) fireCb('key', { k: ch });
   fireCb('key', { k: 'ok' });
   const cbRev = SSDCube.peek();
-  ok('큐브 세기 정답 제출: reveal 단계로 전환되고 층별 분해(1층/전체)와 3D 회전·높이 숫자 컨트롤이 표시된다',
-    cbRev.phase === 'reveal' && cbPaint.board.includes('data-cb="layer"') && cbPaint.board.includes('data-cb="heights"'));
-  await SSDCube.leave();
-
-  // 오늘의 큐브 세기 데일리 시드·날짜 복구 및 완료 결과(stat.daily) 검증
-  cbLastRes = null;
-  await SSDCube.startSolo('solo', { diff: 'normal', rounds: 3, viewMode: 'fix', penSec: 20, dailySeed: 55111, dailyDate });
-  const cbDailySaved = JSON.parse(store['ssd-cb-solo'] || '{}');
-  const cbDailyBootOk = cbDailySaved.dailyDate === dailyDate && cbDailySaved.seed === 55111 && SSDCube.boot();
-  for (let r = 0; r < 3; r++) {
-    if (r > 0) fireCb('next');
-    const curCb = SSDCube.peek();
-    for (const ch of String(curCb.total)) fireCb('key', { k: ch });
+  ok('큐브 세기 정답 제출: reveal 단계로 전환되고 승자/정답 배너(.cbwin) · 층별 분해(1층/전체) · 3D 회전·높이 숫자 컨트롤이 표시된다',
+    cbRev.phase === 'reveal' && cbPaint.board.includes('class="cbwin ') && cbPaint.board.includes('1라운드 정답 성공!') && cbPaint.board.includes('data-cb="layer"') && cbPaint.board.includes('data-cb="heights"'));
+  // 3라운드 끝까지 진행해 종료 복기 탭(1R~3R) 검증
+  const cbR0TotMulti = cbS1.total;
+  for (let r = 1; r < 3; r++) {
+    fireCb('next');
+    const curCbM = SSDCube.peek();
+    for (const ch of String(curCbM.total)) fireCb('key', { k: ch });
     fireCb('key', { k: 'ok' });
   }
-  const cbR0Total = SSDCube.rules.genPuzzle(55111, 0, 'normal', 'fix').total;
   fireCb('revr', { r: '0' });
   const cbRevTabOk = SSDCube.peek().phase === 'end' && SSDCube.peek().revRound === 0
     && cbPaint.board.includes('data-cb="revr" data-r="0"')
     && cbPaint.board.includes('1R 정답 공개')
-    && cbPaint.board.includes(String(cbR0Total) + '개');
-  ok('오늘의 큐브 세기 날짜·시드 복구 및 완료 시 데일리 결과(stat.daily)가 전달된다',
-    cbDailyBootOk && cbLastRes && cbLastRes.title.includes('오늘의 큐브 세기')
+    && cbPaint.board.includes(String(cbR0TotMulti) + '개');
+  ok('큐브 세기 종료 화면에서 라운드별 복기 탭(1R~NR)으로 이전 라운드 큐브를 조회할 수 있다', cbRevTabOk);
+  await SSDCube.leave();
+
+  // 오늘의 큐브 세기(단판 1라운드) 데일리 시드·날짜 복구 및 1문제 정답 즉시 완료(stat.daily) 검증
+  cbLastRes = null;
+  await SSDCube.startSolo('solo', { diff: 'normal', rounds: 1, viewMode: 'fix', penSec: 20, dailySeed: 55111, dailyDate });
+  const cbDailySaved = JSON.parse(store['ssd-cb-solo'] || '{}');
+  const cbDailyBootOk = cbDailySaved.dailyDate === dailyDate && cbDailySaved.seed === 55111 && cbDailySaved.rounds === 1 && SSDCube.boot();
+  const curCbDaily = SSDCube.peek();
+  for (const ch of String(curCbDaily.total)) fireCb('key', { k: ch });
+  fireCb('key', { k: 'ok' });
+  ok('오늘의 큐브 세기(단판 1라운드) 날짜·시드 복구 및 1문제 정답 시 즉시 완료(stat.daily)가 전달된다',
+    cbDailyBootOk && SSDCube.peek().phase === 'end' && cbLastRes && cbLastRes.title.includes('오늘의 큐브 세기')
     && cbLastRes.stat && cbLastRes.stat.game === 'cube' && cbLastRes.stat.daily === true
     && cbLastRes.stat.dailyDate === dailyDate && cbLastRes.stat.outcome === 'win');
-  ok('큐브 세기 종료 화면에서 라운드별 복기 탭(1R~NR)으로 이전 라운드 큐브를 조회할 수 있다', cbRevTabOk);
   await SSDCube.leave();
 
   // 큐브 세기 관전 해시(#y- vs #z-), 만원 방 관전 전환(full), 관전자 결과팝업/기권경고 차단, 재경기 이탈자 제외
@@ -938,10 +958,10 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const rtRev = SSDRect.peek();
   fireRt('revstep', { d: '1' });
   const rtStepped = SSDRect.peek().revIdx === (rtRev.total > 1 ? 1 : 0);
-  ok('네모 세기 정답 제출: reveal 단계로 전환되고 정답 직사각형 하이라이트(.rthlbox)와 이전/다음 탐색이 동작한다',
-    rtRev.phase === 'reveal' && rtPaint.board.includes('class="rthlbox"') && rtPaint.board.includes('data-rt="revstep"') && rtStepped);
+  ok('네모 세기 정답 제출: reveal 단계로 전환되고 승자/정답 배너(.rtwin) · 정답 직사각형 하이라이트(.rthlbox) · 탐색이 동작한다',
+    rtRev.phase === 'reveal' && rtPaint.board.includes('class="rtwin ') && rtPaint.board.includes('1라운드 정답 성공!') && rtPaint.board.includes('class="rthlbox"') && rtPaint.board.includes('data-rt="revstep"') && rtStepped);
 
-  // 마지막 라운드까지 완료해 end 화면에서도 결과 팝업 닫힘 상태의 화살표 키 탐색이 동작하는지 검증
+  // 마지막 라운드까지 완료해 end 화면에서도 결과 팝업 닫힘 상태의 화살표 키 탐색 및 1R 복기 탭이 동작하는지 검증
   for (let r = 0; r < 2; r++) {
     fireRt('next');
     const curRt = SSDRect.peek();
@@ -960,29 +980,25 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const steppedInEnd = SSDRect.peek().revIdx === (rtEnd.total > 1 ? (beforeEndIdx + 1) % rtEnd.total : 0);
   ok('네모 세기 종료 화면에서도 결과 팝업이 닫혀 있으면 ←/→ 키로 정답 네모를 탐색할 수 있다',
     rtEnd.phase === 'end' && blockedWhileModal && steppedInEnd);
-  await SSDRect.leave();
-
-  // 오늘의 네모 세기 데일리 시드·날짜 복구 및 완료 결과(stat.daily) 검증
-  rtLastRes = null;
-  await SSDRect.startSolo('solo', { diff: 'normal', rounds: 3, shapeMode: 'mix', penSec: 20, dailySeed: 66222, dailyDate });
-  const rtDailySaved = JSON.parse(store['ssd-rt-solo'] || '{}');
-  const rtDailyBootOk = rtDailySaved.dailyDate === dailyDate && rtDailySaved.seed === 66222 && SSDRect.boot();
-  for (let r = 0; r < 3; r++) {
-    if (r > 0) fireRt('next');
-    const curRt2 = SSDRect.peek();
-    for (const ch of String(curRt2.total)) fireRt('key', { k: ch });
-    fireRt('key', { k: 'ok' });
-  }
-  const rtR0Puz = SSDRect.rules.genPuzzle(66222, 0, 'normal', 'mix');
   fireRt('revr', { r: '0' });
   const rtRevTabOk = SSDRect.peek().phase === 'end' && SSDRect.peek().revRound === 0
     && rtPaint.board.includes('data-rt="revr" data-r="0"')
-    && rtPaint.board.includes('1R 정답 · 타깃 ' + rtR0Puz.target);
-  ok('오늘의 네모 세기 날짜·시드 복구 및 완료 시 데일리 결과(stat.daily)가 전달된다',
-    rtDailyBootOk && rtLastRes && rtLastRes.title.includes('오늘의 네모 세기')
+    && rtPaint.board.includes('1R 정답 · 타깃 ' + rtS1.target);
+  ok('네모 세기 종료 화면에서 라운드별 복기 탭(1R~NR)으로 이전 라운드 네모를 조회할 수 있다', rtRevTabOk);
+  await SSDRect.leave();
+
+  // 오늘의 네모 세기(단판 1라운드) 데일리 시드·날짜 복구 및 1문제 정답 즉시 완료(stat.daily) 검증
+  rtLastRes = null;
+  await SSDRect.startSolo('solo', { diff: 'normal', rounds: 1, shapeMode: 'mix', penSec: 20, dailySeed: 66222, dailyDate });
+  const rtDailySaved = JSON.parse(store['ssd-rt-solo'] || '{}');
+  const rtDailyBootOk = rtDailySaved.dailyDate === dailyDate && rtDailySaved.seed === 66222 && rtDailySaved.rounds === 1 && SSDRect.boot();
+  const curRtDaily = SSDRect.peek();
+  for (const ch of String(curRtDaily.total)) fireRt('key', { k: ch });
+  fireRt('key', { k: 'ok' });
+  ok('오늘의 네모 세기(단판 1라운드) 날짜·시드 복구 및 1문제 정답 시 즉시 완료(stat.daily)가 전달된다',
+    rtDailyBootOk && SSDRect.peek().phase === 'end' && rtLastRes && rtLastRes.title.includes('오늘의 네모 세기')
     && rtLastRes.stat && rtLastRes.stat.game === 'rect' && rtLastRes.stat.daily === true
     && rtLastRes.stat.dailyDate === dailyDate && rtLastRes.stat.outcome === 'win');
-  ok('네모 세기 종료 화면에서 라운드별 복기 탭(1R~NR)으로 이전 라운드 네모를 조회할 수 있다', rtRevTabOk);
   await SSDRect.leave();
 
   // 네모 세기 만원 방 관전 전환(full), 관전자 결과팝업/기권경고 차단, 재경기 이탈자 제외
@@ -1112,12 +1128,18 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && html.includes('SSDUX.copyShare(el._share)')
     && mathStatsRow.includes('수식신호등') && !mathStatsRow.includes('ux-bdgs')
     && linkStatsRow.includes('ux-bdgs') && rectStatsRow.includes('ux-bdgs'));
-  ok('공용 UX 모듈(ux.js): 데일리 시드 결정론 · 전적 중복 방지 기록 · AI 격파 배지 · 데일리 스트릭 정상 동작',
+  const rotSet = new Set();
+  ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'].forEach(ds => SSDUX.dailyGamesFor(ds).forEach(g => rotSet.add(g)));
+  const dg1 = SSDUX.dailyGamesFor('2026-12-18'), dg2 = SSDUX.dailyGamesFor('2026-12-18');
+  ok('공용 UX 모듈(ux.js): 오늘의 게임 3종 단판 로테이션 · 데일리 시드 결정론 · 전적 중복 방지 기록 · AI 격파 배지 정상 동작',
     dSeed1 === dSeed2 && dSeed1 !== dSeed3
+    && JSON.stringify(dg1) === JSON.stringify(dg2) && dg1.length === 3 && rotSet.size >= 4
     && uxSt.g.omok.w === 1 && uxSt.g.omok.ai.hard === 1
-    && uxDl.done.math === '3/6' && uxDl.streak >= 1 && uxDl.total === 5
+    && uxDl.done.math === '3/6' && uxDl.streak >= 1 && uxDl.total === 3
+    && Array.isArray(uxDl.games) && uxDl.games.length === 3
     && uxSrc0.includes('오늘의 큐브 세기') && uxSrc0.includes('오늘의 네모 세기')
-    && html.includes('dl.done.cube') && html.includes('dl.done.rect')
+    && html.includes("rounds:1,memSec:20,dailySeed:seed")
+    && html.includes("rounds:1,viewMode:'fix'") && html.includes("rounds:1,shapeMode:'mix'")
     && html.includes('cube:(seed,dt)=>') && html.includes('rect:(seed,dt)=>'));
   SSDUX.markDaily('link', '완료', '2000-01-01');
   ok('이전 날짜의 판으로 오늘의 문제를 완료할 수 없다', !SSDUX.getDaily().done.link);
@@ -1297,7 +1319,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && !cubeSrc.includes("A.say(CB.lastErr, 'bad')")
     && !rectSrc.includes("A.say(RT.lastErr, 'bad')"));
   ok('디자인·대비·연출 다듬기(첫 화면 타이틀 · 클릭형 데일리 · 다크골드 통일 · 벽바둑 번호 · 페널티 바 · 결과 모달)가 적용되어 있다',
-    html.includes('class="intro-ttl">악마들의 계획') && html.includes('data-dlgo="cube"') && html.includes('data-dlgo="rect"')
+    html.includes('class="intro-ttl">악마들의 계획') && html.includes('data-dlgo="${id}"') && html.includes("closest('[data-dlgo]')")
     && html.includes('@keyframes lc-spin') && html.includes('@keyframes popin') && html.includes('.popin.win')
     && html.includes('body.tg-critical:not(.ux-paused) .box') && html.includes('background:#4d7c1b')
     && uxSrc.includes('background:#161512') && uxSrc.includes('background:#262421') && !uxSrc.includes('#0e1017')

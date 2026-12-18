@@ -1186,7 +1186,7 @@
         if (mp) ctrl = waitAck ? '' : proveCtrl(d);
         else if (LK.solo === 'ai' && d.prover === 'B' && LK.aiDonePf) ctrl = '<button type="button" class="ghost" data-lk="aiskip">선 연결 바로 보기</button>';
       } else {
-        var pv = d.prev, res = pv ? (pv.round + 1) + '라운드: ' + name(pv.win) + ' 승 (' + WHY[pv.why] + ')' : '';
+        var pv = d.prev, res = pv ? (pv.round + 1) + '라운드 · ' + name(pv.win) + ' 님 승리! (' + WHY[pv.why] + ')' : '';
         if (d.phase === 'pick') {
           var aiWaitNext = LK.solo === 'ai' && d.picker === 'B';
           who = res + '<small>' + sub + ' · ' + (mine(d.picker) ? '다음 라운드의 선공·후공을 고르세요' : aiWaitNext ? '이번 라운드 결과를 확인한 뒤 다음 라운드를 시작하세요' : name(d.picker) + ' 님이 선공·후공을 고르는 중') + away + '</small>';
@@ -1199,7 +1199,13 @@
           if (!S) ctrl += '<button type="button" class="ghost" data-lk="respop">결과 보기</button>';
         }
         if (review && review.show) pf = review.pf;
-        if (pv) below = (review ? reviewHtml(review, true) : '') + '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, -1, false) + '</div>';
+        var winBox = (d.phase === 'pick' && pv)
+          ? ('<div class="lkrwin" role="status"><span class="lkrwin-hd">🏆 ' + (pv.round + 1) + '라운드 종료</span>'
+            + '<div class="lkrwin-who">' + avOf(pv.win, 'sm') + '<b>' + name(pv.win) + ' 님 승리!</b></div>'
+            + '<small class="lkrwin-why">' + e(WHY[pv.why] || '') + ' · 현재 점수 ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + name(other(first)) + '</small>'
+            + '<small class="lkrwin-next">' + (mine(d.picker) ? '다음 라운드의 선공·후공을 선택해 진행하세요.' : aiWaitNext ? '승자를 확인한 뒤 [다음 라운드 진행]을 누르세요.' : (name(d.picker) + ' 님이 다음 라운드 선후공을 고르고 있어요.')) + '</small></div>')
+          : '';
+        if (pv) below = winBox + (review ? reviewHtml(review, true) : '') + '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, -1, false) + '</div>';
       }
       if (review && (d.phase === 'place' || d.phase === 'prove')) below += reviewHtml(review, false);
       if (LK.solo === 'ai') ctrl += '<button type="button" class="ghost" data-lk="tolist">그만하기</button>';
@@ -1510,6 +1516,9 @@
     + '.lkg.draw{touch-action:none;user-select:none;-webkit-user-select:none}'
     + '.lkwait{padding:14px 16px;border:1px solid var(--line);border-radius:4px;background:#1e1c1a;color:var(--sub);display:grid;gap:4px;text-align:center;min-height:110px;align-content:center}'
     + '.lkwait b{font-size:14.5px;color:var(--ink)}.lkwait span{font-size:12.5px;line-height:1.5}'
+    + '.lkrwin{margin:0 0 10px;padding:11px 13px;border:1px solid var(--gold);border-radius:6px;background:linear-gradient(135deg,rgba(236,215,164,.16),#1a1815);display:grid;gap:4px;text-align:center}'
+    + '.lkrwin-hd{font-size:11.5px;font-weight:900;color:var(--gold2)}.lkrwin-who{display:flex;align-items:center;justify-content:center;gap:6px;font:900 17px/1.25 var(--serif);color:#fff}'
+    + '.lkrwin-why{font-size:12.5px;color:var(--ink);font-weight:700}.lkrwin-next{font-size:12px;color:var(--sub)}'
     + '.lkc{position:relative;display:grid;min-width:0;min-height:0;width:100%;height:100%;grid-template:100% / 100%;appearance:none;place-items:center;padding:0;background:transparent;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:inherit}'
     + '.lkc.er{border-right:0}.lkc.eb{border-bottom:0}'
     + '.lkc.blk{background:repeating-linear-gradient(45deg,#1b1b24 0 6px,#34343f 6px 8px);cursor:not-allowed}'

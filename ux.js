@@ -378,16 +378,38 @@
     return st;
   }
 
-  var DAILY_GAMES = ['math', 'link', 'poker', 'cube', 'rect'];
+  var DAILY_POOL = ['math', 'link', 'poker', 'cube', 'rect'];
+  var DAILY_COUNT = 3;
+  var DAILY_META = {
+    math: { id: 'math', short: '수식신호등', name: '오늘의 수식신호등', desc: '단판 · 7칸 4단계 · 전 세계 오늘의 동일 수식 맞히기' },
+    link: { id: 'link', short: '컬러링크', name: '오늘의 컬러링크 퍼즐', desc: '단판 · 7×7 벽 4개 · 오늘의 동일 길잇기 퍼즐 완성' },
+    poker: { id: 'poker', short: '기억포커', name: '오늘의 기억포커', desc: '단판 (1라운드) · AI 보통 · 오늘의 동일 카드 배치 대결' },
+    cube: { id: 'cube', short: '큐브 세기', name: '오늘의 큐브 세기', desc: '단판 (1문제) · 보통 4×4 · 오늘의 동일 3D 큐브 맞히기' },
+    rect: { id: 'rect', short: '네모 세기', name: '오늘의 네모 세기', desc: '단판 (1문제) · 보통 5×5 · 오늘의 동일 네모 개수 맞히기' }
+  };
+  function dailyGamesFor(dateStr) {
+    var ds = dateStr || todayKst();
+    var h = dailySeed('daily-pick', ds) >>> 0;
+    var pool = DAILY_POOL.slice();
+    for (var i = pool.length - 1; i > 0; i--) {
+      h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+      var j = h % (i + 1);
+      var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    var picked = pool.slice(0, DAILY_COUNT);
+    picked.sort(function (a, b) { return DAILY_POOL.indexOf(a) - DAILY_POOL.indexOf(b); });
+    return picked;
+  }
   function getDaily() {
     var d = lsGet(DAILY_KEY, null);
     var today = todayKst();
-    if (!d || typeof d !== 'object') return { today: today, done: {}, streak: 0, best: 0, lastDate: '', total: DAILY_GAMES.length };
+    var games = dailyGamesFor(today);
+    if (!d || typeof d !== 'object') return { today: today, games: games, done: {}, streak: 0, best: 0, lastDate: '', total: games.length };
     var done = d.date === today && d.done && typeof d.done === 'object' ? d.done : {};
     var streak = +d.streak || 0;
     // 어제도 오늘도 완료 기록이 없으면 연속 일수 초기화
     if (d.lastDate && d.lastDate !== today && d.lastDate !== prevDayKst(today)) streak = 0;
-    return { today: today, done: done, streak: streak, best: +d.best || 0, lastDate: d.lastDate || '', total: DAILY_GAMES.length };
+    return { today: today, games: games, done: done, streak: streak, best: +d.best || 0, lastDate: d.lastDate || '', total: games.length };
   }
 
   function markDaily(game, note, dateStr) {
@@ -1345,8 +1367,9 @@
     var db = document.getElementById('dailyBtn');
     if (db) {
       var dl = getDaily();
-      var cnt = DAILY_GAMES.filter(function (id) { return !!dl.done[id]; }).length;
-      var tot = DAILY_GAMES.length;
+      var dList = dl.games || dailyGamesFor(dl.today);
+      var cnt = dList.filter(function (id) { return !!dl.done[id]; }).length;
+      var tot = dList.length;
       db.classList.toggle('done', cnt >= tot);
       db.innerHTML = '<span>오늘의 문제</span>' + (cnt > 0 ? '<em>' + cnt + '/' + tot + '</em>' : '<i class="ux-dot"></i>');
     }
@@ -1430,14 +1453,10 @@
     if (typeof document === 'undefined') return;
     sfx('tap');
     var dl = getDaily();
-    var items = [
-      { id: 'math', name: '오늘의 수식신호등', desc: '7칸 · 4단계 · 전 세계 오늘의 동일 수식 맞히기' },
-      { id: 'link', name: '오늘의 컬러링크 퍼즐', desc: '7×7 · 벽 4개 · 오늘의 동일 길잇기 퍼즐 완성' },
-      { id: 'poker', name: '오늘의 기억포커', desc: '3라운드 · AI 보통 · 오늘의 동일 카드 배치 대결' },
-      { id: 'cube', name: '오늘의 큐브 세기', desc: '보통 4×4 · 3라운드 · 타임어택 (2라운드 이상 정답 시 완료)' },
-      { id: 'rect', name: '오늘의 네모 세기', desc: '보통 5×5 · 3라운드 · 타임어택 (2라운드 이상 정답 시 완료)' }
-    ];
-    var listHtml = items.map(function (it) {
+    var games = dl.games || dailyGamesFor(dl.today);
+    var listHtml = games.map(function (id) {
+      var it = DAILY_META[id];
+      if (!it) return '';
       var done = dl.done[it.id];
       return '<button type="button" class="ux-dcard' + (done ? ' done' : '') + '" data-uxdl="' + it.id + '">'
         + '<span class="ux-dt"><b>' + it.name + (done ? ' <em>완료 · ' + esc(done) + '</em>' : '') + '</b><small>' + it.desc + '</small></span>'
@@ -1445,8 +1464,8 @@
     }).join('');
     var el = ensureModal('uxDailyPop');
     el.innerHTML = '<div class="popin ux-pop" role="dialog" aria-modal="true" aria-label="오늘의 데일리 챌린지">'
-      + '<p class="rttl">오늘의 문제</p>'
-      + '<small>' + esc(dl.today) + ' (KST) · 연속 달성 <b>' + dl.streak + '일</b> (최고 ' + dl.best + '일)</small>'
+      + '<p class="rttl">오늘의 문제 · 3종 단판</p>'
+      + '<small>' + esc(dl.today) + ' (KST) 매일 3게임 로테이션 · 연속 달성 <b>' + dl.streak + '일</b> (최고 ' + dl.best + '일)</small>'
       + '<div class="ux-dlist">' + listHtml + '</div>'
       + '<div class="popacts"><button type="button" class="ghost" data-uxdl="close">닫기</button></div></div>';
     el.onclick = function (e) {
@@ -1713,7 +1732,7 @@
 
   var api = {
     GAMES: GAMES, REACTS: REACTS, PAUSE_MAX_MS: PAUSE_MAX_MS, CHAT_LIMIT: CHAT_LIMIT, CHAT_WINDOW_MS: CHAT_WINDOW_MS, AVATARS: AVATARS,
-    todayKst: todayKst, dailySeed: dailySeed,
+    todayKst: todayKst, dailySeed: dailySeed, DAILY_META: DAILY_META, dailyGamesFor: dailyGamesFor,
     getStats: getStats, recordResult: recordResult,
     getDaily: getDaily, markDaily: markDaily,
     saveGamePrefs: saveGamePrefs, getGamePrefs: getGamePrefs, getRecentSolo: getRecentSolo, describeSolo: describeSolo,

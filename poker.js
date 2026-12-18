@@ -312,7 +312,7 @@
   var P = fresh(), saved = '';
   function on() { return !!A && A.getMode() === 'poker'; }
   var okMax = function (v) { v = +v; return v >= 2 && v <= MAXP && (v | 0) === v ? v : 4; };
-  var okRounds = function (v) { return [3, 5, 7].indexOf(+v) >= 0 ? +v : 5; };
+  var okRounds = function (v) { return [1, 3, 5, 7].indexOf(+v) >= 0 ? +v : 5; };
   var okMem = function (v) { return [15, 20, 30].indexOf(+v) >= 0 ? +v : 20; };
   var okDiff = function (v) { return DIFF[v] ? v : 'normal'; };
   function myAv() { return A && A.myAv ? A.myAv() : (root.SSDUX && root.SSDUX.getAvatar ? root.SSDUX.getAvatar() : 'd01'); }
@@ -678,6 +678,7 @@
     var viewPicks = revH ? revH.picks : d.picks;
     var viewHands = revH ? revH.hands : d.hands;
     var viewBest = revH ? revH.best : d.best;
+    var viewWinners = revH ? revH.winners : (d.winners || []);
     var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranksOf(d.score);
     var revOrd = (d.phase === 'reveal' || d.phase === 'end') ? revealOrder(viewRound, seats.length, viewPicks) : [];
     var revDone = d.phase !== 'reveal' || P.revStep >= revOrd.length;
@@ -763,9 +764,16 @@
             + (nextEv ? '<small>다음 차례: <b>' + nm(nextEv.seat) + '</b> 님의 ' + (nextEv.slot + 1) + '번째 카드</small>' : '') + '</div>';
         }
       } else if (d.phase === 'reveal') {
-        who = (d.round + 1) + '/' + d.rounds + '라운드<small id="pkSc">'
-          + seats.map(function (s, i) { return '<span style="display:inline-block">' + nm(i) + ' <b>' + d.score[i] + '</b></span>'; }).join(' : ') + '</small>';
+        var rw = viewWinners;
+        var rwNames = rw.map(nm).join(', ');
+        var rwHand = rw.length && viewHands[rw[0]] ? viewHands[rw[0]] : null;
+        var isTieR = rw.length > 1;
+        who = (d.round + 1) + '/' + d.rounds + '라운드 · ' + (rw.length ? (rwNames + (isTieR ? ' 공동 승리!' : ' 님 승리!')) : '결과 공개')
+          + '<small id="pkSc">' + seats.map(function (s, i) { return '<span style="display:inline-block">' + nm(i) + ' <b>' + d.score[i] + '</b></span>'; }).join(' : ') + '</small>';
         sc = '';
+        roleBox = '<div class="pkrole rev win"><span class="pkrb">' + (isTieR ? '🤝 ' : '🏆 ') + (d.round + 1) + '라운드 결과</span>'
+          + '<strong>' + (rw.length ? (rwNames + (isTieR ? ' 님 공동 승리!' : ' 님 승리!') + ' (+1점)') : '라운드 종료') + '</strong>'
+          + '<small>' + (rwHand ? ('승리 족보: <b>' + rwHand.name + '</b>' + (rwHand.detail ? ' (' + rwHand.detail + ')' : '') + ' · ') : '') + '아래 버튼을 눌러 다음으로 넘어가세요.</small></div>';
       } else {
         var top = []; rk.forEach(function (r, i) { if (r === 1) top.push(nm(i)); });
         who = (d.alone ? '게임 끝 (다른 사람이 모두 나감)' : '게임 끝 · ' + top.join(', ') + ' 님 우승!')
@@ -793,8 +801,10 @@
           : '오픈 대기 중';
         var handHtml = bothOpen ? ('<strong class="pkrh">' + x.h.name + ' <small>' + x.h.detail + '</small></strong>')
           : ('<strong class="pkrh wait">' + (op[0] ? '1/2 오픈' : '대기 중') + '</strong>');
-        return '<div class="pkrrow' + (isTurn ? ' active' : '') + (x.i === me ? ' me' : '') + '">'
-          + '<div class="pkr-top"><span class="pkrn">' + avTag(x.a, x.n, 'xs') + ' ' + (isTurn ? '▶ ' : '') + e(x.n) + '</span>' + handHtml + '</div>'
+        var isRowWin = revDone && viewWinners.indexOf(x.i) >= 0;
+        var winTag = isRowWin ? '<em class="pkwb">🏆 승리</em>' : '';
+        return '<div class="pkrrow' + (isTurn ? ' active' : '') + (isRowWin ? ' win' : '') + (x.i === me ? ' me' : '') + '">'
+          + '<div class="pkr-top"><span class="pkrn">' + avTag(x.a, x.n, 'xs') + ' ' + (isTurn ? '▶ ' : '') + e(x.n) + winTag + '</span>' + handHtml + '</div>'
           + '<div class="pkr-bot">' + mc1 + mc2 + '<small class="pkrpos">' + posTxt + '</small></div>'
           + '</div>';
       }).join('') + '</div>';
@@ -865,7 +875,7 @@
         A.showResult({
           key: 'pkend-' + (P.code || 'solo') + '-' + P.epoch + '-' + P.seed,
           title: d.alone ? '게임 끝 (다른 사람이 모두 나감)' : (P.dailyDate && outcome === 'win' ? '📅 오늘의 기억포커 우승!' : (topRaw.join(', ') + ' 님 우승!')),
-          sub: '기억포커 최종 순위 (' + P.rounds + '라운드)',
+          sub: P.rounds === 1 ? '기억포커 단판 결과 (1라운드)' : ('기억포커 최종 순위 (' + P.rounds + '라운드)'),
           list: listHtml,
           stat: outcome ? { game: 'poker', outcome: outcome, diff: P.solo === 'ai' ? P.diff : '', daily: !!P.dailyDate, dailyDate: P.dailyDate, dailyNote: (me >= 0 ? d.score[me] + '승' : '완료') } : null,
           shareText: pkShare,
@@ -976,7 +986,7 @@
     + '.pkp small{color:var(--sub);font-size:11px}.pkp small.ok{position:absolute;top:-5px;right:-3px;background:#123c2d;color:#7fe0b3;border-radius:50%;width:14px;line-height:14px}'
     + '.pkp.me{border-color:var(--gold)}.pkp.away{opacity:.5}'
     + '.pkrole{max-width:560px;min-height:72px;align-content:center;margin:0 auto 10px;padding:10px 13px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:6px;background:var(--panel2);text-align:left;display:grid;gap:3px}'
-    + '.pkrole.rev{border-left-color:var(--gold2)}.pkrole.wait{border-left-color:#6b665c}'
+    + '.pkrole.rev{border-left-color:var(--gold2)}.pkrole.rev.win{border-color:var(--gold);background:linear-gradient(135deg,rgba(236,215,164,.16),var(--panel2))}.pkrole.wait{border-left-color:#6b665c}'
     + '.pkrb{font-size:11px;font-weight:900;color:var(--gold2)}'
     + '.pkrole strong{font:900 16px/1.3 var(--serif);color:var(--ink)}.pkrole small{font-size:12.5px;color:var(--sub);line-height:1.45}.pkrole small b{color:var(--gold2)}'
     + '.pkcomm{max-width:560px;margin:0 auto 12px;padding:12px;border:1px solid var(--gold);border-radius:8px;background:linear-gradient(180deg,#171510,#111117);display:grid;gap:8px;justify-items:center}'
@@ -1011,7 +1021,8 @@
     + '.pktag.me{background:var(--g);color:#082016;border-color:var(--g)}'
     + '.pkres{max-width:560px;margin:0 auto 12px;display:grid;gap:7px}'
     + '.pkrrow{display:grid;gap:7px;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:#101016;text-align:left}'
-    + '.pkrrow.active{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2)}.pkrrow.me{border-left:4px solid var(--g)}'
+    + '.pkrrow.active{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2)}.pkrrow.win{border-color:var(--gold);background:linear-gradient(135deg,rgba(212,166,74,.14),#101016)}.pkrrow.me{border-left:4px solid var(--g)}'
+    + '.pkwb{font-style:normal;font-size:11px;font-weight:900;padding:1px 7px;border-radius:99px;background:rgba(212,166,74,.2);color:var(--gold2);margin-left:4px}'
     + '.pkr-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}'
     + '.pkrn{display:inline-flex;align-items:center;gap:4px;font-size:15px;font-weight:900;color:var(--ink)}'
     + '.pkrh{color:var(--gold2);font:900 15px/1.2 var(--serif);text-align:right}.pkrh small{font:400 12px/1.2 sans-serif;color:var(--sub);margin-left:4px}.pkrh.wait{color:var(--sub);font:700 12px/1.2 sans-serif}'

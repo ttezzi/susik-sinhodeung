@@ -173,5 +173,18 @@ ok('revealOrder: 2인 1라운드는 A1→B1→A2→B2 순으로 번갈아 오픈
 ok('revealOrder: 2인 2라운드는 선공이 교대되어 B1→A1→B2→A2 순으로 오픈한다', o2r1 === '1:0:2,0:0:1,1:1:9,0:1:5', o2r1);
 ok('revealOrder: 3인 2라운드는 B→C→A 순으로 1장씩 2바퀴 오픈한다', o3r1 === '1:0,2:0,0:0,1:1,2:1,0:1', o3r1);
 
+// 8. 단판(1라운드) replay 흐름 (reveal 승자 확인 후 즉시 end)
+const sA = R.newRec(), sB = R.newRec();
+sA.m['0'] = 1; sB.m['0'] = 1;
+const dlS = R.dealRound(88, 0);
+const optS = R.bestChoice(dlS.grid, dlS.board);
+sA.p['0'] = optS.pair;
+sB.p['0'] = [optS.pair[0] === 0 ? 1 : 0, optS.pair[1] === 15 ? 14 : 15];
+let sSt = R.replay(88, 1, 2, [sA, sB], [false, false]);
+ok('단판(1라운드) replay: 선택 완료 시 승자 공개(reveal) 단계를 거친다', sSt.phase === 'reveal' && sSt.winners.includes(0));
+sA.n['0'] = 2;
+sSt = R.replay(88, 1, 2, [sA, sB], [false, false]);
+ok('단판(1라운드) replay: 결과 확인 후 즉시 종료(end) 단계로 이동한다', sSt.phase === 'end' && sSt.history.length === 1 && sSt.score[0] === 1);
+
 console.log(`기억포커 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
