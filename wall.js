@@ -22,7 +22,7 @@
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
   }
-  function inBounds(r, c) { return r >= 0 && r < N && c >= 0 && c < N; }
+  function inBounds(r, c) { return (r | 0) === r && (c | 0) === c && r >= 0 && r < N && c >= 0 && c < N; }
   function cellKey(r, c) { return r * N + c; }
   function coordLabel(r, c) { return COLS[c] + (r + 1); }
 
@@ -464,11 +464,14 @@
     if (scoreA !== scoreB) return scoreA - scoreB;
     return roomA - roomB;
   }
-  function ranksOf(score, maxRoom) {
+  // out[i] 가 참이면(중간에 나감) 순위에서 빼고 0
+  function ranksOf(score, maxRoom, out) {
+    out = out || [];
     return score.map(function (v, i) {
+      if (out[i]) return 0;
       var rk = 1;
       for (var j = 0; j < score.length; j++) {
-        if (compareScores(score[j], maxRoom[j], v, maxRoom[i]) > 0) rk++;
+        if (!out[j] && compareScores(score[j], maxRoom[j], v, maxRoom[i]) > 0) rk++;
       }
       return rk;
     });
@@ -664,12 +667,13 @@
     return { s: obj(r.s), m: obj(r.m) };
   }
 
+  /* left[i]: 나간 사람. 이미 둔 수는 그대로 쓰고, 꼭 필요한 수가 없을 때만 건너뛰며 dropped 로 표시한다(승자·순위에서 빠짐) */
   function replay(seed, n, recs, left) {
     n = n === 3 ? 3 : 2;
     left = left || [];
-    var R = [], i, alive = [];
+    var R = [], i, alive = [], dropped = [];
     for (i = 0; i < n; i++) {
-      R.push(cleanRec(recs[i]));
+      R.push(cleanRec(recs[i])); dropped.push(false);
       if (!left[i]) alive.push(i);
     }
     var st = initState(seed, n);
@@ -680,13 +684,20 @@
       setupStep: 0, setupTotal: st.setupPlan.length, fixedType: st.setupPlan[0].fixedType,
       remTypes: [], breakOnly: false,
       turn: 0, score: reg.score, maxRoom: reg.maxRoom,
-      winners: [], alone: false, history: []
+      winners: [], alone: false, dropped: dropped, history: []
     };
-    if (alive.length < 2) {
-      base.phase = 'end'; base.alone = true;
-      base.winners = alive.length === 1 ? [alive[0]] : [];
-      return base;
-    }
+    // 남은 사람이 한 명 이하인데 누군가를 기다려야 하면 거기서 끝낸다
+    var alone = function () {
+      var rg = analyzeRegions(st);
+      return {
+        n: n, state: st, reg: rg,
+        phase: 'end', mover: -1,
+        setupStep: st.setupIdx, setupTotal: st.setupPlan.length,
+        fixedType: '', remTypes: [], breakOnly: false,
+        turn: st.turnIdx, score: rg.score, maxRoom: rg.maxRoom,
+        winners: alive.slice(), alone: true, dropped: dropped.map(function (_, k) { return !!left[k]; }), history: base.history
+      };
+    };
 
     // 1. 초기 말 배치 단계 (setup)
     while (st.setupIdx < st.setupPlan.length) {
@@ -695,44 +706,25 @@
       var rem = remainingTypes(st, seat);
       var key = String(st.setupIdx);
       var mv = R[seat].s[key];
-      if (!mv || typeof mv !== 'object') {
-        // 나간 플레이어 차례라면 빈 칸에 결정론 자동 배치해 남은 사람끼리 계속 진행
-        if (left[seat]) {
-          var occL = occupiedMap(st.pieces), autoPlaced = false;
-          for (var ar = 0; ar < N && !autoPlaced; ar++) {
-            for (var ac = 0; ac < N && !autoPlaced; ac++) {
-              if (!occL[cellKey(ar, ac)]) {
-                var at = stepInfo.fixedType || rem[0] || 'sq';
-                st.pieces.push({ id: st.pieces.length, owner: seat, type: at, r: ar, c: ac });
-                st.lastAction = { seat: seat, setup: true, r: ar, c: ac, t: at };
-                st.setupIdx++; autoPlaced = true;
-              }
-            }
-          }
-          continue;
-        }
-        reg = analyzeRegions(st);
-        return {
-          n: n, state: st, reg: reg,
-          phase: 'setup', mover: seat,
-          setupStep: st.setupIdx, setupTotal: st.setupPlan.length,
-          fixedType: stepInfo.fixedType, remTypes: rem, breakOnly: false,
-          turn: 0, score: reg.score, maxRoom: reg.maxRoom,
-          winners: [], alone: false, history: base.history
-        };
-      }
-      var r = +mv.r, c = +mv.c, t = stepInfo.fixedType || (mv.t === 'ci' ? 'ci' : 'sq');
-      var occ = occupiedMap(st.pieces);
+      var occ = occupiedMap(st.pieces), r = -1, c = -1, t = stepInfo.fixedType || rem[0] || 'sq';
+      if (mv && typeof mv === 'object') { r = +mv.r; c = +mv.c; t = stepInfo.fixedType || (mv.t === 'ci' ? 'ci' : 'sq'); }
       if (!inBounds(r, c) || occ[cellKey(r, c)] || (!stepInfo.fixedType && rem.indexOf(t) < 0)) {
-        reg = analyzeRegions(st);
-        return {
-          n: n, state: st, reg: reg,
-          phase: 'setup', mover: seat,
-          setupStep: st.setupIdx, setupTotal: st.setupPlan.length,
-          fixedType: stepInfo.fixedType, remTypes: rem, breakOnly: false,
-          turn: 0, score: reg.score, maxRoom: reg.maxRoom,
-          winners: [], alone: false, history: base.history
-        };
+        if (alive.length < 2) return alone();
+        if (!left[seat]) {
+          reg = analyzeRegions(st);
+          return {
+            n: n, state: st, reg: reg,
+            phase: 'setup', mover: seat,
+            setupStep: st.setupIdx, setupTotal: st.setupPlan.length,
+            fixedType: stepInfo.fixedType, remTypes: rem, breakOnly: false,
+            turn: 0, score: reg.score, maxRoom: reg.maxRoom,
+            winners: [], alone: false, dropped: dropped, history: base.history
+          };
+        }
+        // 나간 사람 차례면 첫 빈 칸에 자동으로 놓고 남은 사람끼리 계속한다
+        dropped[seat] = true;
+        t = stepInfo.fixedType || rem[0] || 'sq';
+        for (var ar = 0; ar < N * N; ar++) if (!occ[ar]) { r = (ar / N) | 0; c = ar % N; break; }
       }
       st.pieces.push({ id: st.pieces.length, owner: seat, type: t, r: r, c: c });
       st.lastAction = { seat: seat, setup: true, r: r, c: c, t: t };
@@ -741,6 +733,7 @@
     }
 
     // 2. 본 게임 (이동 + 벽 설치)
+    var validAt = function (s, brk) { var m = R[s].m[String(st.turnIdx)]; return !!m && isValidMove(st, s, m, brk); };
     var maxTurns = 180; // 이론상 84개 벽 + 최대 3개 벽 부수기 = 최대 ~87수, 안전 상한 180
     for (var guard = 0; guard < maxTurns; guard++) {
       reg = analyzeRegions(st);
@@ -752,8 +745,9 @@
         for (var k = 0; k < n; k++) {
           var pos = (st.orderPos + k) % n;
           var sCand = st.order[pos];
-          if (left[sCand]) continue;
           if (breakOutMoves(st, sCand, reg).length > 0) {
+            // 벽 부수기는 안 해도 되는 선택이라, 나간 사람은 포기한 것으로 보고 순위에는 남긴다
+            if (left[sCand] && !validAt(sCand, true)) continue;
             activeSeat = sCand;
             st.orderPos = pos;
             breakOnly = true;
@@ -766,8 +760,11 @@
         for (var k2 = 0; k2 < n; k2++) {
           var pos2 = (st.orderPos + k2) % n;
           var sCand2 = st.order[pos2];
-          if (left[sCand2]) continue;
           if (legalMoves(st, sCand2, true).length > 0) {
+            if (left[sCand2] && !validAt(sCand2, false)) {
+              if (alive.length < 2) return alone();
+              dropped[sCand2] = true; continue;
+            }
             activeSeat = sCand2;
             st.orderPos = pos2;
             break;
@@ -779,13 +776,14 @@
       var tKey = String(st.turnIdx);
       var pmv = R[activeSeat].m[tKey];
       if (!pmv || !isValidMove(st, activeSeat, pmv, breakOnly)) {
+        if (alive.length < 2) return alone();
         return {
           n: n, state: st, reg: reg,
           phase: 'play', mover: activeSeat,
           setupStep: st.setupPlan.length, setupTotal: st.setupPlan.length,
           fixedType: '', remTypes: [], breakOnly: breakOnly,
           turn: st.turnIdx, score: reg.score, maxRoom: reg.maxRoom,
-          winners: [], alone: false, history: base.history
+          winners: [], alone: false, dropped: dropped, history: base.history
         };
       }
       var nextSt = applyMove(st, activeSeat, pmv);
@@ -797,7 +795,7 @@
 
     // 3. 종국 판정
     reg = analyzeRegions(st);
-    var rks = ranksOf(reg.score, reg.maxRoom);
+    var rks = ranksOf(reg.score, reg.maxRoom, dropped);
     var winners = [];
     for (i = 0; i < n; i++) if (rks[i] === 1) winners.push(i);
     return {
@@ -806,7 +804,7 @@
       setupStep: st.setupPlan.length, setupTotal: st.setupPlan.length,
       fixedType: '', remTypes: [], breakOnly: false,
       turn: st.turnIdx, score: reg.score, maxRoom: reg.maxRoom,
-      winners: winners, alone: false, history: base.history
+      winners: winners, alone: false, dropped: dropped, history: base.history
     };
   }
 
@@ -834,7 +832,7 @@
       R: null, unsub: null, role: '', code: '', rn: '', ph: '', made: false, status: '',
       pid: '', name: '', hostPid: '', lockCode: '', hostQ: null, left: false, last: '',
       max: 2, lim: 2, epoch: 0, go: -1, seed: 1,
-      ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {},
+      ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {}, lost: {}, dim: {},
       selPiece: -1, dest: null, brkMode: false, brkChoices: null, setupType: 'sq',
       gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: [], aiT: null,
       cntKey: '', cntStep: 0, cntT: null, popT: null, popReady: false, rplStep: -1
@@ -853,8 +851,11 @@
   function bump() { W.rec.v = (W.rec.v || 0) + 1; }
   function peersNow() { return W.R ? W.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'wl' && q.code === W.code; }).map(function (p) { return p.presence; }) : []; }
   function recOf(pid) { if (pid === W.pid) return W.rec; var c = W.cache[pid]; return c && c.ep === W.epoch ? c.rec : {}; }
-  function awayFor(pid) { return pid === W.pid ? 0 : Date.now() - (W.seen[pid] || 0); }
-  var isAway = function (pid) { return !W.solo && awayFor(pid) > 16000; };
+  // 네트워크·세션에서 온 기록은 이 모양으로 바꿔 쓴다
+  function recIn(r) { r = obj(r); var c = cleanRec(r); c.v = +r.v || 0; return c; }
+  function lostIn(x) { var o = {}; x = obj(x); Object.keys(x).forEach(function (p) { o[p] = recIn(x[p]); }); return o; }
+  function awayFor(pid) { return W.R ? root.SSDRoom.seats.away(W, pid) : 0; }
+  var isAway = function (pid) { return !W.solo && awayFor(pid) > 4000; };
   function turnMs() { return +window.__wlLimitMs || W.lim * 60000; }
 
   function view() {
@@ -878,11 +879,12 @@
     var seats = W.seats, recs = [], left = [], me = -1;
     seats.forEach(function (s, i) {
       if (s.p === W.pid && W.role !== 'S') me = i;
-      recs.push(recOf(s.p));
-      left.push(s.p !== W.pid && !!(W.cache[s.p] && W.cache[s.p].left));
+      recs.push(W.lost[s.p] || recOf(s.p));
+      left.push(!!W.lost[s.p]);
     });
-    var d = replay(W.seed, seats.length, recs, left);
-    d.seats = seats; d.left = left; d.me = me;
+    var d = replay(W.seed, seats.length, recs, left), dl = d.phase !== 'end' && root.SSDRoom.seats.dimmed(W, left);
+    if (dl) { left = dl; d = replay(W.seed, seats.length, recs, left); }
+    d.seats = seats; d.left = left; d.me = me; d.dim = !!dl;
     return d;
   }
 
@@ -890,12 +892,12 @@
     if (!W.R) return;
     var pr = { g: 'wl', code: W.code, role: 'S' };
     if (W.role !== 'S') {
-      pr = { g: 'wl', code: W.code, role: W.role, name: W.name, av: myAv(), pid: W.pid, ph: W.ph || '', left: W.left, ep: W.epoch, rec: W.rec, seats: inGame() ? W.seats : null };
-      if (W.role === 'A') { pr.rn = W.rn; pr.max = W.max; pr.lim = W.lim; pr.seed = W.seed; pr.ok = W.ok; pr.go = W.go; }
+      pr = { g: 'wl', code: W.code, role: W.role, name: W.name, av: myAv(), pid: W.pid, ph: W.ph || '', left: W.left, ep: W.epoch, rec: W.rec, seats: inGame() ? W.seats : null, lost: inGame() ? W.lost : null, rn: W.rn, max: W.max, lim: W.lim, seed: W.seed };
+      if (W.role === 'A') { pr.ok = W.ok; pr.go = W.go; }
     }
     var js = JSON.stringify(pr);
     if (js !== W.last) { W.last = js; W.R.presence(JSON.parse(js)).catch(function () { W.last = ''; }); }
-    if (W.role !== 'S') try { save(JSON.stringify({ code: W.code, role: W.role, made: W.made, rn: W.rn, ph: W.ph, max: W.max, lim: W.lim, seed: W.seed, name: W.name, pid: W.pid, hostPid: W.hostPid, epoch: W.epoch, go: W.go, ok: W.ok, seats: W.seats, seatsEp: W.seatsEp, rec: W.rec, cache: W.cache, gKey: W.gKey, gAt: W.gAt })); } catch (e) {}
+    if (W.role !== 'S') try { save(JSON.stringify({ code: W.code, role: W.role, made: W.made, rn: W.rn, ph: W.ph, max: W.max, lim: W.lim, seed: W.seed, name: W.name, pid: W.pid, hostPid: W.hostPid, epoch: W.epoch, go: W.go, ok: W.ok, seats: W.seats, seatsEp: W.seatsEp, rec: W.rec, cache: W.cache, lost: W.lost, gKey: W.gKey, gAt: W.gAt })); } catch (e) {}
   }
   function save(js) { if (js === saved) return; saved = js; sessionStorage.setItem('ssd-wl', js); }
   function readSession() { try { return JSON.parse(sessionStorage.getItem('ssd-wl') || 'null'); } catch (e) { return null; } }
@@ -912,19 +914,16 @@
     W.epoch = +s.epoch || 0; W.go = typeof s.go === 'number' ? s.go : -1; W.ok = seatList(s.ok);
     W.seats = s.seats ? seatList(s.seats) : null; W.seatsEp = typeof s.seatsEp === 'number' ? s.seatsEp : -1;
     var r = obj(s.rec), c = cleanRec(r); W.rec = { v: +r.v || 0, s: c.s, m: c.m };
-    W.cache = obj(s.cache); W.gKey = typeof s.gKey === 'string' ? s.gKey : ''; W.gAt = +s.gAt || 0;
-    var nowR = Date.now();
-    W.ok.forEach(function (x) { if (x.p !== W.pid) W.seen[x.p] = nowR; });
-    if (W.seats) W.seats.forEach(function (x) { if (x.p !== W.pid) W.seen[x.p] = nowR; });
+    W.cache = obj(s.cache); W.lost = lostIn(s.lost); W.gKey = typeof s.gKey === 'string' ? s.gKey : ''; W.gAt = +s.gAt || 0;
   }
   function reset(ep) {
-    W.epoch = ep; W.seats = null; W.seatsEp = -1; W.rec = newRec();
+    W.epoch = ep; W.lost = {}; W.seats = null; W.seatsEp = -1; W.rec = newRec();
     W.selPiece = -1; W.dest = null; W.brkMode = false; W.brkChoices = null; W.setupType = 'sq';
     W.gKey = ''; W.gAt = 0; W.seed = ((Math.random() * 1e9) | 0) + 1;
   }
   function elapsed() { return W.gAt ? Date.now() - W.gAt : 0; }
-  function msLeft() { var d = view(); return (d.phase === 'setup' || d.phase === 'play') ? Math.max(0, turnMs() - elapsed()) : 0; }
-  function leftFrac() { var d = view(); return (d.phase === 'setup' || d.phase === 'play') ? msLeft() / turnMs() : 1; }
+  function msLeft(d) { d = d || view(); return (d.phase === 'setup' || d.phase === 'play') ? Math.max(0, turnMs() - elapsed()) : 0; }
+  function leftFrac(d) { d = d || view(); return (d.phase === 'setup' || d.phase === 'play') ? msLeft(d) / turnMs() : 1; }
 
   function clearSel() { W.selPiece = -1; W.dest = null; W.brkMode = false; W.brkChoices = null; }
   function clearCountTimer() {
@@ -997,7 +996,8 @@
         A.say('내 차례! 말을 움직인 뒤 칸막이를 세우세요');
       }
     } else if (d.phase === 'end' && was) {
-      if (d.alone) A.say('다른 사람이 나가서 게임이 끝났어요', 'win');
+      if (d.alone && d.left[d.me]) A.say('연결이 끊겨 이번 판에서 빠졌어요', 'bad');
+      else if (d.alone) A.say('다른 사람이 나가서 게임이 끝났어요', 'win');
       else if (d.me >= 0 && d.winners.indexOf(d.me) >= 0) A.say(d.winners.length > 1 ? '공동 우승! 바둑처럼 집을 세어 비교해요' : '승리! 바둑처럼 집을 세어 땅 크기를 비교해요', 'win');
       else A.say('게임 종료! 바둑처럼 집을 세어 땅 크기를 비교해요');
     }
@@ -1047,13 +1047,13 @@
   }
 
   function tick() {
-    if (!on() || !W.R) return;
-    var now = Date.now(), ps = peersNow(), host = null, best = null;
+    if (!on() || !W.R || W.left) return;
+    var ps = peersNow(), host = null, best = null;
+    root.SSDRoom.seats.hear(W, ps);
     ps.forEach(function (q) {
       if (q.role === 'S' || typeof q.pid !== 'string' || !q.pid || q.pid === W.pid) return;
-      W.seen[q.pid] = now;
       var c = W.cache[q.pid], ep = +q.ep || 0, v = +(q.rec && q.rec.v) || 0;
-      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) W.cache[q.pid] = { ep: ep, v: v, rec: obj(q.rec), name: String(q.name || '').slice(0, 8), left: !!((c && c.left) || q.left) };
+      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) W.cache[q.pid] = { ep: ep, v: v, rec: recIn(q.rec), name: String(q.name || '').slice(0, 8), left: !!(q.left || (c && c.left && c.ep === ep)) };
       else if (q.left) c.left = true;
       if (q.role === 'A' && (!W.hostPid || W.hostPid === q.pid) && (!host || ep >= (+host.ep || 0))) host = q;
       if (q.seats && (!best || ep > (+best.ep || 0))) best = q;
@@ -1086,24 +1086,41 @@
       var src = host || best;
       if (src) {
         var ep = +src.ep || 0;
-        if (host) { W.hostQ = host; W.hostPid = host.pid; if (typeof host.rn === 'string') W.rn = host.rn.slice(0, 14); W.max = okMax(host.max); W.lim = okLim(host.lim); W.seed = +host.seed || 1; }
+        if (host) { W.hostQ = host; W.hostPid = host.pid; if (typeof host.rn === 'string') W.rn = host.rn.slice(0, 14); }
+        // 옛 버전 손님은 판 정보를 올리지 않으므로 있을 때만 받는다
+        if (+src.seed) { W.max = okMax(src.max); W.lim = okLim(src.lim); W.seed = +src.seed; }
         if (ep >= W.epoch) {
+          if (ep !== W.epoch) W.lost = {};
           var ss = host ? (host.go === ep ? seatList(host.seats) : null) : seatList(src.seats);
           W.epoch = ep; W.seats = ss && ss.length >= 2 ? ss : null; W.seatsEp = W.seats ? ep : -1;
         }
       }
     }
+    // 끝난 판은 누가 나가도 그대로 둔다
+    var dv = inGame() ? view() : null;
+    if (dv && (dv.phase !== 'end' || dv.dim)) root.SSDRoom.seats.learn(W, ps, recIn);
     commit();
   }
 
   setInterval(function () {
-    if (!on()) return;
+    if (!on() || W.left) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
-    A.setGauge('wlGauge', leftFrac(), msLeft());
-    var el = $('wlLeft'); if (el) el.textContent = A.dclock(msLeft());
+    if (W.R) root.SSDRoom.seats.hear(W, peersNow());
+    if (W.R && W.role === 'B' && !inGame()) {
+      // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
+      var bye = !W.hostPid ? (W.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+        : awayFor(W.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
+      if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
+    }
+    // 판 전체를 다시 재생하는 비싼 계산이라 한 번만 해서 아래에서 나눠 쓴다
+    var d = view(), me = d.me;
+    // 게임 중에 3분 넘게 소식이 없는 사람은 이번 판에서 뺀다
+    if (W.R && W.role !== 'S' && inGame() && d.phase !== 'end' && root.SSDRoom.seats.expire(W, AWAY_MS, recOf)) { commit(); return; }
+    if (W.R && inGame() && root.SSDRoom.seats.dim(W, AWAY_MS)) { commit(); return; }
+    A.setGauge('wlGauge', leftFrac(d), msLeft(d));
+    var el = $('wlLeft'); if (el) el.textContent = A.dclock(msLeft(d));
     if (W.role === 'S' || (!W.R && !W.solo) || (!W.solo && !inGame()) || !W.gAt) return;
     if (!W.solo && W.role === 'A' && W.go !== W.epoch) return;
-    var d = view(), me = d.me;
     if (me < 0 || d.mover !== me || (d.phase !== 'setup' && d.phase !== 'play')) return;
     if (elapsed() >= turnMs()) {
       if (d.phase === 'setup') {
@@ -1218,13 +1235,13 @@
   }
 
   function scoreBarHtml(d, liveCounts, counting) {
-    var st = d.state, rks = ranksOf(d.score, d.maxRoom);
+    var st = d.state, rks = ranksOf(d.score, d.maxRoom, d.dropped);
     return '<div class="wlsc">' + d.seats.map(function (s, i) {
       var isTurn = (d.phase === 'setup' || d.phase === 'play') && d.mover === i;
       var shownScore = counting ? liveCounts[i] : d.score[i];
       var cls = 'wlp' + (i === d.me ? ' me' : '') + (isTurn ? ' turn' : '') + (d.phase === 'end' && !counting && d.winners.indexOf(i) >= 0 ? ' win' : '') + ((d.left[i] || isAway(s.p)) ? ' away' : '');
       var brkTag = st.n === 3 ? ('<span class="wlbrk' + (st.breaksLeft[i] > 0 ? '' : ' used') + '" title="벽 부수기">' + (st.breaksLeft[i] > 0 ? '💥1' : '💥0') + '</span>') : '';
-      var sub = d.left[i] ? '<small>나감</small>' : isAway(s.p) ? '<small>자리 비움</small>' : (d.phase === 'end' ? (counting ? '<small class="now">집 세는 중…</small>' : '<small class="ok">' + rks[i] + '위 · 최대 ' + d.maxRoom[i] + '집</small>') : (isTurn ? '<small class="now">차례</small>' : '<small>최대 ' + d.maxRoom[i] + '집</small>'));
+      var sub = d.left[i] ? '<small>나감</small>' : isAway(s.p) ? '<small>자리 비움</small>' : (d.phase === 'end' ? (counting ? '<small class="now">집 세는 중…</small>' : '<small class="ok">' + (rks[i] ? rks[i] + '위 · ' : '') + '최대 ' + d.maxRoom[i] + '집</small>') : (isTurn ? '<small class="now">차례</small>' : '<small>최대 ' + d.maxRoom[i] + '집</small>'));
       return '<span class="' + cls + '"><i class="wldot" style="background:' + PCOLORS[i] + '"></i>' + avTag(s.a, s.n, 'xs') + A.esc(s.n) + ' <b>' + shownScore + '집</b>' + brkTag + ' ' + sub + '</span>';
     }).join('') + '</div>';
   }
@@ -1236,7 +1253,7 @@
     for (var s = 0; s < d.n; s++) liveCounts.push(0);
     for (var k = 0; k < shownStep && k < ct.seq.length; k++) liveCounts[ct.seq[k].owner]++;
     var curEntry = counting && shownStep > 0 ? ct.seq[shownStep - 1] : null;
-    var rks = ranksOf(d.score, d.maxRoom);
+    var rks = ranksOf(d.score, d.maxRoom, d.dropped);
 
     // 49칸 비율 비교 막대
     var segs = [];
@@ -1258,7 +1275,7 @@
     var ord = d.seats.map(function (seatObj, i) {
       return { i: i, n: seatObj.n, sc: d.score[i], live: liveCounts[i], mr: d.maxRoom[i], rk: rks[i], rooms: ct.roomsBySeat[i] || [] };
     });
-    if (!counting) ord.sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
+    if (!counting) ord.sort(function (a, b) { return (a.rk || 99) - (b.rk || 99) || a.i - b.i; });
 
     var rowsHtml = ord.map(function (x) {
       var val = counting ? x.live : x.sc;
@@ -1268,7 +1285,7 @@
             return '<span class="wlrm' + (idx === 0 ? ' big' : '') + '">' + (idx === 0 ? '최대 방 ' : '방 ') + rm.size + '집</span>';
           }).join('')
         : (counting ? '<span class="wlrm">계집 중…</span>' : '<span class="wlrm">확정 집 없음</span>');
-      var badge = !counting ? (x.rk === 1 ? '👑 1위' : (x.rk + '위')) : (curEntry && curEntry.owner === x.i ? '▶ 세는 중' : '대기');
+      var badge = !counting ? (x.rk === 1 ? '👑 1위' : x.rk ? x.rk + '위' : '나감') : (curEntry && curEntry.owner === x.i ? '▶ 세는 중' : '대기');
       return '<div class="wlcmprow' + (!counting && x.rk === 1 ? ' win' : '') + (x.i === d.me ? ' me' : '') + '">'
         + '<div class="wlcmptop"><span class="wlcmpn"><i class="wldot" style="background:' + PCOLORS[x.i] + '"></i><b>' + badge + '</b> ' + A.esc(x.n) + '</span>'
         + '<strong class="wlcmptot" style="color:' + PCOLORS[x.i] + '">' + val + '집 <small>(' + Math.round(val / totalCells * 100) + '%)</small></strong></div>'
@@ -1278,7 +1295,7 @@
 
     // 승패 차이 요약
     var diffNote = '';
-    if (!counting && !d.alone && ord.length >= 2) {
+    if (!counting && !d.alone && ord[1].rk) {
       var top = ord[0], sec = ord[1];
       if (d.winners.length > 1) {
         diffNote = '총 ' + top.sc + '집 · 최대 단일 영역 ' + top.mr + '집까지 완전 동률로 공동 우승입니다!';
@@ -1463,7 +1480,7 @@
     if (!on()) return;
     var d = view(), st = d.state;
     var who = '', board = '', ctrl = '', info = '';
-    if (d.phase !== 'end' && A.showResult) A.showResult(null);
+    if (A.showResult && (W.role === 'S' || d.phase !== 'end' || !W.popReady)) A.showResult(null);
 
     if (d.phase === 'connecting' || d.phase === 'noroom' || d.phase === 'wait' || d.phase === 'full') {
       var msg = d.phase === 'connecting' ? '연결하는 중…' : d.phase === 'noroom' ? '연결할 수 없어요' : d.phase === 'full' ? '이미 가득 찬 방이에요' : '방장을 기다리는 중…';
@@ -1494,6 +1511,7 @@
     }
 
     var myTurn = d.me >= 0 && d.mover === d.me;
+    var meOut = d.me >= 0 && !!d.left[d.me];
     var moverName = d.mover >= 0 && d.seats[d.mover] ? d.seats[d.mover].n : '';
     var topBadge = W.solo === 'ai' ? ('벽바둑 · AI 대전 (' + DIFF[W.diff] + ')') : (A.esc(W.rn || '벽바둑') + (W.role === 'S' ? ' · 관전' : ''));
 
@@ -1539,11 +1557,11 @@
           banner = '<div class="wlrole my"><span class="wlrb">내 차례</span><strong>움직일 내 말을 먼저 누르세요</strong><small>□ 사각 말은 직진 1~2칸, ○ 원형 말은 1칸 또는 90° 꺾기 이동(제자리 불가).</small></div>';
         }
       } else {
-        banner = '<div class="wlrole wait"><span class="wlrb">상대 차례</span><strong>' + A.esc(moverName) + ' 님이 생각하고 있어요…</strong><small>모든 영역이 벽으로 완전히 분리되면 게임이 끝나고 바둑처럼 집을 세어 승부해요.</small></div>';
+        banner = '<div class="wlrole wait"><span class="wlrb">상대 차례</span><strong>' + A.esc(moverName) + ' 님이 생각하고 있어요…</strong><small>' + (meOut ? '연결이 3분 넘게 끊겨 이번 판에서는 빠졌어요. 남은 판은 구경할 수 있어요. ' : '') + '모든 영역이 벽으로 완전히 분리되면 게임이 끝나고 바둑처럼 집을 세어 승부해요.</small></div>';
       }
     } else {
       var winNames = d.winners.map(function (i) { return d.seats[i] ? d.seats[i].n : ''; }).join(', ');
-      banner = '<div class="wlrole end"><span class="wlrb">게임 종료 · 바둑 집 세기</span><strong>' + (d.alone ? '상대가 나가서 경기가 종료됐어요' : (d.winners.length > 1 ? winNames + ' 공동 우승!' : winNames + ' 님 우승!')) + '</strong><small>각자 차지한 땅에 집 번호가 매겨집니다. 총 집 수 → 동점 시 가장 넓은 단일 영역 순으로 우승해요.</small></div>';
+      banner = '<div class="wlrole end"><span class="wlrb">게임 종료 · 바둑 집 세기</span><strong>' + (d.alone ? (meOut ? '연결이 3분 넘게 끊겨 이번 판에서는 빠졌어요' : '상대가 나가서 경기가 종료됐어요') : A.esc(winNames) + (d.winners.length > 1 ? ' 공동 우승!' : ' 님 우승!')) + '</strong><small>각자 차지한 땅에 집 번호가 매겨집니다. 총 집 수 → 동점 시 가장 넓은 단일 영역 순으로 우승해요.</small></div>';
     }
 
     // 종료 집 세기 상태 계산
@@ -1597,14 +1615,14 @@
 
     if (A.showResult) {
       if (W.role !== 'S' && d.phase === 'end' && W.popReady) {
-        var rks = ranksOf(d.score, d.maxRoom);
+        var rks = ranksOf(d.score, d.maxRoom, d.dropped);
         var ord = d.seats.map(function (s, i) {
           var rms = endCt && endCt.roomsBySeat[i] ? endCt.roomsBySeat[i].map(function (r) { return r.size; }).join('+') : '';
           return { i: i, n: s.n, sc: d.score[i], mr: d.maxRoom[i], rk: rks[i], rms: rms };
-        }).sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
+        }).sort(function (a, b) { return (a.rk || 99) - (b.rk || 99) || a.i - b.i; });
         var listHtml = '<ol>' + ord.map(function (x) {
           var rmNote = x.rms ? (' · ' + x.rms) : '';
-          return '<li class="' + (x.i === d.me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + avTag(d.seats[x.i] && d.seats[x.i].a, x.n, 'xs') + ' ' + A.esc(x.n) + '</span><em>' + x.sc + '집 (최대 ' + x.mr + rmNote + ')</em></li>';
+          return '<li class="' + (x.i === d.me ? 'me' : '') + '"><b>' + (x.rk ? x.rk + '위' : '나감') + '</b><span>' + avTag(d.seats[x.i] && d.seats[x.i].a, x.n, 'xs') + ' ' + A.esc(x.n) + '</span><em>' + x.sc + '집 (최대 ' + x.mr + rmNote + ')</em></li>';
         }).join('') + '</ol>';
         var winRaw = d.winners.map(function (i) { return d.seats[i] ? d.seats[i].n : ''; }).filter(Boolean);
         var resActs = [];
@@ -1614,17 +1632,17 @@
         var meWon = d.me >= 0 && d.winners.indexOf(d.me) >= 0;
         var outcome = d.me < 0 ? '' : (meWon ? (d.winners.length > 1 ? 'draw' : 'win') : 'lose');
         var wlShare = '악마들의 계획 · 벽바둑 (' + W.max + '인' + (W.solo === 'ai' ? ' AI ' + DIFF[W.diff] : '') + ')\n'
-          + ord.map(function (x) { return x.rk + '위 ' + x.n + ' ' + x.sc + '집'; }).join(' / ');
+          + ord.map(function (x) { return (x.rk ? x.rk + '위 ' : '나감 ') + x.n + ' ' + x.sc + '집'; }).join(' / ');
         A.showResult({
           key: 'wlend-' + (W.code || 'solo') + '-' + W.epoch + '-' + W.seed,
-          title: d.alone ? '게임 끝 (상대가 나감)' : (winRaw.join(', ') + ' 님 우승!'),
+          title: d.alone ? (meOut ? '게임 끝 (연결이 끊겨 빠졌어요)' : '게임 끝 (상대가 나감)') : (winRaw.join(', ') + ' 님 우승!'),
           sub: '벽바둑 바둑 집 세기 최종 순위 (' + W.max + '인전 · 총 집 수 → 최대 단일 영역)',
           list: listHtml,
           stat: outcome ? { game: 'wall', outcome: outcome, diff: W.solo === 'ai' ? W.diff : '' } : null,
           shareText: wlShare,
           actions: resActs
         });
-      } else A.showResult(null);
+      }
     }
   }
 
@@ -1680,8 +1698,9 @@
         commit(); return;
       }
       if (W.role === 'A' && W.made) {
+        var gone = W.lost;
         reset(W.epoch + 1);
-        W.ok = W.ok.filter(function (s, i) { return i === 0 || !(W.cache[s.p] && W.cache[s.p].left); });
+        W.ok = W.ok.filter(function (s, i) { return i === 0 || !gone[s.p] && !(W.cache[s.p] && W.cache[s.p].left); });
         W.sig = '';
         if (A.showResult) A.showResult(null);
         commit(); return;
@@ -1950,7 +1969,6 @@
   api.shiftTime = function (dt) {
     if (!dt || dt <= 0) return;
     if (W.gAt) W.gAt += dt;
-    for (var k in W.seen) if (W.seen[k]) W.seen[k] += dt;
     if (W.solo) saveSolo(); else push();
     if (W.solo === 'ai') aiSchedule();
   };

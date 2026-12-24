@@ -826,7 +826,7 @@
         keys.slice(-40).forEach(function (k) { keep[k] = 1; });
         pauseUsed = keep;
       }
-      var act = pauseState && !activeRoom ? {
+      var act = pauseState ? {
         id: pauseState.id, gk: pauseState.gk, by: pauseState.by, nm: pauseState.nm,
         isMine: pauseState.isMine, startedAt: pauseState.startedAt, endAt: pauseState.endAt
       } : null;
@@ -972,6 +972,9 @@
       ? ((+p.endT || now + PAUSE_MAX_MS) - now)
       : Math.min(PAUSE_MAX_MS, ((+p.endT || now + PAUSE_MAX_MS) + (skew || 0)) - now);
     if (rem <= 400) return;
+    var kept = !pauseState && (loadPauseStore() || {}).active;
+    // 새로고침하기 전부터 멈춰 있던 같은 멈춤이면 처음 멈춘 시각부터 잰다
+    var since = kept && kept.id === p.id && +kept.startedAt > 0 ? Math.min(now, +kept.startedAt) : now;
     var isMine = !!(pauseCtx.pid && p.by && p.by === pauseCtx.pid);
     if (isMine) { pauseUsed[p.gk] = 1; savePauseStore(); }
     if (pauseState && pauseState.id === p.id) { syncPauseBtn(); return; }
@@ -981,7 +984,7 @@
       by: String(p.by || ''),
       nm: String(p.nm || '').slice(0, 8),
       isMine: isMine,
-      startedAt: now,
+      startedAt: since,
       endAt: now + rem
     });
   }
@@ -996,7 +999,7 @@
       if (act && act.gk === pauseCtx.gk && (+act.endAt || 0) > Date.now() + 400) {
         activatePause({
           id: act.id, gk: act.gk, by: act.by, nm: act.nm, isMine: true,
-          startedAt: Date.now(), endAt: Math.min(Date.now() + PAUSE_MAX_MS, +act.endAt)
+          startedAt: Math.min(Date.now(), +act.startedAt || Date.now()), endAt: Math.min(Date.now() + PAUSE_MAX_MS, +act.endAt)
         });
       }
     }

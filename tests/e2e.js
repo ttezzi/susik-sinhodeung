@@ -6,7 +6,7 @@
 const puppeteer = require('puppeteer-core');
 const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(f => fs.existsSync(f));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = [], pages = [];
 function ok(name, cond, detail) {
@@ -151,7 +151,7 @@ function ok(name, cond, detail) {
   ok('"처음으로"를 누르면 처음 화면으로 돌아간다', await hasCls(S, 'home') && await shown(S, '#home'));
   // 내가 정하는 수식에는 규칙이 그대로 적용된다 (한 기기로 둘이 하기에서 확인)
   await makeRoom(S, '혼자', { kind: 'online' });
-  await until(S, '.curtain small', /QR을 찍어 들어와요/);
+  await until(S, '.curtain small', /대기방 목록에 올라갔어요/);
   await click(S, '[data-act="tolocal"]');
   await until(S, '#who', /수식을 몰래 정하세요/);
   await click(S, '#lenChips [data-len="7"]');
@@ -169,8 +169,8 @@ function ok(name, cond, detail) {
   await makeRoom(A, '가람', { kind: 'online', lim: 4 });
   const code = await codeOf(A);
   ok('방 이름이 자동으로 붙는다 (한글 두 단어 + 방)', /^\S+ \S+ 방$/.test(await txt(A, '.code')), await txt(A, '.code'));
-  ok('방장 화면에 방 코드와 QR이 나온다', await A.$eval('.qr img', e => e.src.startsWith('data:image')).catch(() => false), '방 ' + code);
-  await until(A, '.curtain small', /QR을 찍어 들어와요/);
+  ok('방장 화면에 방 코드가 나온다', /^[a-z0-9]{4}$/.test(code), '방 ' + code);
+  await until(A, '.curtain small', /대기방 목록에 올라갔어요/);
   ok('초대 화면에 "악마들의 계획에서 당신을 초대합니다"가 나오고, 초대 전에는 설정이 숨겨져 있다', /악마들의 계획에서\s*당신을 초대합니다/.test(await txt(A, '.curtain .invite')) && !(await shown(A, '.set')));
 
   const W = await mk('중계', tv); await W.goto(base + '#w-' + code);
@@ -278,7 +278,7 @@ function ok(name, cond, detail) {
   ok('먼저 낸 사람이 정답을 맞혀도, 두 번째 사람이 마칠 때까지는 누구에게도 알려지지 않는다', !/맞혔|이겼|승리/.test((await txt(B, '#who')) + (await txt(B, '#msg')) + (await txt(W, '#who')) + (await txt(A, '#msg'))) && (await rowsOf(A, '#board')).length === 2);
   await type(B, '3+9=12');
   const am = await until(A, '#msg', /이겼|맞혔|무승부/), bm = await until(B, '#msg', /이겼|맞혔|무승부/);
-  ok('승패 문구: 가람 "내가 이겼어요!", 나래 "상대가 먼저 맞혔어요"', am === '내가 이겼어요!' && bm === '상대가 먼저 맞혔어요', am + ' / ' + bm);
+  ok('승패 문구: 가람 "정답입니다! 내가 이겼어요!", 나래 "상대가 먼저 맞혔어요"', am === '정답입니다! 내가 이겼어요!' && bm === '상대가 먼저 맞혔어요', am + ' / ' + bm);
   await until(W, '#who', /^가람 님 승리!/);
   await until(A, '#who', /나래 님의 수식 9\+3=12/); await until(B, '#who', /가람 님의 수식 7\+5=12/);
   await until(W, '.wp:nth-child(1) .who', /수식 7\+5=12/); await until(W, '.wp:nth-child(2) .who', /수식 9\+3=12/);
@@ -395,7 +395,7 @@ function ok(name, cond, detail) {
   const mm = await until(M, '#msg', /우승/), hm = await until(H, '#msg', /우승/);
   ok('둘 다 2번 만에 풀었으면 시간이 짧은 민서가 우승', /^우승! 2번 만에 · \d+\.\d초$/.test(mm) && /^민서 우승 · 2번 · \d+\.\d초$/.test(hm), mm + ' / ' + hm);
   ok('진 사람 화면에 자기 순위가 나온다', /나는 2위 \(2번 · \d+\.\d초\)/.test(await txt(H, '#who')), (await txt(H, '#who')).replace(/정답 [^ ]+/, '정답 …'));
-  const popTxt = pg => pg.evaluate(() => { const p = document.getElementById('rcRank'); return p && !p.hidden ? [...p.querySelectorAll('li')].map(l => (l.className ? '*' : '') + [...l.children].map(c => c.textContent).join(' ')).join(' | ') : ''; });
+  const popTxt = pg => pg.evaluate(() => { const p = document.getElementById('rcRank'); return p && !p.hidden ? [...p.querySelectorAll('li')].map(l => (l.className ? '*' : '') + [...l.children].map(c => c.textContent).join(' ').replace(/\s+/g, ' ').trim()).join(' | ') : ''; });
   const rkH = await popTxt(H), rkM = await popTxt(M);
   ok('판이 끝나면 선수 화면에 모두의 순위 팝업이 뜬다 (내 줄은 강조)', /^1위 민서 2번 · \d+\.\d초 \| \*2위 지우 2번 · \d+\.\d초$/.test(rkH) && /^\*1위 민서 2번 · \d+\.\d초 \| 2위 지우 2번 · \d+\.\d초$/.test(rkM), rkH + ' / ' + rkM);
   await click(H, '[data-act="rcrankx"]'); await sleep(3500);
@@ -450,8 +450,8 @@ function ok(name, cond, detail) {
   const xc = await codeOf(X1);
   const xname = await txt(X1, '.code');
   const X2 = await mk('두리', phone); await toList(X2, '두리');
-  const row1 = await rowUntil(X2, xc, /1\/2명/);
-  ok('만든 방이 다른 사람의 대기방 목록에 방 이름·종류·인원·잠금 표시와 함께 뜬다', row1.includes(xname) && /둘이하기/.test(row1) && /1\/2명/.test(row1) && /잠금/.test(row1) && /대기 중/.test(row1) && /방장 하나/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
+  const row1 = await rowUntil(X2, xc, /1\/2/);
+  ok('만든 방이 다른 사람의 대기방 목록에 방 이름·종류·인원·잠금 표시와 함께 뜬다', row1.includes(xname) && /둘이하기/.test(row1) && /1\/2/.test(row1) && /잠금/.test(row1) && /대기 중/.test(row1) && /방장 하나/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
   await click(X2, `${rowOf(xc)} [data-act="lj"]`);
   await X2.waitForSelector('#pwIn', { timeout: 20000 });
   await setVal(X2, '#pwIn', '0000'); await click(X2, '[data-act="pwok"]');
@@ -460,8 +460,8 @@ function ok(name, cond, detail) {
   await until(X1, '.curtain p', /두 사람이 모두 입장했어요/); await until(X2, '.curtain p', /두 사람이 모두 입장했어요/);
   ok('비밀번호가 맞으면 목록에서 고른 방에 들어간다', /하나 \(방장\)두리/.test(await txt(X1, '.pl')));
   const X3 = await mk('세찌', tv); await toList(X3, '세찌');
-  const row2 = await rowUntil(X3, xc, /2\/2명/);
-  ok('둘이하기 방에 두 명이 차면 목록에 "가득 참"으로 나오고 입장 버튼 없이 관전만 있다', /가득 참/.test(row2) && !(await X3.$(`${rowOf(xc)} [data-act="lj"]`)) && !!(await X3.$(`${rowOf(xc)} [data-act="lw"]`)), row2.replace(/\s+/g, ' ').slice(0, 90));
+  const row2 = await rowUntil(X3, xc, /2\/2/);
+  ok('둘이하기 방에 두 명이 차면 목록에 "만석"으로 나오고 입장 버튼 없이 관전만 있다', /만석/.test(row2) && !(await X3.$(`${rowOf(xc)} [data-act="lj"]`)) && !!(await X3.$(`${rowOf(xc)} [data-act="lw"]`)), row2.replace(/\s+/g, ' ').slice(0, 90));
   await click(X3, `${rowOf(xc)} [data-act="lw"]`);
   await until(X3, '.curtain p', /두 사람이 모두 입장했어요/);
   ok('비밀번호 방도 관전은 비밀번호 없이 들어간다', /관전 화면/.test(await txt(X3, '#info')) && !(await shown(X3, '#pad')));
@@ -474,16 +474,17 @@ function ok(name, cond, detail) {
   await click(X1, '[data-act="dstart"]');
   await until(X1, '#who', /내 수식을 정하세요/);
   const X5 = await mk('다섯', phone); await toList(X5, '다섯');
-  const row3 = await rowUntil(X5, xc, /게임 중/);
-  ok('게임이 시작된 방은 목록에 "게임 중"으로 나오고 관전만 할 수 있다', !(await X5.$(`${rowOf(xc)} [data-act="lj"]`)) && !!(await X5.$(`${rowOf(xc)} [data-act="lw"]`)), row3.replace(/\s+/g, ' ').slice(0, 90));
+  const row3 = await rowUntil(X5, xc, /진행 중/);
+  ok('게임이 시작된 방은 목록에 "진행 중"으로 나오고 관전만 할 수 있다', !(await X5.$(`${rowOf(xc)} [data-act="lj"]`)) && !!(await X5.$(`${rowOf(xc)} [data-act="lw"]`)), row3.replace(/\s+/g, ' ').slice(0, 90));
   await X5.close();
   await until(X1, '#who', /내 차례/, 30000); await until(X2, '#who', /하나 님 차례/, 30000);
   ok('수식을 정하는 시간이 끝나면 컴퓨터가 수식을 정해 주고 게임이 이어진다', await padOn(X1) && !(await padOn(X2)));
   await until(X2, '#who', /내 차례/, 30000);
-  await X1.waitForFunction(() => document.querySelectorAll('#row0 .t.r').length === 6, { timeout: 30000 });
-  ok('추측 시간이 끝나면 그 차례는 빈 줄(?)로 넘어가고 상대 차례가 된다', (await rowsOf(X1, '#board'))[0] === '?r ?r ?r ?r ?r ?r');
-  await X3.waitForFunction(() => document.querySelectorAll('.wp:nth-child(1) .t.r').length >= 6, { timeout: 30000 });
-  ok('관전 화면에도 넘긴 차례가 (두 사람이 그 단계를 마친 뒤) 보인다', (await rowsOf(X3, '.wp:nth-child(1)'))[0] === '?r ?r ?r ?r ?r ?r');
+  // 아무것도 적지 않고 넘긴 줄은 글자도 색도 없다
+  const blankRow = (pg, sel) => pg.$eval(sel, r => { const ts = [...r.querySelectorAll('.t')]; return ts.length === 6 && ts.every(t => !t.textContent && !t.matches('.g,.y,.r')); }).catch(() => false);
+  ok('추측 시간이 끝나면 그 차례는 색 없는 빈 줄로 넘어가고 상대 차례가 된다', /이번 단계를 넘겼어요/.test(await until(X1, '#msg', /이번 단계를 넘겼어요/, 30000)) && await blankRow(X1, '#row0'));
+  await until(X3, '.wp:nth-child(1) .who', /[1-6]\/6번/, 30000);
+  ok('관전 화면에도 넘긴 차례가 (두 사람이 그 단계를 마친 뒤) 보인다', await blankRow(X3, '.wp:nth-child(1) .row'));
 
   // 16. 둘이하기: 게임 중에 나간 사람이 진다
   for (const p of [X1, X2, X3]) await p.evaluate(() => { window.__ssdLimitMs = 600000; });
@@ -498,7 +499,7 @@ function ok(name, cond, detail) {
   const Z1 = await mk('방장', phone); await makeRoom(Z1, '방장', { kind: 'online' });
   const zc = await codeOf(Z1);
   const Z2 = await mk('손님', phone); await toList(Z2, '손님');
-  await rowUntil(Z2, zc, /1\/2명/); await click(Z2, `${rowOf(zc)} [data-act="lj"]`);
+  await rowUntil(Z2, zc, /1\/2/); await click(Z2, `${rowOf(zc)} [data-act="lj"]`);
   await until(Z2, '.curtain p', /두 사람이 모두 입장했어요/);
   // 대기 중에 방장 폰 화면이 꺼진 상황 흉내: 방장 화면을 42초 멈춘다(그동안 방장은 아무 신호도 못 보낸다)
   const lock = Z1.evaluate(() => { const t = Date.now(); while (Date.now() - t < 42000); });
@@ -507,7 +508,7 @@ function ok(name, cond, detail) {
   await lock;
   await until(Z2, '#info', /^(?!.*끊겼어요)/, 30000); await until(Z1, '#info', /^(?!.*끊겼어요)/, 30000);
   ok('방장이 돌아오면 두 사람 모두 그대로 이어진다', /두 사람이 모두 입장했어요/.test(await txt(Z1, '.curtain p')) && /두 사람이 모두 입장했어요/.test(await txt(Z2, '.curtain p')) && !!(await Z1.$('[data-act="dstart"]')));
-  const Z3 = await mk('구경', phone); await toList(Z3, '구경'); await rowUntil(Z3, zc, /2\/2명/);
+  const Z3 = await mk('구경', phone); await toList(Z3, '구경'); await rowUntil(Z3, zc, /2\/2/);
   await click(Z1, '#homeBtn');
   await until(Z2, '#msg', /방장이 나가서 방이 사라졌어요/, 20000);
   ok('시작 전에 방장이 나가면 방이 사라지고 손님은 대기방 목록으로 돌아간다 (승패 없음)', !!(await Z2.$('.list')));
@@ -520,8 +521,8 @@ function ok(name, cond, detail) {
   const Y1 = await mk('소라', phone); await makeRoom(Y1, '소라', { kind: 'race', max: 3, lim: 5 });
   const yc = await codeOf(Y1);
   const Y2 = await mk('마루', phone); await toList(Y2, '마루');
-  const yrow = await rowUntil(Y2, yc, /1\/3명/);
-  ok('여러 명 방이 목록에 인원(1/3명)·단계별 시간과 함께 뜬다', /여러 명이 하기/.test(yrow) && /단계마다 5분/.test(yrow) && !/잠금/.test(yrow), yrow.replace(/\s+/g, ' ').slice(0, 90));
+  const yrow = await rowUntil(Y2, yc, /1\/3/);
+  ok('여러 명 방이 목록에 인원(1/3)·단계별 시간과 함께 뜬다', /다인전 · 6칸 · 1단계 · 5분 ·\s+방장 소라/.test(yrow) && /1\/3/.test(yrow) && !/잠금/.test(yrow), yrow.replace(/\s+/g, ' ').slice(0, 90));
   await click(Y2, `${rowOf(yc)} [data-act="lj"]`);
   await until(Y1, '.pl', /마루/);
   const Y3 = await mk('보리', phone); await Y3.goto(base + '#g-' + yc); await enter(Y3, '보리');
@@ -532,8 +533,8 @@ function ok(name, cond, detail) {
   const yb = await until(Y4, '.bigt', /^3명$/, 20000).catch(() => '');
   ok('가득 찬 방에 네 번째 사람이 들어오면 선수가 되지 못하고 관전으로 바뀐다', !!ym && /관전 화면/.test(await txt(Y4, '#info')) && yb === '3명' && (await Y1.$$('.pl .pn')).length === 3, ym + ' / 관전 화면 인원: ' + (yb || await txt(Y4, '.box')).slice(0, 60));
   const Y5 = await mk('목록', phone); await toList(Y5, '목록');
-  const yrow2 = await rowUntil(Y5, yc, /3\/3명/);
-  ok('가득 찬 여러 명 방도 목록에서 관전만 할 수 있다', /가득 참/.test(yrow2) && !(await Y5.$(`${rowOf(yc)} [data-act="lj"]`)) && !!(await Y5.$(`${rowOf(yc)} [data-act="lw"]`)));
+  const yrow2 = await rowUntil(Y5, yc, /3\/3/);
+  ok('가득 찬 여러 명 방도 목록에서 관전만 할 수 있다', /만석/.test(yrow2) && !(await Y5.$(`${rowOf(yc)} [data-act="lj"]`)) && !!(await Y5.$(`${rowOf(yc)} [data-act="lw"]`)));
   await Y5.close();
 
   // 19. 시작 → 방장이 나가도 남은 사람끼리 계속, 먼저 들어온 사람이 방장을 이어받는다
@@ -552,13 +553,15 @@ function ok(name, cond, detail) {
   await until(Y4, '#who', /보리 우승!1번 만에/, 30000);
   const yr = await txt(Y4, '.box .pl');
   ok('나간 사람을 빼고 판이 끝난다 (보리 1번 우승, 마루 2위, 소라는 순위에 없음)', /2위 마루 · 2번/.test(yr) && !/소라/.test(yr), yr);
+  // 마지막 줄의 색이 한 칸씩 열린 뒤에 결과와 버튼이 나온다
+  await Y2.waitForSelector('[data-act="rcnext"]', { timeout: 20000 }).catch(() => {});
   ok('새 방장에게 "다음 문제" 버튼이 생긴다', !!(await Y2.$('[data-act="rcnext"]')) && !(await Y3.$('[data-act="rcnext"]')));
   await click(Y2, '[data-act="rcnext"]');
   await until(Y3, '#who', /적은 횟수로/, 30000); await until(Y2, '#who', /적은 횟수로/, 30000);
   ok('새 방장이 다음 문제를 내면 남은 사람들이 이어서 한다', (await rowsOf(Y3, '#board')).length === 0 && await padOn(Y3) && /2명 도전 중/.test(await txt(Y3, '#who')));
   const Y6 = await mk('목록2', phone); await toList(Y6, '목록2');
   const yrow3 = await rowUntil(Y6, yc, /방장 마루/, 30000).catch(() => '');
-  ok('대기방 목록의 방장 이름과 인원도 바뀐다 (방장 마루, 2/3명)', /방장 마루/.test(yrow3) && /2\/3명/.test(yrow3), yrow3.replace(/\s+/g, ' ').slice(0, 90));
+  ok('대기방 목록의 방장 이름과 인원도 바뀐다 (방장 마루, 2/3명)', /방장 마루/.test(yrow3) && /2\/3/.test(yrow3), yrow3.replace(/\s+/g, ' ').slice(0, 90));
 
   await require('./link-e2e.js')({ mk, ok, click, txt, until, shown, hasCls, setVal, toList, makeRoom, rowUntil, codeOf, gaugeOf, sleep, phone, tv, base });
   await require('./word-e2e.js')({ mk, ok, click, txt, until, shown, hasCls, setVal, toList, makeRoom, rowUntil, codeOf, gaugeOf, sleep, phone, tv, base });

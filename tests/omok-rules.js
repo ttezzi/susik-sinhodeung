@@ -128,6 +128,9 @@ ok('replay(1라운드 정상 완료): 돌 3개 착수 · 출제자 교대(0→1)
   && afterR0.avail[0] === 10
   && afterR0.avail[1] === 13);
 
+// 배팅마다 맞는 커밋을 붙인다
+function seal(...recs) { for (const r of recs) for (const k of Object.keys(r.b)) { r.s[k] = 's' + k; r.c[k] = R.commitHash(r.s[k], r.b[k]); } }
+
 // 7. 동시 5목 (1:1 무승부 vs 2:1 승부)
 const recDrawA = R.newRec(), recDrawB = R.newRec();
 // R0: A가 가로 3개 차지 (7,5),(7,6),(7,7)
@@ -148,6 +151,8 @@ rSim0.p['2'] = [6, 9, 0, 1]; rSim0.b['2'] = [1, 1, 1]; rSim1.b['2'] = [4, 3, 3];
 rSim1.p['3'] = [7, 7, 0, 1]; // (7,7), (7,8), (7,9): A가 (7,7)(7,8) 차지(5목!), B가 (7,9) 차지(5목!)
 rSim0.b['3'] = [5, 5, 1]; // avail A = 10 + floor(7/2)=13 -> [5,5,1]=11<=13
 rSim1.b['3'] = [1, 1, 8]; // avail B = 10 + 0 = 10 -> [1,1,8]=10<=10
+ok('replay(커밋 없는 배팅): 커밋이 없으면 배팅으로 치지 않는다', R.replay(seedP0, [rSim0, rSim1], [false, false]).round === 0);
+seal(rSim0, rSim1);
 const simDraw = R.replay(seedP0, [rSim0, rSim1], [false, false]);
 ok('replay(동시 5목 무승부): 같은 라운드에 양쪽 모두 5목 1줄씩 완성하면 무승부 종료',
   simDraw.phase === 'end' && simDraw.draw === true && simDraw.fives[0].length === 1 && simDraw.fives[1].length === 1);
@@ -205,6 +210,7 @@ ok('중도 이탈 처리: 1라운드 완료 후 이탈 시 기존 보드·히스
 const rWin0 = R.newRec(), rWin1 = R.newRec();
 rWin0.p['0'] = [7, 4, 0, 1]; rWin0.b['0'] = [4, 3, 3]; rWin1.b['0'] = [1, 1, 1]; // seat0: (7,4)(7,5)(7,6)
 rWin1.p['1'] = [7, 7, 0, 1]; rWin0.b['1'] = [5, 4, 1]; rWin1.b['1'] = [1, 1, 3]; // seat0: (7,7)(7,8) -> 정확히 5목! (seat1이 (7,9) 차지해 6목 방지)
+seal(rWin0, rWin1);
 const winThenLeave = R.replay(seedP0, [rWin0, rWin1], [false, true]);
 ok('정상 5목 종료 후 상대 이탈: alone으로 덮어쓰지 않고 정상 5목 승리(reason=five)를 유지한다',
   winThenLeave.phase === 'end' && winThenLeave.alone === false && winThenLeave.reason === 'five' && winThenLeave.winners.join(',') === '0');

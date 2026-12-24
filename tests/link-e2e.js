@@ -13,11 +13,13 @@ module.exports = async function (h) {
   const pal = (pg, k) => click(pg, `[data-lk="pal"][data-k="${k}"]`);
   const lk = (pg, a) => click(pg, `[data-lk="${a}"]`);
   const dis = (pg, sel) => pg.$eval(sel, b => b.disabled).catch(() => null);
-  // 말을 놓고 확정한다: [[칸, 색], ...]
+  // 말을 놓는다: [[칸, 색], ...]. 같은 칸을 두 번 누르면 확정된다
   // 짝을 놓을 차례에는 그 색이 이미 골라져 있다. 색 버튼이 눌리는 때에만 누른다
-  const place = async (pg, list) => { for (const [c, k] of list) { if (await dis(pg, `[data-lk="pal"][data-k="${k}"]`) === false) await pal(pg, k); await cell(pg, c); } await lk(pg, 'put'); };
+  const place = async (pg, list) => { for (const [c, k] of list) { if (await dis(pg, `[data-lk="pal"][data-k="${k}"]`) === false) await pal(pg, k); await cell(pg, c); await cell(pg, c); } };
   // 한 번 더 눌러야 되는 버튼(불가능 선언, 포기)
   const twice = async (pg, a) => { await lk(pg, a); await lk(pg, a); };
+  // 불가능 선언을 받은 사람은 팝업을 확인해야 증명 시간이 흐른다
+  const ack = async pg => { await pg.waitForSelector('#lkCallPop [data-lk="callack"]', { timeout: 20000 }); await lk(pg, 'callack'); };
   // 판의 칸 가운데 좌표(화면 기준)
   const centers = (pg, cs) => pg.evaluate(cs => { document.getElementById('lkGrid').scrollIntoView({ block: 'center' }); return cs.map(c => { const r = document.querySelector('.lkc[data-c="' + c + '"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); }, cs);
   // 칸 하나를 누른다 / 칸들을 따라 끈다 (증명 화면은 포인터 입력을 쓴다)
@@ -40,15 +42,15 @@ module.exports = async function (h) {
   ok('컬러링크 방을 만들면 대기 화면이 나오고 키패드·설정은 숨겨진다', /컬러링크 방을 만들었어요/.test(await txt(H, '#board')) && await hasCls(H, 'link') && !(await shown(H, '#pad')) && !(await shown(H, '.set')));
   await W.goto(base); await toList(W, '색관전');
   const row1 = await rowUntil(W, code, /컬러링크/, 30000).catch(() => '');
-  ok('대기방 목록에 컬러링크 방이 보인다 (1/2명, 판 7×7 · 벽 4개, 차례마다 3분, 방장 가람, 대기 중)', /컬러링크 · 1\/2명 · 판 7×7 · 벽 4개 · 차례마다 3분 · 방장 가람/.test(row1) && /대기 중/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
+  ok('대기방 목록에 컬러링크 방이 보인다 (1/2, 7×7 · 벽 4개, 차례 3분, 방장 가람, 대기 중)', /컬러링크[\s\S]*7×7 · 벽 4개 · 차례 3분 ·\s+방장 가람\s*1\/2\s*대기 중/.test(row1), row1.replace(/\s+/g, ' ').slice(0, 90));
   await G.goto(base); await toList(G, '나래');
   await rowUntil(G, code, /컬러링크/, 30000);
   await click(G, `[data-act="lj"][data-code="${code}"]`);
   await until(G, '#board', /두 사람이 모두 입장/, 30000); await until(H, '#board', /두 사람이 모두 입장/, 30000);
   ok('목록에서 입장하면 두 사람이 모이고, 시작은 방장만 누를 수 있다', !!(await H.$('[data-lk="go"]')) && !(await G.$('[data-lk="go"]')) && /가람 \(방장\)/.test(await txt(G, '#board')) && /나래/.test(await txt(H, '#board')));
   ok('입장한 사람의 주소는 #c-방코드가 된다', new RegExp('#c-' + code + '$').test(G.url()));
-  const row2 = await rowUntil(W, code, /가득 참/, 30000).catch(() => '');
-  ok('두 사람이 차면 목록에서 "가득 참 · 관전만"으로 바뀐다', /2\/2명/.test(row2) && /관전만/.test(row2) && !(await W.$(`[data-act="lj"][data-code="${code}"]`)), row2.replace(/\s+/g, ' ').slice(0, 90));
+  const row2 = await rowUntil(W, code, /만석/, 30000).catch(() => '');
+  ok('두 사람이 차면 목록에서 "만석 · 관전만"으로 바뀐다', /2\/2만석/.test(row2) && !(await W.$(`[data-act="lj"][data-code="${code}"]`)) && !!(await W.$(`[data-act="lw"][data-code="${code}"]`)), row2.replace(/\s+/g, ' ').slice(0, 90));
   await click(W, `[data-act="lw"][data-code="${code}"]`);
   await until(W, '#board', /두 사람이 모두 입장/, 30000);
   ok('목록에서 관전을 누르면 관전 화면이 열린다 (주소 #x-방코드)', await hasCls(W, 'watch') && new RegExp('#x-' + code + '$').test(W.url()) && /관전 화면/.test(await txt(W, '#info')));
@@ -61,36 +63,35 @@ module.exports = async function (h) {
   const F = p0.mover === 'A' ? H : G, S = F === H ? G : H, fn = F === H ? '가람' : '나래', sn = F === H ? '나래' : '가람';
   const b0 = JSON.stringify(blkOf(0));
   ok('세 화면에 같은 7×7 판과 같은 막힌 칸 4개가 나온다', (await grid(H)).length === 49 && JSON.stringify(await blocked(H)) === b0 && JSON.stringify(await blocked(G)) === b0 && JSON.stringify(await blocked(W)) === b0, b0);
-  ok('선공은 말 1개를 놓을 차례이고, 후공은 기다린다', /내 차례 · 말 1개를 놓으세요/.test(await txt(F, '#who')) && new RegExp(fn + ' 님 차례 · 기다려').test(await txt(S, '#who')) && !(await S.$('#lkPal')));
-  ok('남은 시간이 게이지와 시계로 보인다', !!(await F.$('#lkGauge')) && /^0[0-3]:\d\d$/.test(await txt(F, '#lkLeft')) && !!(await W.$('#lkGauge')));
+  ok('선공은 말 1개를 놓을 차례이고, 후공은 기다린다', /내 차례 · 색을 고르고 놓을 칸을 두 번 누르세요/.test(await txt(F, '#who')) && new RegExp(fn + ' 님 차례 · 기다려').test(await txt(S, '#who')) && !(await S.$('#lkPal')));
+  ok('남은 시간이 맨 위 게이지와 시계로 보인다', !!(await F.$('#topGauge #lkGauge')) && /^0[0-3]:\d\d$/.test(await txt(F, '#tgTime')) && !!(await W.$('#topGauge #lkGauge')));
   ok('라운드의 첫 차례에는 불가능을 선언할 수 없다', !(await F.$('[data-lk="call"]')));
-  ok('색 14개가 2개씩 있다', (await F.$$eval('[data-lk="pal"]', bs => bs.map(b => b.textContent).join(' '))) === '가×2 나×2 다×2 라×2 마×2 바×2 사×2 아×2 자×2 차×2 카×2 타×2 파×2 하×2');
+  ok('색 16개가 2개씩 있다', (await F.$$eval('[data-lk="pal"]', bs => bs.map(b => b.textContent).join(' '))) === [...'ABCDEFGHIJKLMNOP'].map(c => c + '×2').join(' '));
   await cell(F, 0);
   ok('색을 고르지 않고 칸을 누르면 놓이지 않는다', /먼저 아래에서 색을 고르세요/.test(await txt(F, '#msg')) && (await grid(F))[0] === '.');
   await pal(F, 0); await cell(F, blkOf(0)[0]);
   ok('막힌 칸에는 놓이지 않는다', !(await grid(F)).some(v => /^p/.test(v)));
   await cell(F, 0);
-  ok('색을 고르고 빈 칸을 누르면 놓인다(확정 전에는 상대에게 안 보인다)', (await grid(F))[0] === 'p0' && (await grid(S))[0] === '.' && await dis(F, '[data-lk="put"]') === false);
-  ok('1개를 놓으면 더 고를 수 없다', await F.$$eval('[data-lk="pal"]', bs => bs.every(b => b.disabled)));
-  await cell(F, 0);
-  ok('놓은 말을 다시 누르면 거둔다', (await grid(F))[0] === '.' && await dis(F, '[data-lk="put"]') === true);
+  ok('색을 고르고 빈 칸을 한 번 누르면 미리보기만 된다 (상대에게 안 보이고 차례도 그대로)', await F.$eval('.lkc[data-c="0"]', e => e.classList.contains('draft')) && /같은 칸을 한 번 더 누르면 확정/.test(await txt(F, '#who')) && (await grid(S))[0] === '.' && (await peek(F)).n === 0);
+  await cell(F, 7);
+  ok('확정 전에 다른 칸을 누르면 미리보기가 옮겨 간다', !(await F.$eval('.lkc[data-c="0"]', e => e.classList.contains('draft'))) && await F.$eval('.lkc[data-c="7"]', e => e.classList.contains('draft')) && (await peek(F)).n === 0);
   await place(F, [[7, 1]]);
-  await until(S, '#who', /내 차례 · 먼저 ‘나’ 짝을 놓으세요/, 20000);
+  await until(S, '#who', /내 차례 · 먼저 ‘B’ 짝 칸을 두 번 누르세요/, 20000);
   const ww = await until(W, '#who', /말 2개/, 20000);
-  ok('확정하면 상대와 관전 화면에 말이 보이고 차례가 넘어간다', (await grid(S))[7] === '1' && (await grid(W))[7] === '1' && new RegExp(sn + ' 님 차례 · 말 2개').test(ww), ww);
+  ok('같은 칸을 한 번 더 누르면 확정돼 상대와 관전 화면에 말이 보이고 차례가 넘어간다', (await grid(S))[7] === '1' && (await grid(W))[7] === '1' && new RegExp(sn + ' 님 차례 · 말 2개').test(ww), ww);
   ok('방금 놓은 말은 테두리로 표시된다', await S.$eval('.lkc[data-c="7"]', e => e.classList.contains('lknew')));
   ok('둘째 차례부터는 앞 차례 색의 짝을 먼저 놓아야 한다 (새 색은 아직 고를 수 없다)', await dis(S, '[data-lk="pal"][data-k="1"]') === false && await dis(S, '[data-lk="pal"][data-k="0"]') === true && await dis(S, '[data-lk="pal"][data-k="3"]') === true);
-  await cell(S, 12);
-  ok('짝을 놓으면 새 색 1개를 더 놓아야 확정할 수 있다 (놓은 색은 다시 고를 수 없다)', (await grid(S))[12] === 'p1' && await dis(S, '[data-lk="put"]') === true && await dis(S, '[data-lk="pal"][data-k="1"]') === true && await dis(S, '[data-lk="pal"][data-k="3"]') === false && /이제 새 색 말 1개/.test(await txt(S, '#who')) && /놓기 확정 \(1\/2\)/.test(await txt(S, '#ctrl')));
+  await cell(S, 12); await cell(S, 12);
+  ok('짝을 놓으면 새 색 1개를 더 놓아야 차례가 넘어간다 (놓은 색은 다시 고를 수 없다)', (await grid(S))[12] === 'p1' && (await peek(S)).n === 1 && await dis(S, '[data-lk="pal"][data-k="1"]') === true && await dis(S, '[data-lk="pal"][data-k="3"]') === false && /이제 새 색 1개를 골라 두 번 누르세요/.test(await txt(S, '#who')));
   ok('말을 놓는 중에는 불가능을 선언할 수 없다', await dis(S, '[data-lk="call"]') === true);
-  await pal(S, 3); await cell(S, 14); await lk(S, 'put');
-  await until(F, '#who', /내 차례 · 먼저 ‘라’ 짝/, 20000);
+  await pal(S, 3); await cell(S, 14); await cell(S, 14);
+  await until(F, '#who', /내 차례 · 먼저 ‘D’ 짝/, 20000);
   ok('후공이 2개를 놓으면 다시 선공 차례', (await grid(F))[12] === '1' && (await grid(F))[14] === '3' && (await peek(F)).n === 2);
   // 판을 채운다: 나(7·12)·라(14·19)·다(42·47)는 짝이 놓이고, 가(0)는 하나만 놓인다
   await place(F, [[19, 3], [42, 2]]);
-  await until(S, '#who', /내 차례 · 먼저 ‘다’ 짝/, 20000);
+  await until(S, '#who', /내 차례 · 먼저 ‘C’ 짝/, 20000);
   await place(S, [[47, 2], [0, 0]]);
-  await until(F, '#who', /내 차례 · 먼저 ‘가’ 짝/, 20000);
+  await until(F, '#who', /내 차례 · 먼저 ‘A’ 짝/, 20000);
   ok('차례마다 앞 색의 짝과 새 색 하나가 놓인다', (await grid(F)).map((v, i) => (/^\d+$/.test(v) ? i + ':' + v : '')).filter(Boolean).join(' ') === '0:0 7:1 12:1 14:3 19:3 42:2 47:2' && (await peek(F)).n === 4);
 
   console.log('\n[색길잇기: 불가능 선언 · 색별로 선 잇기 · 증명]');
@@ -98,9 +99,11 @@ module.exports = async function (h) {
   ok('불가능 선언은 한 번 더 눌러야 된다', /한 번 더 누르면 선언/.test(await txt(F, '[data-lk="call"]')) && (await peek(F)).phase === 'place');
   await lk(F, 'call');
   await phase(S, /prove/); await phase(F, /prove/); await phase(W, /prove/);
+  ok('선언을 받은 사람은 팝업을 확인하기 전까지 증명 시간이 흐르지 않는다', /불가능 선언 도착/.test(await txt(S, '#who')) && /^05:00$/.test(await txt(S, '#tgTime')), await txt(S, '#tgTime'));
+  await ack(S);
   ok('선언하면 방금 놓은 사람이 증명하고, 선언한 사람과 관전 화면은 지켜본다', /증명하세요 · 색마다 선을 이어요/.test(await txt(S, '#who')) && new RegExp(sn + ' 님이 증명하는 중').test(await txt(F, '#who')) && new RegExp(fn + ' 님이 불가능을 선언').test(await txt(W, '#who')));
-  ok('증명 시간은 5분이다', /^0[45]:\d\d$/.test(await txt(S, '#lkLeft')), await txt(S, '#lkLeft'));
-  ok('판에 놓인 색마다 칩이 나오고 처음에는 모두 "안 이음"', /^none:가안 이음$/.test(await chip(S, 0)) && /^none:나안 이음$/.test(await chip(S, 1)) && /^none:다안 이음$/.test(await chip(S, 2)) && /^none:라안 이음$/.test(await chip(S, 3)) && !(await S.$('#lkChips [data-k="4"]')) && await dis(S, '[data-lk="sub"]') === true);
+  ok('증명 시간은 5분이다', /^0[45]:\d\d$/.test(await txt(S, '#tgTime')), await txt(S, '#tgTime'));
+  ok('판에 놓인 색마다 칩이 나오고 처음에는 모두 "안 이음"', /^none:A안 이음$/.test(await chip(S, 0)) && /^none:B안 이음$/.test(await chip(S, 1)) && /^none:C안 이음$/.test(await chip(S, 2)) && /^none:D안 이음$/.test(await chip(S, 3)) && !(await S.$('#lkChips [data-k="4"]')) && await dis(S, '[data-lk="sub"]') === true);
   await ptap(S, 3);
   ok('색을 고르지 않고 빈 칸을 누르면 안내가 나온다', /먼저 색을 고르세요/.test(await txt(S, '#msg')) && await lineN(S, 0) === 0);
   await ptap(S, 0);
@@ -110,11 +113,11 @@ module.exports = async function (h) {
   await ptap(S, 1);
   ok('이웃 칸을 누르면 한 칸 늘어난다', await lineN(S, 0) === 2);
   await drag(S, [1, 2, 3, 4]);
-  ok('끌면 지나간 칸을 따라 선이 그려진다', await lineN(S, 0) === 5 && /^part:가5\/6칸:on$/.test(await chip(S, 0)), await chip(S, 0));
+  ok('끌면 지나간 칸을 따라 선이 그려진다', await lineN(S, 0) === 5 && /^part:A5\/6칸:on$/.test(await chip(S, 0)), await chip(S, 0));
   ok('하나만 놓인 색: 5칸에서는 짝을 놓을 수 없다', await dis(S, '[data-lk="ext"]') === true);
   await ptap(S, 5);
   await lk(S, 'ext');
-  ok('6칸이 되면 선 끝에 짝을 놓아 그 색을 끝낸다', /^ok:가이음 ✓:on$/.test(await chip(S, 0)) && !!(await S.$('.lkx[data-k="0"]')), await chip(S, 0));
+  ok('6칸이 되면 선 끝에 짝을 놓아 그 색을 끝낸다', /^ok:A이음 ✓:on$/.test(await chip(S, 0)) && !!(await S.$('.lkx[data-k="0"]')), await chip(S, 0));
   ok('상대와 관전 화면에도 그리는 선이 보인다', await lineUntil(F, 0, 6) && await lineUntil(W, 0, 6) && /^ok:/.test(await chip(F, 0)) && /^ok:/.test(await chip(W, 0)));
   ok('지켜보는 화면에서는 선을 고칠 수 없다', !(await F.$('[data-lk="col"]')) && !(await F.$('[data-lk="sub"]')) && (await ptap(F, 3), await sleep(200), await lineN(F, 0)) === 6);
   await ptap(S, 3);
@@ -141,13 +144,13 @@ module.exports = async function (h) {
   await lk(S, 'sub');
   await phase(S, /pick/); await phase(F, /pick/); await phase(W, /pick/);
   const sc = async pg => { const p = await peek(pg); return p.score[F === H ? 'A' : 'B'] + ':' + p.score[F === H ? 'B' : 'A']; };
-  ok('증명에 성공하면 증명한 사람이 1점', await sc(S) === '0:1' && await sc(W) === '0:1' && new RegExp('1라운드: ' + sn + ' 승 \\(증명 성공\\)').test(await txt(W, '#who')) && /이겼어요 \(증명 성공\)/.test(await txt(S, '#msg')));
+  ok('증명에 성공하면 증명한 사람이 1점', await sc(S) === '0:1' && await sc(W) === '0:1' && new RegExp('1라운드 · ' + sn + ' 님 승리! \\(증명 성공\\)').test(await txt(W, '#who')) && /이겼어요 \(증명 성공\)/.test(await txt(S, '#msg')));
   ok('진 사람이 다음 라운드의 선공·후공을 고른다', !!(await F.$('[data-lk="pkf"]')) && !!(await F.$('[data-lk="pks"]')) && !(await S.$('[data-lk="pkf"]')) && new RegExp(fn + ' 님이 선공·후공을 고르는 중').test(await txt(S, '#who')));
   ok('끝난 라운드의 판과 증명한 선이 그대로 남아 보인다', await lineN(F, 2) === 6 && (await grid(W))[42] === '2');
 
   console.log('\n[색길잇기: 포기 · 시간 초과 · 새로고침 · 3점]');
   await lk(F, 'pks');
-  await until(S, '#who', /내 차례 · 말 1개/, 20000);
+  await until(S, '#who', /내 차례 · 색을 고르고/, 20000);
   const b1 = JSON.stringify(blkOf(1));
   // 관전 화면이 새 판을 받을 때까지 기다린다(선수 화면보다 조금 늦게 바뀔 수 있다)
   for (let i = 0; i < 50 && JSON.stringify(await blocked(W)) !== b1; i++) await sleep(200);
@@ -155,14 +158,14 @@ module.exports = async function (h) {
   await place(S, [[freeOf(1)[0], 5]]);
   await until(F, '#who', /내 차례/, 20000);
   await twice(F, 'call');
-  await phase(S, /prove/);
+  await phase(S, /prove/); await ack(S);
   await lk(S, 'giveup');
   ok('포기는 한 번 더 눌러야 된다', /한 번 더 누르면 포기/.test(await txt(S, '[data-lk="giveup"]')) && (await peek(S)).phase === 'prove');
   await lk(S, 'giveup');
   await phase(F, /pick/); await phase(S, /pick/);
   ok('증명을 포기하면 선언한 사람이 1점 (1:1)', await sc(F) === '1:1' && /졌어요 \(증명 실패\)/.test(await txt(S, '#msg')) && !!(await S.$('[data-lk="pkf"]')));
   await lk(S, 'pkf');
-  await until(S, '#who', /내 차례 · 말 1개/, 20000);
+  await until(S, '#who', /내 차례 · 색을 고르고/, 20000);
   const f2 = freeOf(2);
   await place(S, [[f2[0], 3]]);
   await until(F, '#who', /내 차례 · 먼저/, 20000);
@@ -171,15 +174,15 @@ module.exports = async function (h) {
   await expire(S, '__ssdLimitMs', 'place');
   await phase(F, /pick/); await phase(S, /pick/);
   // 안내 문구와 관전 화면이 바뀔 때까지 기다린다
-  await until(S, '#msg', /시간 초과/, 20000).catch(() => ''); await until(W, '#who', /3라운드: .* 승 \(시간 초과\)/, 20000).catch(() => '');
-  ok('놓는 시간을 넘기면 그 라운드를 진다 (2:1)', await sc(F) === '2:1' && /졌어요 \(시간 초과\)/.test(await txt(S, '#msg')) && /3라운드: .* 승 \(시간 초과\)/.test(await txt(W, '#who')));
+  await until(S, '#msg', /시간 초과/, 20000).catch(() => ''); await until(W, '#who', /3라운드 · .* 님 승리! \(시간 초과\)/, 20000).catch(() => '');
+  ok('놓는 시간을 넘기면 그 라운드를 진다 (2:1)', await sc(F) === '2:1' && /졌어요 \(시간 초과\)/.test(await txt(S, '#msg')) && /3라운드 · .* 님 승리! \(시간 초과\)/.test(await txt(W, '#who')));
   await lk(S, 'pks');
-  await until(F, '#who', /내 차례 · 말 1개/, 20000);
+  await until(F, '#who', /내 차례 · 색을 고르고/, 20000);
   const f3 = freeOf(3);
   await place(F, [[f3[0], 8]]);
   await until(S, '#who', /내 차례/, 20000);
   await twice(S, 'call');
-  await phase(F, /prove/);
+  await phase(F, /prove/); await ack(F);
   // 손가락으로 끌기: 말에서 시작해 막히지 않은 쪽으로 두 칸
   const step = [1, 7].find(d => [1, 2].every(i => !blkOf(3).includes(f3[0] + d * i) && (d === 7 || ((f3[0] + d * i) / 7 | 0) === (f3[0] / 7 | 0))));
   const tp = await centers(F, [f3[0], f3[0] + step, f3[0] + step * 2]);
@@ -189,19 +192,19 @@ module.exports = async function (h) {
   ok('손가락(터치)으로 끌어도 선이 그려지고 상대 화면에 보인다', await lineN(F, 8) === 3 && await lineUntil(S, 8, 3), String(await lineN(F, 8)));
   await expire(F, '__ssdProofMs', 'prove');
   await phase(F, /pick/); await phase(S, /pick/);
-  ok('증명 시간(5분)이 끝나면 선언한 사람이 1점 (2:2)', await sc(F) === '2:2' && /4라운드: .* 승 \(증명 실패\)/.test(await until(W, '#who', /4라운드:/, 20000)));
+  ok('증명 시간(5분)이 끝나면 선언한 사람이 1점 (2:2)', await sc(F) === '2:2' && /4라운드 · .* 님 승리! \(증명 실패\)/.test(await until(W, '#who', /4라운드 ·.*승리/, 20000)));
   await lk(F, 'pkf');
-  await until(F, '#who', /내 차례 · 말 1개/, 20000);
+  await until(F, '#who', /내 차례 · 색을 고르고/, 20000);
   const f4 = freeOf(4);
   await place(F, [[f4[0], 9]]);
   await until(S, '#who', /내 차례 · 먼저/, 20000);
   await H.reload(); await G.reload();
   await phase(H, /place/, 30000); await phase(G, /place/, 30000);
-  ok('새로고침해도 두 사람 모두 판·점수·차례가 그대로다', (await grid(H))[f4[0]] === '9' && (await grid(G))[f4[0]] === '9' && await sc(H) === '2:2' && await sc(G) === '2:2' && /내 차례 · 먼저 ‘차’ 짝/.test(await txt(S, '#who')) && (await peek(H)).role === 'A' && (await peek(G)).role === 'B');
+  ok('새로고침해도 두 사람 모두 판·점수·차례가 그대로다', (await grid(H))[f4[0]] === '9' && (await grid(G))[f4[0]] === '9' && await sc(H) === '2:2' && await sc(G) === '2:2' && /내 차례 · 먼저 ‘J’ 짝/.test(await txt(S, '#who')) && (await peek(H)).role === 'A' && (await peek(G)).role === 'B');
   await place(S, [[f4[1], 9], [f4[2], 10]]);
   await until(F, '#who', /내 차례 · 먼저/, 20000);
   await twice(F, 'call');
-  await phase(S, /prove/);
+  await phase(S, /prove/); await ack(S);
   await S.reload();
   await phase(S, /prove/, 30000);
   ok('증명하다가 새로고침해도 증명 화면으로 돌아온다', /증명하세요/.test(await txt(S, '#who')) && !!(await S.$('[data-lk="giveup"]')));
@@ -253,8 +256,8 @@ module.exports = async function (h) {
   const pc = await codeOf(P);
   ok('방장 화면에 고른 판 설정이 나온다 (판 8×8 · 벽 없음)', /판 8×8 · 벽 없음/.test(await until(P, '#board', /판 8×8/, 20000)));
   const Q = await mk('작은손', phone); await toList(Q, '작은손');
-  const prow = await rowUntil(Q, pc, /1\/2명/);
-  ok('대기방 목록에도 판 크기와 벽 개수가 나온다', /컬러링크/.test(prow) && /판 8×8 · 벽 없음/.test(prow), prow.replace(/\s+/g, ' ').slice(0, 90));
+  const prow = await rowUntil(Q, pc, /1\/2/);
+  ok('대기방 목록에도 판 크기와 벽 개수가 나온다', /컬러링크/.test(prow) && /8×8 · 벽 없음/.test(prow), prow.replace(/\s+/g, ' ').slice(0, 90));
   await click(Q, `.rm[data-code="${pc}"] [data-act="lj"]`);
   await until(P, '#board', /두 사람이 모두 입장/, 30000);
   ok('들어온 사람 화면에도 같은 판 설정이 나온다', /판 8×8 · 벽 없음/.test(await until(Q, '#board', /판 8×8/, 20000)));
@@ -263,14 +266,14 @@ module.exports = async function (h) {
   ok('8×8 · 벽 없음으로 시작하면 두 화면 모두 64칸이고 막힌 칸이 없다', (await grid(P)).length === 64 && (await grid(Q)).length === 64 && (await blocked(P)).length === 0 && (await blocked(Q)).length === 0 && (await P.$eval('#lkGrid', e => e.dataset.n)) === '8');
   // 같은 색 말을 0번과 2번 칸에 놓고(한 칸 건너), 불가능을 선언해 증명 단계로 간다
   const F1 = p0.mover === 'A' ? P : Q, F2 = F1 === P ? Q : P;
-  await until(F1, '#who', /내 차례 · 말 1개/, 20000);
+  await until(F1, '#who', /내 차례 · 색을 고르고/, 20000);
   await place(F1, [[0, 0]]);
   await until(F2, '#who', /내 차례 · 먼저/, 20000);
   await place(F2, [[2, 0], [63, 1]]);
   await until(F1, '#who', /내 차례 · 먼저/, 20000);
   ok('8×8 판의 마지막 칸(64번째)에도 말을 놓을 수 있다', (await grid(F1))[63] === '1' && (await grid(F1))[2] === '0');
   await twice(F1, 'call');
-  await phase(F2, /prove/); await until(F2, '#who', /증명하세요/, 20000);
+  await phase(F2, /prove/); await ack(F2); await until(F2, '#who', /증명하세요/, 20000);
   // 0 → 1 → 2 로 바로 이으려 하면 3칸이라 막힌다
   await ptap(F2, 0); await ptap(F2, 1); await ptap(F2, 2);
   ok('짝 말이 바로 옆이어도 6칸이 안 되면 이어지지 않는다 (선은 2칸에서 멈추고 안내가 나온다)', await lineN(F2, 0) === 2 && /6칸 이상이어야 이을 수 있어요/.test(await txt(F2, '#msg')) && !/이음/.test(await chip(F2, 0)), await chip(F2, 0));

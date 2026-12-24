@@ -138,7 +138,7 @@ function simulateGame(seed, n, diff) {
     d = R.replay(seed, n, recs, []);
   }
   const dAgain = R.replay(seed, n, recs, []);
-  return { d, dAgain, steps };
+  return { d, dAgain, steps, recs };
 }
 
 const sim2 = simulateGame(101, 2, 'normal');
@@ -166,6 +166,16 @@ ok('2인전 상대 이탈 시 즉시 종료(alone=true) 및 남은 1인 승리',
 const left3 = R.replay(202, 3, [R.newRec(), R.newRec(), R.newRec()], [false, true, false]);
 ok('3인전 1명 이탈 시 남은 2명으로 정상 진행 가능',
   left3.phase === 'setup' && !left3.alone);
+
+// 8. 이미 둔 수는 나가도 그대로다
+const endLeft = R.replay(101, 2, sim2.recs, sim2.d.score.map((_, i) => i === sim2.d.winners[0]));
+ok('끝난 뒤 이긴 사람이 나가도 결과가 바뀌지 않는다', endLeft.phase === 'end' && !endLeft.alone && endLeft.winners.join() === sim2.d.winners.join());
+const cut = sim3.recs.map(r => ({ s: r.s, m: Object.fromEntries(Object.entries(r.m).filter(([k]) => +k < 6)) }));
+const mid = R.replay(202, 3, cut, []), midLeft = R.replay(202, 3, cut, [0, 1, 2].map(i => i === mid.mover));
+ok('3인전에서 차례인 사람이 나가면 둔 수는 그대로 두고 다음 사람에게 넘어간다',
+  midLeft.phase === 'play' && midLeft.turn === mid.turn && midLeft.mover !== mid.mover && midLeft.dropped[mid.mover]);
+ok('나간 사람은 순위에서 빠진다(0등)', R.ranks([9, 5, 7], [9, 5, 7], [true, false, false]).join() === '0,2,1');
+ok('inBounds 는 정수 좌표만 받는다', R.inBounds(1, 2) && !R.inBounds(1.5, 2) && !R.inBounds(NaN, 0) && !R.inBounds(7, 0));
 
 console.log(`벽바둑 규칙 검증: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

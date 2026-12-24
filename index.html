@@ -618,7 +618,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
   .count-game .rttgt b{min-width:0}
   .count-game .cbrotbar .chip{min-height:36px;font-size:13px;padding:0 10px}
   .count-game:has(.count-answer) .cbdrag-tip{display:none}
-  .count-game:has(.count-answer){--stage-space:calc(100dvh - 470px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--chat-space,0px))}
+  .count-game:has(.count-answer){--stage-space:calc(100dvh - 310px - 4*clamp(40px,5.85dvh,48px) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--chat-space,0px))}
   body:has(.ux-rbar:not([hidden])) .count-game{--chat-space:52px;padding-bottom:46px}
   .count-game:has(.count-answer) .rtgrid-wrap{max-width:clamp(164px,var(--stage-space),340px)}
   .count-game:has(.count-answer) .cbstage-in{height:clamp(164px,var(--stage-space),300px);aspect-ratio:auto}
@@ -712,7 +712,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-18T13:06+09:00">update 20261218-1306</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-24T09:38+09:00">update 20261224-0938</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
@@ -836,15 +836,15 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261218-1306"></script>
-<script src="ux.js?v=20261218-1306"></script>
-<script src="link.js?v=20261218-1306"></script>
-<script src="word.js?v=20261218-1306"></script>
-<script src="poker.js?v=20261218-1306"></script>
-<script src="wall.js?v=20261218-1306"></script>
-<script src="omok.js?v=20261218-1306"></script>
-<script src="cube.js?v=20261218-1306"></script>
-<script src="rect.js?v=20261218-1306"></script>
+<script src="net.js?v=20261224-0938"></script>
+<script src="ux.js?v=20261224-0938"></script>
+<script src="link.js?v=20261224-0938"></script>
+<script src="word.js?v=20261224-0938"></script>
+<script src="poker.js?v=20261224-0938"></script>
+<script src="wall.js?v=20261224-0938"></script>
+<script src="omok.js?v=20261224-0938"></script>
+<script src="cube.js?v=20261224-0938"></script>
+<script src="rect.js?v=20261224-0938"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -1923,7 +1923,7 @@ function getPauseCtx(){
 function shiftActiveTime(dt){
   if(!dt||dt<=0)return;
   if(mode==='solo'){if(soloStepAt){soloStepAt+=dt;saveSolo()}}
-  else if(mode==='online'){if(ON.gAt)ON.gAt+=dt;if(ON.t0)ON.t0+=dt;if(ON.wT0)ON.wT0+=dt;if(ON.awayAt)ON.awayAt+=dt;saveOnlineSession()}
+  else if(mode==='online'){if(ON.gAt)ON.gAt+=dt;if(ON.t0)ON.t0+=dt;if(ON.wT0)ON.wT0+=dt;saveOnlineSession()}
   else if(mode==='race'){if(RC.startAt)RC.startAt+=dt;if(RC.stepAt)RC.stepAt+=dt;if(RC.vStart)RC.vStart+=dt;rcPush()}
   else if(mode==='link'&&SSDLink.shiftTime)SSDLink.shiftTime(dt);
   else if(mode==='word'&&SSDWord.shiftTime)SSDWord.shiftTime(dt);
@@ -1984,7 +1984,9 @@ const isRevealHolding=key=>!!key&&revHoldKey===key&&revDoneKey!==key;
 /* 게임이 끝나면 승자와 결과를 팝업으로 보여 주고, 결과 공유·전적 기록·다음 게임·옵션 변경·대기실 이동을 제공한다 */
 function showResult(cfg){
   let el=$('resPop');
-  if(!cfg||resShut===cfg.key){if(el)el.hidden=true;return}
+  // 결과가 없는 화면을 거치면 '닫음' 기억을 지운다. 같은 문제를 다시 풀면 팝업이 다시 떠야 한다(오늘의 게임)
+  if(!cfg){resShut='';resAudKey='';if(el)el.hidden=true;return}
+  if(resShut===cfg.key){if(el)el.hidden=true;return}
   if(window.SSDUX){
     SSDUX.setTurnAlert(false);
     if(cfg.stat){
@@ -2267,9 +2269,10 @@ function opp(){
   // 방장은 비밀번호가 맞는 사람만 상대로 받는다
   const okPw=ON.role==='A'&&ON.ph&&!ON.oppPid?(q=>q.ph===ON.ph):null;
   const o=peerOf(ON.role==='A'?'B':'A',ON.oppPid,okPw);
-  if(o){if(!ON.oppPid&&pidOf(o))ON.oppPid=pidOf(o);ON.lastOpp=o;ON.oppAway=false;ON.awayAt=0;return o}
+  if(o){if(!ON.oppPid&&pidOf(o)){ON.oppPid=pidOf(o);ON.oppLeft=false}ON.lastOpp=o;ON.oppAway=false;ON.awayAt=0;return o}
   // 전화가 오거나 화면이 꺼져 상대가 잠깐 사라져도, 마지막으로 본 상태로 판을 유지한다
-  if(ON.oppPid&&ON.lastOpp&&pidOf(ON.lastOpp)===ON.oppPid){if(!ON.oppAway)ON.awayAt=Date.now();ON.oppAway=true;return ON.lastOpp}
+  // awayAt 은 방 시계(내가 소식을 듣고 있던 시간)다. 새로고침 직후에는 방이 아직 없을 수 있다
+  if(ON.oppPid&&ON.lastOpp&&pidOf(ON.lastOpp)===ON.oppPid){if(!ON.oppAway)ON.awayAt=ON.R?ON.R.clock():0;ON.oppAway=true;return ON.lastOpp}
   ON.oppAway=false;ON.awayAt=0;return null;
 }
 /* 상대가 방에서 나갔다: 시작 전이면 자리를 비우고(방장이 나갔으면 방이 사라진다), 게임 중이면 나간 사람이 진다 */
@@ -2286,7 +2289,8 @@ function dGone(){
 function roomFull(){
   if(ON.role!=='B')return false;
   const a=peerOf('A');
-  return !!(a&&a.opp&&a.opp!==ON.pid);
+  if(!a||a.opp===ON.pid)return false;
+  return !!a.opp||(!!a.ph&&a.ph!==ON.ph);
 }
 function peerOf(want,pid,okf){
   if(!ON.R)return null;
@@ -2319,9 +2323,11 @@ function derive(){
   if(!dStarted(o))return {phase:'lobby',o};
   // 게임 중에 나간 사람은 진다(기권)
   const fwMe=ON.fw===ON.epoch,fwOpp=o.fw===ON.epoch&&(+o.epoch||0)===ON.epoch;
+  // 둘 다 "상대가 나갔다"고 하면 A 를 따른다(관전 화면 renderWatch 와 같은 순서)
+  const fwA=ON.role==='A'?fwMe:fwOpp;
   if(fwMe||fwOpp){
     const myG=ON.guesses,myR=strs(o.res,TRIES).slice(0,myG.length);
-    return {phase:'end',o,result:fwMe?ON.role:(ON.role==='A'?'B':'A'),forfeit:true,myG,myR,a:0,b:0};
+    return {phase:'end',o,result:fwA?'A':'B',forfeit:true,myG,myR,a:0,b:0};
   }
   if(!ON.secret)return {phase:'set',o};
   if(!o.ready||(+o.epoch||0)!==ON.epoch)return {phase:'waitset',o};
@@ -2342,7 +2348,7 @@ function derive(){
 function saveOnlineSession(){
   if(ON.role==='S'||!ON.code)return;
   try{
-    const sjs=JSON.stringify({code:ON.code,role:ON.role,made:ON.made,rn:ON.rn,ph:ON.ph,fw:ON.fw,ngSeen:ON.ngSeen,lim:ON.lim,gKey:ON.gKey,gAt:ON.gAt,name:ON.name,pid:ON.pid,oppPid:ON.oppPid,epoch:ON.epoch,go:ON.go,seenGo:ON.seenGo,t0:ON.t0,tEnd:ON.tEnd,secret:ON.secret,guesses:ON.guesses,res:ON.res,L,lv});
+    const sjs=JSON.stringify({code:ON.code,role:ON.role,made:ON.made,rn:ON.rn,ph:ON.ph,fw:ON.fw,ngSeen:ON.ngSeen,lim:ON.lim,gKey:ON.gKey,gAt:ON.gAt,name:ON.name,pid:ON.pid,oppPid:ON.oppPid,lastOpp:ON.lastOpp,epoch:ON.epoch,go:ON.go,seenGo:ON.seenGo,t0:ON.t0,tEnd:ON.tEnd,secret:ON.secret,guesses:ON.guesses,res:ON.res,L,lv});
     if(sjs!==ON.saved){ON.saved=sjs;sessionStorage.setItem('ssd-on',sjs)}
   }catch(e){}
 }
@@ -2369,6 +2375,7 @@ function scoreOppGuesses(){
   return ch;
 }
 function tick(){
+  if(ON.left||!ON.R)return;
   if(ON.role==='S'){push();render();return}
   // 초대 링크로 들어온 사람: 먼저 온 사람이 있으면 두 번째 자리, 없으면 첫 번째 자리에 앉는다
   if(ON.auto){if(!peerOf('A')){render();return}ON.auto=false}
@@ -2483,16 +2490,15 @@ setInterval(()=>{
     }
     return;
   }
-  if(mode!=='online')return;
+  if(mode!=='online'||ON.left)return;
   const el=$('dTime');if(el)el.textContent=dclock(dNow());
   setGauge('dGauge',dLeft(),dRem());
-  if(ON.role!=='S'&&ON.R&&ON.oppAway&&ON.awayAt){
-    const started=ON.role==='A'?ON.go===ON.epoch:ON.seenGo===ON.epoch;
+  if(ON.role!=='S'&&ON.R&&ON.oppAway){
     // 시작 전이든 게임 중이든, 연결만 끊긴 상대는 3분 기다린다(폰 화면이 꺼지거나 다른 앱으로 넘어간 것일 수 있다)
-    if(Date.now()-ON.awayAt>AWAY_MS){ON.awayAt=0;dGone();return}
+    if(ON.R.clock()-ON.awayAt>AWAY_MS){ON.awayAt=ON.R.clock();dGone();return}
   }
   // 들어간 방에서 방장을 한 번도 못 봤으면(방이 이미 없어졌으면) 목록으로 돌아간다
-  if(ON.role==='B'&&ON.R&&!ON.auto&&!ON.oppPid&&ON.joinAt&&Date.now()-ON.joinAt>25000&&!peerOf('A')){
+  if(ON.role==='B'&&ON.R&&!ON.auto&&!ON.lastOpp&&ON.joinAt&&ON.R.clock()>25000&&!peerOf('A')){
     ON.joinAt=0;leaveOnline().then(()=>{showList();say('방을 찾지 못했어요. 방장이 나갔을 수 있어요','bad')});return;
   }
   if(ON.role==='S'||!ON.R||!ON.gAt||Date.now()-ON.gAt<limMs(ON.lim))return;
@@ -2575,7 +2581,7 @@ function makeQR(){ON.qr=qrOf(joinUrl())}
 function onlineNewGame(){
   if(!ON.R){render();return}
   const o=opp();
-  if((!o||ON.oppAway)&&ON.role==='A'){ON.oppPid='';ON.lastOpp=null;ON.oppAway=false} // 상대가 나갔으면 새 사람을 받을 수 있게 고정을 푼다
+  if((!o||ON.oppAway)&&ON.role==='A'){ON.oppPid='';ON.lastOpp=null;ON.oppAway=false;ON.oppLeft=false} // 상대가 나갔으면 새 사람을 받을 수 있게 고정을 푼다
   resetOnline(Math.max(ON.epoch,o?+o.epoch||0:0)+1);say('새 게임을 시작했어요');push();render();
 }
 function mathTimeoutText(str){return Array.from(str).some(isMathTile)?'시간이 끝나 입력한 칸만 채점했어요':'시간이 끝나 이번 단계를 넘겼어요'}
@@ -2658,7 +2664,8 @@ function renderOnline(lastRow){
   const holding=d.phase==='end'&&isRevealHolding(endKey);
   if(holding&&lastRow===undefined)return;
   if(d.phase==='full'){
-    board=`<div class="curtain"><p>이 방은 이미 두 사람이 게임 중이에요</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-act="towatch">관전 화면 보기</button></div>`;
+    const a=peerOf('A'),pwBad=!!a&&!a.opp;
+    board=`<div class="curtain"><p>${pwBad?'비밀번호가 달라요':'이 방은 이미 두 사람이 게임 중이에요'}</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-act="towatch">관전 화면 보기</button></div>`;
   }else if(d.phase==='noroom'){
     board=`<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>`;
   }else if(d.phase==='connecting'||d.phase==='wait'){
@@ -2718,12 +2725,17 @@ function renderOnline(lastRow){
    방장 기기가 씨앗값을 정하면 모든 기기가 그 값으로 같은 수식을 만든다.
    각자 자기 기기에서 채점하고, 걸린 시간(자기 기기 시계 기준)을 올린다.
    먼저 푼 사람이 나오면 그 판이 끝난다. */
-const RC={R:null,unsub:null,code:'',view:false,host:false,pid:'',name:'',status:'',qr:'',round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',last:'',iv:null,vRound:-1,vStart:0,cd:false,cache:{},pausedAt:0,vPause:false,pend:false,vReq:0,stepAt:0,max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,limit:3,timeUp:false,lastPhase:''};
+const RC={R:null,unsub:null,code:'',view:false,host:false,pid:'',name:'',status:'',qr:'',round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',last:'',iv:null,vRound:-1,vStart:0,cd:false,cache:{},pausedAt:0,vPause:false,pend:false,vReq:0,stepAt:0,max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,limit:3,timeUp:false,lastPhase:'',fin:null,endK:'',endAt:0,hSeenAt:0,hPid:''};
 const fmt=ms=>(Math.max(0,ms)/1000).toFixed(1)+'초';
 const clock=ms=>{ms=Math.max(0,ms);const t=Math.floor(ms/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'.'+Math.floor(ms%1000/100)};
 const AWAY_MS=180000;
 const rcNow=()=>RC.pausedAt||Date.now();
-function rcReset(){clearReveal();rcRankPop(null);Object.assign(RC,{rankShut:0,wasIn:false,max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,stepAt:0,lastRH:null,timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
+/* 방장이 확정한 순위. 판이 끝난 뒤 누가 나가거나 돌아와도 다시 계산하지 않는다 */
+function rcFin(f){
+  if(!f||typeof f!=='object'||!Array.isArray(f.list))return null;
+  return {rd:+f.rd||0,s:+f.s||0,list:f.list.slice(0,8).filter(x=>x&&typeof x==='object').map(x=>({p:String(x.p).slice(0,16),n:String(x.n||'선수').slice(0,8),a:typeof x.a==='string'?x.a.slice(0,6):'',t:Math.max(0,Math.min(TRIES,+x.t||0)),d:typeof x.d==='number'&&x.d>=0?x.d:null}))};
+}
+function rcReset(){clearReveal();rcRankPop(null);Object.assign(RC,{rankShut:0,name:'',fin:null,endK:'',endAt:0,hSeenAt:0,hPid:'',max:8,rn:'',ph:'',ok:[],okSeen:[],gone:{},left:false,ht:1,htSeen:1,hPhase:'lobby',hRound:0,hSeed:0,hT0:0,stepAt:0,lastRH:null,timeUp:false,lastPhase:'',cache:{},pausedAt:0,vPause:false,pend:false,round:0,seed:0,secret:'',startAt:0,guesses:[],res:[],done:null,out:false,wait:false,skip:-1,phase:'lobby',vRound:-1,vStart:0})}
 function rcRestore(t){
   if(LENS.includes(t.L))L=t.L;if(LV[t.lv])lv=t.lv;
   RC.pid=typeof t.pid==='string'?t.pid:'';RC.name=typeof t.name==='string'?t.name.slice(0,8):'';
@@ -2731,9 +2743,10 @@ function rcRestore(t){
   RC.secret=RC.round&&RC.seed?gen(seeded(RC.seed))||'':'';
   RC.guesses=strs(t.guesses,TRIES);RC.res=RC.guesses.map(g=>RC.secret?score(g,RC.secret):'-'.repeat(L));
   RC.done=typeof t.done==='number'?t.done:null;RC.out=!!t.out;RC.wait=!!t.wait;RC.skip=typeof t.skip==='number'?t.skip:-1;RC.pausedAt=+t.pausedAt||0;RC.stepAt=+t.stepAt||0;RC.max=Math.max(2,Math.min(8,+t.max||8));RC.rn=typeof t.rn==='string'?t.rn:'';RC.ph=typeof t.ph==='string'?t.ph:'';RC.ok=pids(t.ok);RC.okSeen=pids(t.okSeen);RC.ht=+t.ht||1;RC.htSeen=+t.htSeen||1;if(LIMS.includes(t.limit))RC.limit=t.limit;RC.timeUp=!!t.timeUp;
+  RC.fin=rcFin(t.fin);RC.hPhase=t.hPhase==='run'?'run':'lobby';RC.hRound=+t.hRound||0;RC.hSeed=+t.hSeed||0;
   clearInput();if(RC.guesses.length)fillGreens();
 }
-function rcSelf(){return {me:true,pid:RC.pid,name:RC.name,av:myAv(),host:RC.host,rd:RC.round,tries:RC.guesses.length,done:RC.done,out:RC.out,wait:RC.wait,gs:RC.guesses,L,lv,round:RC.round,seed:RC.seed,phase:RC.phase,t0:RC.startAt,lim:RC.limit,ok:RC.ok,max:RC.max,ph:RC.ph,rn:RC.rn,ht:RC.ht}}
+function rcSelf(){return {me:true,pid:RC.pid,name:RC.name,av:myAv(),host:RC.host,rd:RC.round,tries:RC.guesses.length,done:RC.done,out:RC.out,wait:RC.wait,gs:RC.guesses,L,lv,round:RC.round,seed:RC.seed,phase:RC.phase,t0:RC.startAt,lim:RC.limit,ok:RC.ok,max:RC.max,ph:RC.ph,rn:RC.rn,ht:RC.ht,fin:RC.fin}}
 /* 방에 있는 참가자 전체(나 포함). 관전 화면은 참가자가 아니다. */
 function rcAll(){
   const m={};
@@ -2741,13 +2754,13 @@ function rcAll(){
     const q=p.presence||{},id=pidOf(q);
     if(p.sameTab||q.g!=='race'||q.code!==RC.code||q.view||!id||id===RC.pid)continue;
     // 스스로 나간 사람은 바로 뺀다(다시 들어오면 되살린다)
-    if(q.left){RC.gone[id]=1;if(RC.cache[id])RC.cache[id].at=0;continue}
+    if(q.left){RC.gone[id]=1;continue}
     RC.gone[id]=0;
     if(!m[id]||p.updatedAt>m[id].at)m[id]={at:p.updatedAt,q,sk:p.skew||0};
   }
-  const out=Object.keys(m).map(id=>{const q=m[id].q;return {me:false,pid:id,name:String(q.name||'선수').slice(0,8),av:typeof q.av==='string'?q.av.slice(0,6):'',host:!!q.host,rd:+q.rd||0,tries:Math.max(0,Math.min(TRIES,+q.tries||0)),done:typeof q.done==='number'&&q.done>=0?q.done:null,out:!!q.out,wait:!!q.wait,gs:strs(q.gs,TRIES),L:+q.L,lv:+q.lv,round:+q.round||0,seed:+q.seed||0,phase:q.phase==='run'?'run':'lobby',t0:+q.t0||0,lim:+q.lim||0,sk:m[id].sk,ph:typeof q.ph==='string'?q.ph:'',ok:pids(q.ok),max:Math.max(2,Math.min(8,+q.max||8)),rn:typeof q.rn==='string'?q.rn.slice(0,14):'',ht:+q.ht||0}});
+  const out=Object.keys(m).map(id=>{const q=m[id].q;return {me:false,pid:id,name:String(q.name||'선수').slice(0,8),av:typeof q.av==='string'?q.av.slice(0,6):'',host:!!q.host,rd:+q.rd||0,tries:Math.max(0,Math.min(TRIES,+q.tries||0)),done:typeof q.done==='number'&&q.done>=0?q.done:null,out:!!q.out,wait:!!q.wait,gs:strs(q.gs,TRIES),L:+q.L,lv:+q.lv,round:+q.round||0,seed:+q.seed||0,phase:q.phase==='run'?'run':'lobby',t0:+q.t0||0,lim:+q.lim||0,sk:m[id].sk,ph:typeof q.ph==='string'?q.ph:'',ok:pids(q.ok),max:Math.max(2,Math.min(8,+q.max||8)),rn:typeof q.rn==='string'?q.rn.slice(0,14):'',ht:+q.ht||0,fin:rcFin(q.fin)}});
   // 전화·화면 꺼짐으로 잠깐 사라진 사람은 3분 동안 마지막 상태로 남겨 둔다
-  const now=Date.now(),here={};
+  const now=RC.R?RC.R.clock():0,here={};
   out.forEach(p=>{here[p.pid]=1;RC.cache[p.pid]={p,at:now}});
   Object.keys(RC.cache).forEach(id=>{const c=RC.cache[id];if(!here[id]&&!RC.gone[id]&&now-c.at<AWAY_MS)out.push(Object.assign({},c.p,{away:true}))});
   if(!RC.view)out.push(rcSelf());
@@ -2758,8 +2771,8 @@ const rcSt=()=>RC.view&&!RC.host?RC.vStart:RC.startAt;
 function rcRelayHost(){
   let best=null;
   if(RC.R)for(const p of RC.R.peers()){const q=p.presence||{};if(p.sameTab||q.g!=='race'||q.code!==RC.code||!q.view||!q.host)continue;if(!best||p.updatedAt>best.updatedAt)best=p}
-  if(best){const q=best.presence;RC.lastRH={at:Date.now(),h:{relay:true,host:true,pid:pidOf(q),L:+q.L,lv:+q.lv,round:+q.round||0,seed:+q.seed||0,phase:q.phase==='run'?'run':'lobby',t0:+q.t0||0,lim:+q.lim||0,sk:best.skew||0}};return RC.lastRH.h}
-  return RC.lastRH&&Date.now()-RC.lastRH.at<AWAY_MS?RC.lastRH.h:null;
+  if(best){const q=best.presence;RC.lastRH={at:RC.R.clock(),h:{relay:true,host:true,pid:pidOf(q),L:+q.L,lv:+q.lv,round:+q.round||0,seed:+q.seed||0,phase:q.phase==='run'?'run':'lobby',t0:+q.t0||0,lim:+q.lim||0,sk:best.skew||0}};return RC.lastRH.h}
+  return RC.R&&RC.lastRH&&RC.R.clock()-RC.lastRH.at<AWAY_MS?RC.lastRH.h:null;
 }
 function rcLimMs(h){
   return limMs(h&&LIMS.includes(h.lim)?h.lim:RC.limit); // 한 단계(추측 한 번)에 쓸 수 있는 시간
@@ -2773,29 +2786,55 @@ function rcView(){
   const hs=every.filter(p=>p.host&&!p.me).sort((a,b)=>b.ht-a.ht||(a.pid<b.pid?-1:1));
   const h=RC.host?rcSelf():(hs[0]||rcRelayHost());
   if(!h)return {phase:'nohost',all:every,every};
-  if(!h.me&&!h.away&&!h.relay){RC.hPid=h.pid;RC.hSeenAt=Date.now();RC.okSeen=h.ok.slice();RC.htSeen=Math.max(RC.htSeen,h.ht||1);RC.hPhase=h.phase;RC.hRound=h.round;RC.hSeed=h.seed;RC.hT0=h.t0}
+  if(!h.me&&!h.away&&!h.relay){RC.hPid=h.pid;RC.hSeenAt=RC.R.clock();RC.okSeen=h.ok.slice();RC.htSeen=Math.max(RC.htSeen,h.ht||1);RC.hPhase=h.phase;RC.hRound=h.round;RC.hSeed=h.seed;RC.hT0=h.t0;if(h.fin)RC.fin=h.fin}
   // 방장이 입장을 허가한 사람만 선수다
   const okL=h.relay?null:(h.ok||[]);
   const all=okL?every.filter(p=>p.host&&p.pid===h.pid||okL.includes(p.pid)):every;
   const inMe=RC.view||RC.host||!okL||okL.includes(RC.pid);
   if(h.phase!=='run'||!h.round)return {phase:'lobby',all,every,h,inMe};
+  const lim=rcLimMs(h);
+  // 방장이 순위를 확정한 판은 그대로 보여 준다
+  const fin=[h.fin,RC.fin].find(f=>f&&f.rd===h.round&&f.s===h.seed);
+  if(fin&&!h.relay){
+    const inR=fin.list.map(x=>({me:!RC.view&&x.p===RC.pid,pid:x.p,name:x.n,av:x.a,tries:x.t,done:x.d,out:x.d===null,rd:fin.rd,wait:false,gs:(every.find(p=>p.pid===x.p&&p.gs&&p.gs.length)||(RC.cache[x.p]||{}).p||{}).gs||[]}));
+    const rank=inR.filter(p=>p.done!==null).sort((a,b)=>a.tries-b.tries||a.done-b.done||(a.pid<b.pid?-1:1));
+    return {phase:'end',all,every,h,inR,lim,rank,winner:rank[0]||null,inMe,sealed:true,known:true};
+  }
   const players=all.filter(p=>!p.wait),inR=players.filter(p=>p.rd===h.round);
-  const lim=rcLimMs(h),st=RC.view&&!RC.host?RC.vStart:(RC.wait?h.t0:RC.startAt);
+  const st=RC.view&&!RC.host?RC.vStart:(RC.wait?h.t0:RC.startAt);
   // 연결이 끊긴 사람 때문에 판이 안 끝나는 일이 없게, 모든 단계 시간을 다 써도 남는 시각에서 8초가 더 지나면 끝낸다
   const over=st>0&&rcNow()-st>lim*TRIES+8000;
-  const allEnd=players.length>0&&players.every(p=>p.rd===h.round&&(p.out||p.done!==null));
-  if(allEnd||over){
+  // 방금 새로고침해 아직 소식을 못 들은 선수가 있으면 "모두 끝났다"고 보지 않는다
+  const known=!okL||okL.every(id=>RC.gone[id]||every.some(p=>p.pid===id));
+  // 풀던 사람은 다 나가고 다음 문제를 기다리는 사람만 남았다
+  const none=!h.relay&&!players.length&&RC.R.clock()>15000;
+  const allEnd=known&&players.length>0&&players.every(p=>p.rd===h.round&&(p.out||p.done!==null));
+  if(allEnd||over||none){
     const rank=inR.filter(p=>p.done!==null).sort((a,b)=>a.tries-b.tries||a.done-b.done||(a.pid<b.pid?-1:1));
-    return {phase:'end',all,every,h,inR,lim,rank,winner:rank[0]||null,inMe};
+    return {phase:'end',all,every,h,inR,lim,rank,winner:rank[0]||null,inMe,known};
   }
   return {phase:'run',all,every,h,inR,lim,inMe};
+}
+/* 판이 끝나면 방장이 순위를 확정한다. 모두 마쳤으면 바로 하고(우승자가 곧바로 나가도 순위가 바뀌지 않게),
+   빠지거나 못 마친 사람이 있으면 2초(방 시계) 넘게 이어질 때만 한다. 막 깨어난 기기가 옛 정보로 확정하지 않게 한다 */
+function rcSeal(v){
+  if(!RC.host||RC.view||v.phase!=='end'){RC.endK='';return false}
+  if(v.sealed||!v.known)return false;
+  const k=RC.round+':'+RC.seed,c=RC.R.clock();
+  const full=RC.ok.every(id=>v.every.some(p=>p.pid===id&&(p.wait||p.rd===RC.round&&(p.out||p.done!==null))));
+  if(!full&&RC.endK!==k){RC.endK=k;RC.endAt=c;return false}
+  if(!full&&c-RC.endAt<2000)return false;
+  RC.fin={rd:RC.round,s:RC.seed,list:v.inR.map(p=>({p:p.pid,n:p.name,a:p.av,t:p.tries,d:p.done}))};
+  return true;
 }
 /* 방장 일: 들어온 사람을 자리가 있고 비밀번호가 맞으면 허가하고, 나간 사람은 뺀다 */
 function rcAdmit(){
   if(!RC.host||RC.view||!RC.R)return;
   if(!RC.ok.includes(RC.pid))RC.ok.unshift(RC.pid);
   const every=rcAll();
-  RC.ok=RC.ok.filter(id=>!RC.gone[id]);
+  // 3분 넘게 못 들은 사람은 자리를 비운다. 방금 들어온 방장은 시계가 0이라 3분을 기다린다
+  const at=id=>RC.cache[id]?RC.cache[id].at:0;
+  RC.ok=RC.ok.filter(id=>id===RC.pid||!RC.gone[id]&&RC.R.clock()-at(id)<AWAY_MS);
   for(const p of every){
     if(p.me||p.away||RC.ok.includes(p.pid))continue;
     if(RC.ok.length<RC.max&&(!RC.ph||p.ph===RC.ph))RC.ok.push(p.pid);
@@ -2812,7 +2851,7 @@ function rcElect(){
   }
   if(others.length||rcRelayHost()||!RC.okSeen.length)return;
   // 방장이 스스로 나간 것을 봤거나, 3분 넘게 방장 소식이 없을 때만 이어받는다(막 들어왔거나 새로고침한 직후에는 기다린다)
-  if(!(RC.hPid&&RC.gone[RC.hPid])&&Date.now()-RC.hSeenAt<AWAY_MS)return;
+  if(!(RC.hPid&&RC.gone[RC.hPid])&&RC.R.clock()-RC.hSeenAt<AWAY_MS)return;
   const here=id=>id===RC.pid||every.some(p=>p.pid===id&&!p.away);
   const next=RC.okSeen.filter(id=>!RC.gone[id]&&here(id))[0];
   if(next!==RC.pid)return;
@@ -2890,15 +2929,16 @@ function rcPush(){
     return;
   }
   const v=rcView(),show=v.phase==='end'; // 풀이는 판이 끝난 뒤에만 올린다(먼저 푼 사람의 답이 새지 않게)
-  const pr={g:'race',code:RC.code,pid:RC.pid,name:RC.name,av:myAv(),host:RC.host,left:RC.left,ph:RC.ph||'',rn:RC.rn,ht:RC.host?RC.ht:0,ok:RC.host?RC.ok:null,max:RC.host?RC.max:0,L,lv,round:RC.round,seed:RC.host?RC.seed:0,phase:RC.host?RC.phase:null,t0:RC.host?RC.startAt:0,lim:RC.host?RC.limit:0,rd:RC.round,tries:RC.guesses.length,done:RC.done,out:RC.out,wait:RC.wait,gs:show?RC.guesses:null};
+  const pr={g:'race',code:RC.code,pid:RC.pid,name:RC.name,av:myAv(),host:RC.host,left:RC.left,ph:RC.ph||'',rn:RC.rn,ht:RC.host?RC.ht:0,ok:RC.host?RC.ok:null,max:RC.host?RC.max:0,L,lv,round:RC.round,seed:RC.host?RC.seed:0,phase:RC.host?RC.phase:null,t0:RC.host?RC.startAt:0,lim:RC.host?RC.limit:0,rd:RC.round,tries:RC.guesses.length,done:RC.done,out:RC.out,wait:RC.wait,gs:show?RC.guesses:null,fin:RC.host&&RC.fin&&RC.fin.rd===RC.round?RC.fin:null};
   const js=JSON.stringify(pr);
   if(js!==RC.last){RC.last=js;RC.R.presence(pr).catch(()=>{RC.last=''})}
   try{
-    const sjs=JSON.stringify({code:RC.code,host:RC.host,pid:RC.pid,name:RC.name,round:RC.round,seed:RC.seed,phase:RC.phase,startAt:RC.startAt,guesses:RC.guesses,done:RC.done,out:RC.out,wait:RC.wait,skip:RC.skip,pausedAt:RC.pausedAt,stepAt:RC.stepAt,limit:RC.limit,timeUp:RC.timeUp,max:RC.max,rn:RC.rn,ph:RC.ph,ok:RC.ok,okSeen:RC.okSeen,ht:RC.ht,htSeen:RC.htSeen,L,lv});
+    const sjs=JSON.stringify({code:RC.code,host:RC.host,pid:RC.pid,name:RC.name,round:RC.round,seed:RC.seed,phase:RC.phase,startAt:RC.startAt,guesses:RC.guesses,done:RC.done,out:RC.out,wait:RC.wait,skip:RC.skip,pausedAt:RC.pausedAt,stepAt:RC.stepAt,limit:RC.limit,timeUp:RC.timeUp,max:RC.max,rn:RC.rn,ph:RC.ph,ok:RC.ok,okSeen:RC.okSeen,ht:RC.ht,htSeen:RC.htSeen,fin:RC.fin,hPhase:RC.hPhase,hRound:RC.hRound,hSeed:RC.hSeed,L,lv});
     if(sjs!==RC.saved){RC.saved=sjs;sessionStorage.setItem('ssd-rc',sjs)}
   }catch(e){}
 }
 function rcTick(){
+  if(RC.left||!RC.R)return;
   rcElect();rcAdmit();
   // 관전 화면에서 시작(또는 다음 문제)을 눌렀으면 방장이 받아서 시작한다
   if(RC.host&&RC.R&&!RC.pend){const v0=rcView();if(v0.phase!=='run'&&v0.all.length>=2&&RC.R.peers().some(p=>{const q=p.presence||{};return !p.sameTab&&q.g==='race'&&q.code===RC.code&&q.view&&q.req===RC.round+1}))rcHostStart()}
@@ -2915,8 +2955,7 @@ function rcTick(){
     if(LIMS.includes(h.lim))RC.limit=h.lim;
     if(h.rn)RC.rn=h.rn;if(h.max)RC.max=h.max;
     // 자리가 없거나 비밀번호가 다르면 선수로 들어갈 수 없다: 관전으로 바꾼다
-    if(h.ok&&h.ok.includes(RC.pid))RC.wasIn=true;
-    if(!RC.view&&!RC.wasIn&&!h.away&&!h.relay&&h.ok&&!h.ok.includes(RC.pid)&&(h.ok.length>=h.max||(h.ph&&h.ph!==RC.ph))){
+    if(!RC.view&&!h.away&&!h.relay&&h.ok&&!h.ok.includes(RC.pid)&&(h.ok.length>=h.max||(h.ph&&h.ph!==RC.ph))){
       const full=h.ok.length>=h.max,code=RC.code;
       leaveRace(true).then(()=>{rcReset();return startRace(code,true,false)}).then(()=>say(full?'방이 가득 차서 관전으로 들어왔어요':'비밀번호가 달라 관전으로 들어왔어요'));
       return;
@@ -2934,7 +2973,7 @@ function rcTick(){
       if(h.phase==='run'&&h.round!==RC.round&&h.round!==RC.skip)rcStartRound(h.round,h.seed);
     }
   }
-  rcSay(rcView());rcPush();render();
+  const v=rcView();rcSeal(v);rcSay(v);rcPush();render();
 }
 const rcStepRem=v=>{const lim=v.lim||rcLimMs(v.h),now=rcNow();return RC.stepAt&&now>=RC.stepAt?Math.max(0,lim-(now-RC.stepAt)):lim};
 const rcAllRem=v=>{const lim=(v.lim||rcLimMs(v.h))*TRIES,st=rcSt(),now=rcNow();return now>=st?Math.max(0,lim-(now-st)):lim};
@@ -2946,8 +2985,10 @@ function rcTimer(){
     if(mode!=='race')return;
     if(window.SSDUX&&SSDUX.isPaused&&SSDUX.isPaused())return;
     rcElect();
+    // 3분이 지나 자리가 비는 순간에는 새 소식이 오지 않으므로 여기서도 명단을 본다
+    const ok0=RC.ok.join();rcAdmit();if(RC.ok.join()!==ok0){rcPush();render()}
     const v=rcView();
-    if(v.phase!==RC.lastPhase){rcSay(v);rcPush();render();return}
+    if(rcSeal(v)||v.phase!==RC.lastPhase){rcSay(v);rcPush();render();return}
     if(v.phase!=='run')return;
     const st=rcSt(),now=rcNow(),cd=now<st;
     // 제한시간에 도달하면 써 둔 칸을 채점하고 빈 칸은 건너뛴다.
@@ -2983,7 +3024,7 @@ async function startRace(code,view,host){
   try{R=await room.join('ssd-'+code)}catch(e){RC.status='noroom';render();return}
   RC.R=R;RC.status='';RC.last='';
   if(RC.host&&!RC.view&&!RC.ok.includes(RC.pid))RC.ok.unshift(RC.pid);
-  RC.hSeenAt=Date.now();RC.hPid='';
+  RC.hSeenAt=0;RC.hPid='';RC.cache={};RC.lastRH=null;RC.endK='';
   RC.unsub=R.onPeers(rcTick);
   rcTimer();rcPush();rcTick();
 }
@@ -3100,7 +3141,7 @@ const n=v.all.length;
       if(!cd)topG={id:'rcGauge',clock:pz?null:'all:'+v.h.round,f:rcAllLeft(v),ms:rcAllRem(v),label:'전체 남은 시간'};
     }else{
       const w=v.winner,sec=RC.secret;
-      const others=v.all.filter(p=>!p.wait&&(!w||p.pid!==w.pid));
+      const others=v.inR.filter(p=>!w||p.pid!==w.pid);
       const line=p=>{const i=v.rank.indexOf(p);return `<span class="pn">${avHtml(p.av,p.name,'xs')}${i>=0?`${i+1}위 ${esc(p.name)} · ${p.tries}번 · ${fmt(p.done)}`:`${esc(p.name)} · 못 맞힘`}</span>`};
       const list=`<div class="pl">${v.rank.slice(1).concat(others.filter(p=>p.done===null)).map(line).join('')}</div>`;
       if(w){
@@ -3112,7 +3153,7 @@ const n=v.all.length;
       }
     }
   }else if(RC.wait){
-    board=`<div class="curtain"><p>지금 문제가 진행 중이에요</p><small>다음 문제부터 함께해요</small></div>`;
+    board=RC.host&&v.phase==='end'?`<div class="curtain"><p>풀던 사람이 모두 나갔어요</p><small>다음 문제부터 함께해요</small><button type="button" class="go" data-act="rcnext">다음 문제</button></div>`:`<div class="curtain"><p>지금 문제가 진행 중이에요</p><small>다음 문제부터 함께해요</small></div>`;
   }else if(v.phase==='run'&&pz){
     board=`<div class="curtain"><p>잠시 멈췄어요</p><div class="bigt">${tnow}</div><small>관전 화면에서 다시 시작하면 이어져요. 멈춘 시간은 기록에 들어가지 않아요.</small></div>`;
   }else if(v.phase==='run'){
@@ -3273,7 +3314,7 @@ document.addEventListener('keydown',e=>{
   if(!$('bdPop').hidden){if(e.key==='Escape')$('bdPop').hidden=true;return}
   if(e.key==='Escape'&&!$('rulesBox').hidden){toggleRules(false);$('ruleToggle').focus();return}
   if(e.key==='Escape'){const qp=$('qrPop');if(qp&&!qp.hidden){qp.hidden=true;return}const np=$('navPop');if(np&&!np.hidden){np.hidden=true;return}const cp=$('uxConfirmPop');if(cp&&!cp.hidden){cp.hidden=true;return}const ip=$('uxInstallPop');if(ip&&!ip.hidden){ip.hidden=true;return}const sp=$('uxStatsPop');if(sp&&!sp.hidden){sp.hidden=true;return}const dp=$('uxDailyPop');if(dp&&!dp.hidden){dp.hidden=true;return}const pop=$('rcRank');if(pop&&!pop.hidden){RC.rankShut=pop._rd;pop.hidden=true;return}const rpop=$('resPop');if(rpop&&!rpop.hidden){resShut=rpop._k;rpop.hidden=true;return}}
-  if(e.target&&e.target.tagName==='INPUT'){if(e.target.id==='uxChatIn')return;if(e.key==='Enter'){e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
+  if(e.target&&e.target.tagName==='INPUT'){if(e.target.id==='uxChatIn')return;if(e.key==='Enter'){if(e.target.form)return;e.preventDefault();const go=document.querySelector('[data-act="enter"],[data-act="pwok"],[data-act="mkgo"]');if(go)go.click()}return}
   if(e.ctrlKey||e.metaKey||e.altKey||!inputPhase())return;
   const map={'-':'−','*':'×','x':'×','X':'×','/':'÷','ArrowLeft':'left','ArrowRight':'right'};
   const k=map[e.key]||e.key;
@@ -3314,7 +3355,7 @@ function fromHash(){
   if(ON.name)startOnline(role,m[1]);else askName(()=>startOnline('B',m[1],{auto:true,ph:m[2]||''}));
   return true;
 }
-function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);ON.shownR=-1;if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv;clearInput()}
+function restore(s){ON.rn=typeof s.rn==='string'?s.rn:'';ON.ph=typeof s.ph==='string'?s.ph:'';ON.fw=typeof s.fw==='number'?s.fw:-1;if(LIMS.includes(s.lim))ON.lim=s.lim;ON.gKey=typeof s.gKey==='string'?s.gKey:'';ON.gAt=+s.gAt||0;ON.made=!!s.made;ON.ngSeen=typeof s.ngSeen==='number'?s.ngSeen:-1;ON.name=typeof s.name==='string'?s.name.slice(0,8):'';ON.go=typeof s.go==='number'?s.go:-1;ON.seenGo=typeof s.seenGo==='number'?s.seenGo:-1;ON.t0=+s.t0||0;ON.tEnd=+s.tEnd||0;ON.pid=typeof s.pid==='string'?s.pid:'';ON.oppPid=typeof s.oppPid==='string'?s.oppPid:'';ON.lastOpp=s.lastOpp&&typeof s.lastOpp==='object'&&ON.oppPid&&pidOf(s.lastOpp)===ON.oppPid?s.lastOpp:null;ON.lockCode=s.code;ON.epoch=s.epoch||0;ON.secret=s.secret||'';ON.guesses=strs(s.guesses,TRIES);ON.res=strs(s.res,TRIES);ON.shownR=-1;if(LENS.includes(s.L))L=s.L;if(LV[s.lv])lv=s.lv;clearInput()}
 /* 컬러링크(link.js)에 이 파일의 도우미를 넘겨준다 */
 SSDLink.init({paint,say,esc,getRoom,newCode,gauge,setGauge,setTopGauge,dclock,limMs,showList,askName,showResult,reopenResult,confirmNav,openMake:p=>leaveAll().then(()=>askMake(p)),getMode:()=>mode,setMode:m=>{mode=m},myName:()=>myName,myAv,avHtml,leaveOthers:async()=>{if(SSDWord.active())await SSDWord.leave();if(SSDPoker.active())await SSDPoker.leave();if(SSDWall.active())await SSDWall.leave();if(SSDOmok.active())await SSDOmok.leave();if(SSDCube.active())await SSDCube.leave();if(SSDRect.active())await SSDRect.leave();if(mode==='race'||RC.R)await leaveRace();if(mode==='online'||ON.R)await leaveOnline()}});
 /* 히든워드(word.js)에도 같은 도우미를 넘겨준다 */

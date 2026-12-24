@@ -7,6 +7,9 @@ module.exports = async function ({br, base, ok, errs}) {
     p.setDefaultTimeout(5500);
     await p.setViewport({width:320,height:740,isMobile:true,hasTouch:true});
     p.on('pageerror', e => errs.push(name + ': ' + e.message));
+    // 뒤에 깔린 탭도 계속 그려지게 한다(가려진 탭은 누르기·기다리기가 멈춘다)
+    await (await p.createCDPSession()).send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await p.setBypassServiceWorker(true);   // 둘째 탭부터 서비스워커가 진짜 mqtt를 내주면 공개 서버에 붙는다
     await p.setRequestInterception(true);
     p.on('request', req => {
       if (!req.url().includes('/vendor/mqtt.min.js')) return req.continue();
@@ -15,7 +18,11 @@ module.exports = async function ({br, base, ok, errs}) {
         const client = {
           connected:true, on(type, fn) { handlers[type] = fn; },
           subscribe(topic, options, cb) { cb(); },
-          publish(topic, msg, options, cb) { bus.postMessage([topic,msg]); if (cb) cb(); },
+          publish(topic, msg, options, cb) {
+            bus.postMessage([topic,msg]);
+            queueMicrotask(() => client.connected && handlers.message(topic,msg));   // 진짜 서버처럼 보낸 사람에게도 돌려준다
+            if (cb) cb();
+          },
           end() { client.connected = false; bus.close(); }
         };
         bus.onmessage = e => handlers.message(...e.data);
@@ -132,7 +139,7 @@ module.exports = async function ({br, base, ok, errs}) {
     ok('기기 알림을 켠 뒤 다른 탭에서 내 차례가 되면 서비스워커에 한 번만 요청한다', await host.evaluate(async () => {
       SSDLink.render(); SSDLink.render();
       await navigator.serviceWorker.ready;
-      return alertsSent.length === 1 && alertsSent[0].options.tag === 'ssd-link-turn' &&
+      return alertsSent.length === 1 && alertsSent[0].options.tag === 'ssd-turn' &&
         alertsSent[0].options.body.includes('말을 놓을 차례');
     }));
     for(let i=0;i<2;i++) await click(host,'[data-lk=call]');

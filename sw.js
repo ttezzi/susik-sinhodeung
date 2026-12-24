@@ -1,8 +1,8 @@
 /* 악마들의 계획 PWA 서비스워커 (오프라인 실행 + 기기 알림 클릭 지원)
-   HTML/JS는 최신 배포본 반영을 위해 네트워크 우선(오프라인 시 캐시 폴백),
-   대용량 고정 리소스(낱말 벡터·아이콘·외부 번들)는 캐시 우선으로 동작한다. */
+   HTML/JS·낱말 자료는 최신 배포본 반영을 위해 네트워크 우선(오프라인 시 캐시 폴백),
+   대용량 고정 리소스(아이콘·외부 번들)는 캐시 우선으로 동작한다. */
 var SHELL_CACHE = 'ssd-shell-v1';
-var ASSET_CACHE = 'ssd-assets-v1';
+var ASSET_CACHE = 'ssd-assets-v2';
 var CORE_URLS = [
   './',
   './index.html',
@@ -38,9 +38,19 @@ self.addEventListener('activate', function (e) {
 });
 
 function isStaticAsset(pathname) {
-  return pathname.indexOf('/words/') >= 0
-    || pathname.indexOf('/icons/') >= 0
+  return pathname.indexOf('/icons/') >= 0
     || pathname.indexOf('/vendor/') >= 0;
+}
+function isWords(pathname) { return pathname.indexOf('/words/') >= 0; }
+// 새 ?v= 를 넣을 때 같은 파일의 옛 버전을 지운다
+function putFresh(cache, req, res) {
+  var url = new URL(req.url);
+  return cache.keys().then(function (keys) {
+    return Promise.all(keys.map(function (k) {
+      var u = new URL(k.url);
+      if (u.pathname === url.pathname && u.search !== url.search) return cache.delete(k);
+    }));
+  }).then(function () { return cache.put(req, res); });
 }
 
 self.addEventListener('fetch', function (e) {
@@ -69,7 +79,8 @@ self.addEventListener('fetch', function (e) {
     fetch(req).then(function (res) {
       if (res && res.ok) {
         var copy = res.clone();
-        caches.open(SHELL_CACHE).then(function (cache) { cache.put(req, copy); });
+        e.waitUntil(caches.open(isWords(url.pathname) ? ASSET_CACHE : SHELL_CACHE)
+          .then(function (cache) { return putFresh(cache, req, copy); }).catch(function () {}));
       }
       return res;
     }).catch(function () {

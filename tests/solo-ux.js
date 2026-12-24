@@ -8,9 +8,14 @@ module.exports = async function ({br, base, ok, errs}) {
     p.on('pageerror', e => errs.push(e.message));
     p.on('dialog', d => d.accept());
     await p.setViewport({width:360,height:740,hasTouch:true,isMobile:true});
+    // 오늘의 게임 3종은 날짜(한국 시각)마다 바뀐다. 수식신호등·기억포커가 함께 나오는 2026-12-26로 옮긴다
+    await p.evaluateOnNewDocument(()=>{
+      const D=Date,k=D.UTC(2026,11,26)-Math.floor((D.now()+324e5)/864e5)*864e5;
+      window.Date=class extends D{constructor(...a){a.length?super(...a):super(D.now()+k);}static now(){return D.now()+k;}};
+    });
     await p.goto(base);
     await p.evaluate(() => {
-      window.SSDRoom.join = async () => ({peers:()=>[], onPeers:()=>()=>{}, leave:async()=>{}});
+      window.SSDRoom.join = async () => ({peers:()=>[], clock:()=>0, onPeers:()=>()=>{}, leave:async()=>{}});
       document.querySelector('#homeName').value='검수자';
     });
     await p.tap('#enterBtn');
@@ -153,9 +158,9 @@ module.exports = async function ({br, base, ok, errs}) {
     await mobile.waitForSelector('[data-pk="revall"]');
     await mobile.tap('[data-pk="revall"]');
     await mobile.waitForSelector('[data-pk="next"]');
-    ok('1라운드 종료 후 상단에 누적 점수만 한 번 표시된다',await mobile.evaluate(()=>
+    ok('1라운드 종료 후 누적 점수와 라운드 승자 배너가 한 번씩 표시된다',await mobile.evaluate(()=>
       document.querySelectorAll('#who #pkSc b').length===2 && document.querySelectorAll('#pkSc').length===1 &&
-      !/승리|👑/.test(document.querySelector('.box').innerText+document.querySelector('#msg').innerText)));
+      document.querySelectorAll('.pkrole.rev.win').length===1 && /님 (공동 )?승리! \(\+1점\)/.test(document.querySelector('.pkrole.rev.win').innerText)));
     await back('#navPop [data-na="yes"]');
     await mobile.tap('[data-na="yes"]');
     await mobile.waitForSelector('[data-ltab="quick"]');

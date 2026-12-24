@@ -143,7 +143,7 @@ ok('매니페스트·전적 초기화 문구·수식 규칙 안내가 8종 최�
   && uxSrc0.includes('저장된 8개 게임의') && !html.includes('초록 ✓'));
 
 console.log('\n=== 2단계: 게임 규칙 단위 검수 ===');
-for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js', 'tests/omok-rules.js', 'tests/cube-rules.js', 'tests/rect-rules.js']) {
+for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js', 'tests/omok-rules.js', 'tests/cube-rules.js', 'tests/rect-rules.js', 'tests/online-sim.js']) {
   let ran = false, summary = '';
   try {
     const out = execFileSync(process.execPath, [path.join(root, testFile)], { encoding: 'utf8' });
@@ -198,6 +198,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     querySelector: () => null,
   };
   global.window = global;
+  global.mqtt = {};
+  require(path.join(root, 'net.js'));
   global.location = { href: 'http://localhost/', hash: '', pathname: '/', search: '' };
   global.history = { replaceState() {} };
   global.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -806,6 +808,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   cbMockRoom = {
     join: async () => ({
       peers: () => cbPeersList,
+      clock: () => 0,
       presence: async () => {},
       onPeers: () => () => {},
       leave: async () => {}
@@ -1006,6 +1009,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   rtMockRoom = {
     join: async () => ({
       peers: () => rtPeersList,
+      clock: () => 0,
       presence: async () => {},
       onPeers: () => () => {},
       leave: async () => {}
@@ -1329,6 +1333,69 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && cubeSrc.includes('class="cbpen-bar"') && cubeSrc.includes('.cbdisp.locked') && cubeSrc.includes('class="cbstatus"')
     && rectSrc.includes('class="rtpen-bar"') && rectSrc.includes('.rtdisp.locked') && rectSrc.includes('class="rtstatus"')
     && pokerSrc.includes('min-height:56px') && omokSrc.includes('min-height:84px'));
+
+  // net.js: 가짜 중계 서버와 가짜 시계로 방 시계·자리 장부·이상한 값 처리를 본다
+  let netNow = 1e12;
+  const netOn = {}, netBox = {
+    Date: { now: () => netNow }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    mqtt: { connect: () => ({ connected: true, on: (e, f) => { netOn[e] = f; }, subscribe: (t, o, cb) => cb(), publish() {}, end() {} }) }
+  };
+  require('vm').runInNewContext(netSrc, netBox);
+  const netJoin = netBox.SSDRoom.join('t');
+  netOn.connect();
+  const netRoom = await netJoin;
+  const netGet = (id, text, wait) => { netNow += wait || 0; netOn.message('ssd-game-v1/t/' + id, text); };
+  const clock0 = netRoom.clock();
+  for (let i = 0; i < 4; i++) netGet('_ping', 'x', 3000);
+  const clockOn = netRoom.clock();
+  netNow += 60000;
+  const clockQuiet = netRoom.clock();
+  netGet('_ping', 'x');
+  const clockBack = netRoom.clock();
+  netGet('_ping', 'x', 3000);
+  ok('방 시계(room.clock)는 0에서 시작해 소식을 듣는 동안만 흐르고, 끊겨 있던 긴 공백은 더하지 않는다',
+    clock0 === 0 && clockOn === 12000 && clockQuiet === 12000 && clockBack === 12000 && netRoom.clock() === 15000,
+    [clock0, clockOn, clockQuiet, clockBack, netRoom.clock()].join(' → '));
+
+  const odd = '{"toString":1,"valueOf":1,"__proto__":{"bad":1},"n":"가"}';
+  let oddOk = false;
+  try {
+    let oddEv = null, oddPause = null;
+    netRoom.onEvent(d => { oddEv = d; });
+    netRoom.onPause(d => { oddPause = d; });
+    netGet('peer', '{"t":1,"p":{"rn":' + odd + '}}');
+    netGet('_ev', '{"id":"e1","from":"peer","d":' + odd + '}');
+    netGet('_pause', '{"t":1,"from":"peer","p":' + odd + '}');
+    oddOk = [netRoom.peers()[0].presence.rn, oddEv, oddPause].every(x => String(x) === '[object Object]' && isNaN(+x) && x.bad === undefined && x.n === '가');
+  } catch (e) { console.error(e); }
+  ok('상대가 toString·valueOf·__proto__를 덮어쓴 값을 보내도 상태·이벤트·멈춤 모두 오류 없이 읽는다', oddOk);
+
+  const { seats } = netBox.SSDRoom;
+  const seatS = pid => ({ R: { clock: () => 200000 }, pid, epoch: 3, seats: ['a', 'b', 'c'].map(p => ({ p })), seen: {}, lost: {} });
+  const seatRec = x => ({ v: (x && +x.v) || 0 });
+  const sLeft = seatS('a');
+  const learned = seats.learn(sLeft, [{ pid: 'b', ep: 3, left: true, rec: { v: 5 }, lost: { c: { v: 2 } } }], seatRec);
+  ok('자리 장부(seats.learn)는 스스로 나간 사람과 다른 사람이 알린 이탈을 마지막 기록과 함께 받아들인다',
+    learned && sLeft.lost.b.v === 5 && sLeft.lost.c.v === 2 && !sLeft.lost.a);
+  const sOut = seatS('a');
+  ok('자리 장부는 앉아 있지 않은 사람과 다른 판의 이탈 소식을 받아들이지 않는다',
+    !seats.learn(sOut, [
+      { pid: 'x', ep: 3, left: true, rec: { v: 9 }, lost: { b: { v: 9 } } },
+      { pid: 'b', ep: 2, left: true, rec: { v: 9 }, lost: { c: { v: 9 } } },
+      { pid: 'c', ep: 3, lost: { x: { v: 9 } } }
+    ], seatRec) && !Object.keys(sOut.lost).length);
+  const sAway = seatS('a');
+  sAway.seen = { b: 20000, c: 19999 };
+  const expired = seats.expire(sAway, 180000, () => ({ v: 1 }));
+  ok('자리 장부(seats.expire)는 기준 시간을 넘긴 사람만 뺀다', expired && Object.keys(sAway.lost).join() === 'c');
+  seats.hear(sAway, [{ pid: 'c' }]);
+  seats.learn(sAway, [{ pid: 'c', ep: 3, rec: { v: 7 } }], seatRec);
+  ok('돌아온 사람도 그 판에서는 계속 빠져 있고 빠질 때의 기록이 남는다', seats.away(sAway, 'c') === 0 && sAway.lost.c && sAway.lost.c.v === 1);
+
+  ok('첫 화면 대화명에서 Enter를 누르면 폼 제출에 맡긴다', html.includes("if(e.key==='Enter'){if(e.target.form)return;") && html.includes('id="homeForm"'));
+  ok('낱말 자료(/words/)는 네트워크 우선으로 받고 옛 캐시(ssd-assets-v1)는 쓰지 않는다',
+    swSrc.includes("ASSET_CACHE = 'ssd-assets-v2'") && swSrc.includes('isWords(url.pathname) ? ASSET_CACHE : SHELL_CACHE')
+    && !/function isStaticAsset\([^]*?\n}/.exec(swSrc)[0].includes('/words/'));
 
   console.log(`\n=== 최종 검수 결과: 통과 ${pass} / 실패 ${fail} ===`);
   process.exit(fail ? 1 : 0);

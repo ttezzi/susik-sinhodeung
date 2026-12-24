@@ -604,7 +604,7 @@
   /* ---------- 화면과 연결 ---------- */
   var A = null;               // index.html 이 넘겨준 도우미
   var AWAY_MS = 180000, WHY = { proved: '증명 성공', noproof: '증명 실패', timeout: '시간 초과' }, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' };
-  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, aiAct: -1, aiDonePf: null, pz: null, pzId: 0, pzStreak: 0, dailyDate: '', epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', saved: '', sel: -1, pend: [], draft: null, callAck: '', review: null, pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
+  function fresh() { return { R: null, unsub: null, code: '', role: 'A', pid: '', oppPid: '', lockCode: '', name: '', status: '', made: false, rn: '', ph: '', lim: 3, bn: 7, nb: 4, sh: 'sq', solo: '', diff: 'normal', aiRec: [], aiT: null, aiPf: null, aiAct: -1, aiDonePf: null, pz: null, pzId: 0, pzStreak: 0, dailyDate: '', epoch: 0, seed: 0, go: -1, seenGo: -1, rec: [], left: false, fw: -1, lastOpp: null, oppAway: false, awayAt: 0, oppLeft: false, gKey: '', gAt: 0, last: '', saved: '', sel: -1, pend: [], draft: null, callAck: '', ackKey: '', ackAt: 0, review: null, pf: { p: {}, x: {} }, pfKey: '', act: -1, drag: false, arm: '', armAt: 0, shake: -1, wA: null, wB: null, pushT: null }; }
   var LK = fresh();
   var $ = function (id) { return document.getElementById(id); };
   var pidOf = function (q) { return typeof q.pid === 'string' ? q.pid.slice(0, 16) : ''; };
@@ -635,14 +635,15 @@
   function opp() {
     var okPw = LK.role === 'A' && LK.ph && !LK.oppPid ? function (q) { return q.ph === LK.ph; } : null;
     var o = peerOf(LK.role === 'A' ? 'B' : 'A', LK.oppPid, okPw);
-    if (o) { if (!LK.oppPid && pidOf(o)) LK.oppPid = pidOf(o); LK.lastOpp = o; LK.oppAway = false; LK.awayAt = 0; return o; }
-    if (LK.oppPid && LK.lastOpp && pidOf(LK.lastOpp) === LK.oppPid) { if (!LK.oppAway) LK.awayAt = Date.now(); LK.oppAway = true; return LK.lastOpp; }
+    if (o) { if (!LK.oppPid && pidOf(o)) { LK.oppPid = pidOf(o); LK.oppLeft = false; } LK.lastOpp = o; LK.oppAway = false; LK.awayAt = 0; return o; }
+    if (LK.oppPid && LK.lastOpp && pidOf(LK.lastOpp) === LK.oppPid) { if (!LK.oppAway) LK.awayAt = LK.R.clock(); LK.oppAway = true; return LK.lastOpp; }
     LK.oppAway = false; LK.awayAt = 0; return null;
   }
   function full() {
     if (LK.role !== 'B') return false;
     var a = peerOf('A');
-    return !!(a && a.opp && a.opp !== LK.pid);
+    if (!a || a.opp === LK.pid) return false;
+    return !!a.opp || (!!a.ph && a.ph !== LK.ph);
   }
   function started() { return LK.role === 'A' ? LK.go === LK.epoch : LK.seenGo === LK.epoch; }
 
@@ -681,7 +682,8 @@
     var d = replay(me === 'A' ? LK.seed : o.seed, me === 'A' ? LK.rec : orec, me === 'A' ? orec : LK.rec, me === 'A' ? cfgOf(null) : cfgOf(o));
     d.o = o; d.ep = LK.epoch;
     var fwMe = LK.fw === LK.epoch, fwOpp = o.fw === LK.epoch && oe === LK.epoch;
-    if (d.phase !== 'end' && (fwMe || fwOpp)) { d.phase = 'end'; d.winner = fwMe ? me : other(me); d.forfeit = true; }
+    // 둘 다 "상대가 나갔다"고 하면 A 를 따른다(관전 화면 viewWatch 와 같은 순서)
+    if (d.phase !== 'end' && (fwMe || fwOpp)) { d.phase = 'end'; d.winner = (me === 'A' ? fwMe : fwOpp) ? 'A' : 'B'; d.forfeit = true; }
     return d;
   }
 
@@ -695,7 +697,7 @@
     var js = JSON.stringify(pr);
     if (js !== LK.last) { LK.last = js; LK.R.presence(JSON.parse(js)).catch(function () { LK.last = ''; }); }
     if (LK.role !== 'S') try {
-      var sjs = JSON.stringify({ code: LK.code, role: LK.role, made: LK.made, rn: LK.rn, ph: LK.ph, lim: LK.lim, bn: LK.bn, nb: LK.nb, sh: LK.sh, name: LK.name, pid: LK.pid, oppPid: LK.oppPid, epoch: LK.epoch, seed: LK.seed, go: LK.go, seenGo: LK.seenGo, rec: LK.rec, fw: LK.fw, gKey: LK.gKey, gAt: LK.gAt, callAck: LK.callAck });
+      var sjs = JSON.stringify({ code: LK.code, role: LK.role, made: LK.made, rn: LK.rn, ph: LK.ph, lim: LK.lim, bn: LK.bn, nb: LK.nb, sh: LK.sh, name: LK.name, pid: LK.pid, oppPid: LK.oppPid, lastOpp: LK.lastOpp, epoch: LK.epoch, seed: LK.seed, go: LK.go, seenGo: LK.seenGo, rec: LK.rec, fw: LK.fw, gKey: LK.gKey, gAt: LK.gAt, callAck: LK.callAck });
       if (sjs !== LK.saved) { LK.saved = sjs; sessionStorage.setItem('ssd-lk', sjs); }
     } catch (e) { /* 저장 못 해도 게임은 된다 */ }
   }
@@ -704,6 +706,7 @@
     if ([3, 4, 5].indexOf(s.lim) >= 0) LK.lim = s.lim;
     LK.bn = okBn(s.bn); LK.nb = okNb(s.nb); LK.sh = okShape(s.sh);
     LK.name = typeof s.name === 'string' ? s.name.slice(0, 8) : ''; LK.pid = typeof s.pid === 'string' ? s.pid : ''; LK.oppPid = typeof s.oppPid === 'string' ? s.oppPid : ''; LK.lockCode = s.code;
+    LK.lastOpp = LK.oppPid && s.lastOpp && typeof s.lastOpp === 'object' && pidOf(s.lastOpp) === LK.oppPid ? s.lastOpp : null;
     LK.epoch = +s.epoch || 0; LK.seed = +s.seed || 0; LK.go = typeof s.go === 'number' ? s.go : -1; LK.seenGo = typeof s.seenGo === 'number' ? s.seenGo : -1;
     LK.rec = Array.isArray(s.rec) ? s.rec.slice(0, 5).map(function (x) { return x && typeof x === 'object' ? x : {}; }) : [];
     LK.fw = typeof s.fw === 'number' ? s.fw : -1; LK.gKey = typeof s.gKey === 'string' ? s.gKey : ''; LK.gAt = +s.gAt || 0; LK.callAck = typeof s.callAck === 'string' ? s.callAck : '';
@@ -843,7 +846,7 @@
     else leave().then(function () { A.showList(); A.say('방장이 나가서 방이 사라졌어요', 'bad'); });
   }
   function tick() {
-    if (!on() || !LK.R) return;
+    if (!on() || !LK.R || LK.left) return;
     if (LK.role === 'S') { sync(); push(); render(); return; }
     if (LK.oppPid && !LK.oppLeft && LK.R.peers().some(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'lk' && q.code === LK.code && pidOf(q) === LK.oppPid && q.left; })) {
       LK.oppLeft = true; gone();
@@ -859,7 +862,7 @@
     commit();
   }
   setInterval(function () {
-    if (!on()) return;
+    if (!on() || LK.left) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
     if (LK.solo === 'puzzle') {
       if (LK.pz && !LK.pz.solved) { var pel = $('lkLeft'); if (pel) pel.textContent = A.dclock(Date.now() - LK.pz.t0); }
@@ -871,7 +874,16 @@
     if (LK.arm && Date.now() - LK.armAt > 4000) { LK.arm = ''; render(); }
     if (LK.role === 'S' || (!LK.R && LK.solo !== 'ai')) return;
     // 시작 전이든 게임 중이든, 연결만 끊긴 상대는 3분 기다린다(폰 화면이 꺼지거나 다른 앱으로 넘어간 것일 수 있다)
-    if (LK.R && LK.oppAway && LK.awayAt && Date.now() - LK.awayAt > AWAY_MS) { LK.awayAt = 0; gone(); return; }
+    if (LK.R && LK.oppAway && LK.R.clock() - LK.awayAt > AWAY_MS) { LK.awayAt = LK.R.clock(); gone(); return; }
+    if (LK.R && LK.role === 'B' && !LK.lastOpp && LK.R.clock() > 25000 && !peerOf('A')) {
+      leave().then(function () { A.showList(); A.say('방을 찾지 못했어요. 방장이 나갔을 수 있어요', 'bad'); }); return;
+    }
+    // 불가능 선언 팝업을 1분 동안 확인하지 않으면 저절로 증명을 시작한다(상대가 끝없이 기다리지 않게)
+    if (LK.R && !LK.gAt && LK.gKey.charAt(0) === 'v') {
+      if (LK.ackKey !== LK.gKey) { LK.ackKey = LK.gKey; LK.ackAt = Date.now(); }
+      else if (Date.now() - LK.ackAt >= 60000) act('callack');
+      return;
+    }
     if (!LK.gAt || Date.now() - LK.gAt < curLim()) return;
     // 단계 시간이 끝났다
     var d = view(), me = LK.role;
@@ -984,7 +996,7 @@
       + '<div class="lkcall-ico" aria-hidden="true">🚨</div>'
       + '<p class="rttl">불가능 선언</p>'
       + '<p class="lkcall-msg"><b>' + callerHtml + '</b> 님이 불가능선언 하였습니다.<br>증명해주세요.</p>'
-      + '<small>확인을 누르면 증명을 시작합니다. 5분 안에 모든 색을 6칸 이상 길로 이어 보이세요.</small>'
+      + '<small>확인을 누르면 증명을 시작합니다. 5분 안에 모든 색을 6칸 이상 길로 이어 보이세요.' + (LK.solo ? '' : ' 1분 동안 누르지 않으면 저절로 시작돼요.') + '</small>'
       + '<div class="popacts"><button type="button" class="go" data-lk="callack">확인</button></div>'
       + '</div>';
     if (el._h !== html) { el._h = html; el.innerHTML = html; }
@@ -1127,7 +1139,8 @@
     if (d.phase === 'noroom') {
       board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
     } else if (d.phase === 'full') {
-      board = '<div class="curtain"><p>이 방은 이미 두 사람이 게임 중이에요</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-lk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-lk="tolist">목록으로</button></div>';
+      var fa = peerOf('A');
+      board = '<div class="curtain"><p>' + (fa && !fa.opp ? '비밀번호가 달라요' : '이 방은 이미 두 사람이 게임 중이에요') + '</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-lk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-lk="tolist">목록으로</button></div>';
     } else if (d.phase === 'connecting' || d.phase === 'wait') {
       if (S) board = '<div class="curtain"><p>방 ' + e(LK.code) + ' 관전 준비 중</p><small>' + (LK.R ? '선수들이 들어오면 여기에 보여요' : '연결 중…') + '</small></div>';
       else if (me === 'A') board = '<div class="curtain"><p class="invite">컬러링크 방을 만들었어요</p><div class="code" data-code="' + e(LK.code) + '">' + e(LK.rn || LK.code) + '</div><small>' + (LK.ph ? '비밀번호 방 · ' : '') + (d.phase === 'connecting' ? '연결 중…' : '대기방 목록에 올라갔어요. 친구가 목록에서 이 방을 골라 들어오면 시작할 수 있어요.') + ' · ' + boardTxt() + '</small></div>';
@@ -1145,7 +1158,7 @@
       var sc = d.score, first = S ? 'A' : me, sub = (d.round + 1) + '라운드' + mapTag + ' · ' + avOf(first, 'xs') + ' ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + avOf(other(first), 'xs') + ' ' + name(other(first)) + ' · 3점 먼저';
       var away = S ? (d.awayA ? ' · ' + name('A') + ' 님 연결 끊김' : '') + (d.awayB ? ' · ' + name('B') + ' 님 연결 끊김' : '') : '';
       var review = reviewOf(d);
-      var pf = d.pf, act = -1, draw = false, pend = [], draft = null, below = '';
+      var pf = d.pf, actK = -1, draw = false, pend = [], draft = null, below = '';
       if (d.phase === 'place') {
         var my = mine(d.mover), single = unpairedOf(d.st);
         var pairedDone = single < 0 || LK.pend.some(function (x) { return x[1] === single; });
@@ -1178,11 +1191,11 @@
         }
       } else if (d.phase === 'prove') {
         var mp = mine(d.prover), waitAck = needCallAck(d);
-        if (mp) { pf = LK.pf; act = LK.act; draw = !waitAck; }
-        else if (LK.solo === 'ai' && d.prover === 'B') { act = LK.aiAct; }
+        if (mp) { pf = LK.pf; actK = LK.act; draw = !waitAck; }
+        else if (LK.solo === 'ai' && d.prover === 'B') { actK = LK.aiAct; }
         who = (mp ? (waitAck ? '불가능 선언 도착 · 팝업을 확인하세요' : '증명하세요 · 색마다 선을 이어요') : name(d.prover) + ' 님이 증명하는 중') + '<small>' + sub + ' · ' + name(d.caller) + ' 님이 불가능을 선언' + away + '</small>';
         topG = { id: 'lkGauge', clock: waitAck?null:(LK.gKey||null), f: waitAck ? 1 : leftFrac(), ms: waitAck ? curLim() : msLeft(), label: waitAck ? '증명 남은 시간 (확인 후 시작)' : '증명 남은 시간' };
-        below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, act, mp && !waitAck) + '</div><small class="lktip">' + (mp ? '색을 고른 뒤 그 색 말에서 시작해 칸을 끌거나 하나씩 눌러 선을 이으세요. 양 끝 말을 포함해 6칸 이상이어야 하고(6칸이 안 되면 짝에 이어지지 않아요), 선끼리 겹칠 수 없어요. 하나만 놓인 색은 선 끝에 짝을 놓아요.' : '모든 색을 겹치지 않는 6칸 이상의 선으로 이으면 증명 성공이에요.') + '</small>';
+        below = '<div class="lkp" id="lkChips">' + chipsHtml(d, pf, actK, mp && !waitAck) + '</div><small class="lktip">' + (mp ? '색을 고른 뒤 그 색 말에서 시작해 칸을 끌거나 하나씩 눌러 선을 이으세요. 양 끝 말을 포함해 6칸 이상이어야 하고(6칸이 안 되면 짝에 이어지지 않아요), 선끼리 겹칠 수 없어요. 하나만 놓인 색은 선 끝에 짝을 놓아요.' : '모든 색을 겹치지 않는 6칸 이상의 선으로 이으면 증명 성공이에요.') + '</small>';
         if (mp) ctrl = waitAck ? '' : proveCtrl(d);
         else if (LK.solo === 'ai' && d.prover === 'B' && LK.aiDonePf) ctrl = '<button type="button" class="ghost" data-lk="aiskip">선 연결 바로 보기</button>';
       } else {
@@ -1209,10 +1222,10 @@
       }
       if (review && (d.phase === 'place' || d.phase === 'prove')) below += reviewHtml(review, false);
       if (LK.solo === 'ai') ctrl += '<button type="button" class="ghost" data-lk="tolist">그만하기</button>';
-      board = '<div class="lklayout"><div class="lkleft">' + boardHtml(d, { pf: pf, act: act, draw: draw, pend: pend, draft: draft }) + '</div><div class="lkright">' + (below || '<div class="lkwait"><b>' + (d.phase === 'end' ? '게임 종료' : '대기 중') + '</b><span>판 상태를 확인하세요.</span></div>') + '</div></div>';
+      board = '<div class="lklayout"><div class="lkleft">' + boardHtml(d, { pf: pf, act: actK, draw: draw, pend: pend, draft: draft }) + '</div><div class="lkright">' + (below || '<div class="lkwait"><b>' + (d.phase === 'end' ? '게임 종료' : '대기 중') + '</b><span>판 상태를 확인하세요.</span></div>') + '</div></div>';
       // 끄는 동안에는 판을 새로 만들지 않고 선과 칩만 바꾼다(손가락 밑의 칸이 사라지면 끌기가 끊긴다)
       if (LK.drag && draw && $('lkSvg') && $('lkChips')) {
-        $('lkSvg').innerHTML = svgInner(pf, act); $('lkChips').innerHTML = chipsHtml(d, pf, act, true); $('ctrl').innerHTML = ctrl;
+        $('lkSvg').innerHTML = svgInner(pf, actK); $('lkChips').innerHTML = chipsHtml(d, pf, actK, true); $('ctrl').innerHTML = ctrl;
         return;
       }
     }
@@ -1541,6 +1554,8 @@
     + '@media (max-width:480px){.lkst{font-size:clamp(11px,3.6vw,18px)}.lkchip{min-height:40px;padding:3px 9px 3px 5px;font-size:12px}.lkchip .lkst{width:26px;font-size:12px}}'
     + '@media (min-width:640px){.lkb{width:min(100%,480px)}body.watch .lkb{width:min(100%,620px)}}'
     + '@media (max-width:767px){body.link .who{min-height:48px;display:flex;flex-direction:column;justify-content:center}body.link .ctrl{min-height:44px;align-items:center}}'
+    /* 좁은 폰에서는 제목 줄 수가 단계마다 달라진다. 같은 칸을 두 번 누르는 게임이라 판이 밀리지 않게 자리를 미리 잡는다 */
+    + '@media (max-width:389px){body.link .who{min-height:60px}}@media (max-width:343px){body.link .who{min-height:77px}}'
     + '@media (min-width:768px){body.link .wrap{max-width:980px}body.link .who{min-height:52px;display:flex;flex-direction:column;justify-content:center}body.link .ctrl{min-height:46px;align-items:center}.lklayout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}.lkright{display:grid;gap:8px;align-content:start}.lkwait{text-align:left}.lkb{width:min(100%,520px,calc(100dvh - 210px))}.lkp{margin-top:0;justify-content:flex-start}.lktip{text-align:left;margin-top:4px}}'
     + '@media (min-width:1080px){body.link .wrap{max-width:1180px}.lklayout{grid-template-columns:minmax(0,1fr) 350px;gap:20px}.lkb{width:min(100%,560px,calc(100dvh - 195px))}}';
 
@@ -1620,7 +1635,7 @@
     if (!dt || dt <= 0) return;
     if (LK.gAt) LK.gAt += dt;
     if (LK.pz && LK.pz.t0 && !LK.pz.solved) LK.pz.t0 += dt;
-    if (LK.awayAt) LK.awayAt += dt;
+    if (LK.ackAt) LK.ackAt += dt;
     if (LK.solo) saveSolo(); else push();
     if (LK.solo === 'ai') aiSchedule();
   };

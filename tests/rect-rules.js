@@ -160,4 +160,18 @@ test('AI 풀이 일정(aiPlan): 결정론적이며 페널티 간격과 시간 �
   }
 });
 
+{
+  // 중간에 나간 사람은 승자가 아니고, 끝까지 마치고 나간 사람은 그대로다
+  const seed = 777, cfg = { diff: 'normal', rounds: 3, shapeMode: 'mix', penSec: 20 };
+  const sol = r => rules.genPuzzle(seed, r, 'normal', 'mix').total;
+  const done = t => ({ a: { 0: [{ v: sol(0), t }], 1: [{ v: sol(1), t }], 2: [{ v: sol(2), t }] }, n: { 0: 1, 1: 1 } });
+  const quit = { a: { 0: [{ v: sol(0), t: 1000 }] }, n: { 0: 1 } };
+  const fin = rules.replay(seed, 2, [done(1000), done(2000)], [true, false], cfg);
+  assert(fin.phase === 'end' && fin.winners.join() === '0' && !fin.dropped[0], '끝까지 마친 뒤 나간 승자는 그대로 승자다');
+  const mid = rules.replay(seed, 2, [quit, done(2000)], [true, false], cfg);
+  assert(mid.phase === 'end' && mid.winners.join() === '1' && mid.dropped[0] && mid.order.join() === '1,0', '중간에 나간 사람은 승자·순위에서 빠진다');
+  const none = rules.replay(seed, 2, [quit, quit], [true, true], cfg);
+  assert(none.phase === 'end' && !none.winners.length, '모두 나가도 끝난 화면이 나온다');
+  console.log('✓ 나간 사람: 중간에 나가면 순위에서 빠지고, 마친 뒤 나가면 결과가 그대로다');
+}
 console.log(`네모 세기 규칙 단위 테스트 통과: ${pass}건`);

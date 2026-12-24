@@ -35,9 +35,15 @@
     return s;
   }
 
+  // 상대가 보낸 값에 이 이름이 있으면 글자로 바꾸거나 더할 때 오류가 난다
+  function safe(k, v) { return k === 'toString' || k === 'valueOf' || k === '__proto__' ? undefined : v; }
+
   function join(name) {
     if (!mqtt) return Promise.reject(new Error('mqtt 없음'));
     var me = makeId();
+    // 소식을 듣고 있던 시간만 흐르는 시계. 내 기기가 잠들거나 끊긴 동안은 멈춘다.
+    // "상대가 오래 안 보인다"는 판단은 이 시계로만 한다(오래 잠들었다 깬 기기가 상대를 나간 것으로 보지 않게)
+    var heard = 0, heardAt = Date.now();
     var base = PREFIX + name + '/';
     var myTopic = base + me;
     var seen = [];      // 중계 서버별: Map(id -> {presence, raw, updatedAt, at})
@@ -84,7 +90,10 @@
     function sendPauseAll() { clients.forEach(sendPauseTo); }
 
     function onMessage(peers, topic, payload) {
-      peers.rx = Date.now();   // 이 서버에서 무언가 받은 마지막 시각
+      var now = Date.now(), gap = now - heardAt;
+      if (gap > 0 && gap < DEAD_MS) heard += gap;
+      heardAt = now;
+      peers.rx = now;   // 이 서버에서 무언가 받은 마지막 시각
       if (topic.indexOf(base) !== 0) return;
       var id = topic.slice(base.length);
       var text = payload ? payload.toString() : '';
@@ -102,7 +111,7 @@
       if (id === PAUSE) {
         if (!text) return;
         var pm;
-        try { pm = JSON.parse(text); } catch (e) { return; }
+        try { pm = JSON.parse(text, safe); } catch (e) { return; }
         if (!pm || typeof pm !== 'object' || !pm.p) return;
         var pRaw = JSON.stringify(pm.p) + '@' + (+pm.t || 0);
         if (pRaw === lastPauseRaw) return;
@@ -111,7 +120,6 @@
         if (pm.from && pm.from !== me) {
           var pv = peers.get(pm.from);
           if (pv) pSkew = pv.at - pv.updatedAt;
-          else if (+pm.t) pSkew = Date.now() - (+pm.t);
         }
         lastPause = { p: pm.p, sameTab: pm.from === me, skew: pSkew, t: +pm.t || 0 };
         pauseListeners.slice().forEach(function (l) {
@@ -122,7 +130,7 @@
       if (id === EVENT) {
         if (!text) return;
         var ev;
-        try { ev = JSON.parse(text); } catch (e) { return; }
+        try { ev = JSON.parse(text, safe); } catch (e) { return; }
         if (!ev || typeof ev !== 'object' || !ev.id) return;
         if (seenEv.has(ev.id)) return;
         seenEv.add(ev.id);
@@ -138,7 +146,7 @@
         return;
       }
       var msg;
-      try { msg = JSON.parse(text); } catch (e) { return; }
+      try { msg = JSON.parse(text, safe); } catch (e) { return; }
       if (!msg || typeof msg !== 'object' || !msg.p) return;
       var t = +msg.t || 0;
       var raw = JSON.stringify(msg.p);
@@ -260,6 +268,7 @@
 
     var room = {
       id: me,
+      clock: function () { return heard; },
       peers: function () {
         var out = [];
         merged().forEach(function (v, id) {
@@ -338,7 +347,62 @@
     return ready.then(function () { return room; });
   }
 
-  var api = { join: join };
+  /* 자리 장부: 누가 이번 판에서 빠졌는지를 모든 기기가 똑같이 알게 한다.
+     S 는 게임 상태 {R, pid, epoch, seats:[{p}], seen:{pid: 마지막으로 들은 clock}, lost:{pid: 빠질 때의 기록}, dim:{pid: 1}}.
+     한번 빠지면 그 판에는 돌아오지 않는다. 돌아오게 하면 이미 넘긴 차례가 다시 열린다 */
+  var seats = {
+    at: function (S, pid) {
+      for (var i = 0; i < S.seats.length; i++) if (S.seats[i].p === pid) return i;
+      return -1;
+    },
+    // 상대 소식을 못 들은 시간
+    away: function (S, pid) { return !S.R || pid === S.pid ? 0 : S.R.clock() - (S.seen[pid] || 0); },
+    hear: function (S, ps) { ps.forEach(function (q) { S.seen[q.pid] = S.R.clock(); }); },
+    // 기기마다 마지막으로 받은 기록이 다를 수 있어 v 가 큰 것으로 맞춘다
+    lose: function (S, pid, rec) {
+      var old = S.lost[pid], r = rec && typeof rec === 'object' ? rec : { v: 0 };
+      if (seats.at(S, pid) < 0 || (old && (+old.v || 0) >= (+r.v || 0))) return false;
+      S.lost[pid] = r;
+      return true;
+    },
+    // 같은 판에 앉은 사람이 알려 준 이탈을 받아들인다. 내 이름이 있으면 내가 빠진 것이다
+    learn: function (S, ps, clean) {
+      var changed = false, my = seats.at(S, S.pid);
+      ps.forEach(function (q) {
+        var i = seats.at(S, q.pid), l = q.lost || {};
+        if (i < 0 || q.ep !== S.epoch) return;
+        // 서로 상대가 빠졌다고 하면 앞자리 사람의 말을 따른다
+        if (my >= 0 && my < i && S.lost[q.pid] && l[S.pid]) return;
+        if (q.left && seats.lose(S, q.pid, clean(q.rec))) changed = true;
+        Object.keys(l).forEach(function (p) { if (seats.lose(S, p, clean(l[p]))) changed = true; });
+      });
+      return changed;
+    },
+    // ms 넘게 소식이 없는 자리를 뺀다. 자리에 앉아 있고 아직 빠지지 않은 선수만 부른다
+    expire: function (S, ms, recOf) {
+      var changed = false;
+      if (seats.at(S, S.pid) < 0 || S.lost[S.pid]) return changed;
+      S.seats.forEach(function (s) {
+        if (!S.lost[s.p] && seats.away(S, s.p) > ms && seats.lose(S, s.p, recOf(s.p))) changed = true;
+      });
+      return changed;
+    },
+    // 빠진 사람과 관전 화면은 남을 뺄 수 없다. 대신 ms 넘게 소식이 없는 자리를 자기 화면에서만 나간 것으로 본다.
+    // 퍼뜨리지 않고, 다시 보이면 되돌린다
+    dim: function (S, ms) {
+      var was = Object.keys(S.dim).join(), o = {};
+      if (S.role === 'S' || S.lost[S.pid]) S.seats.forEach(function (s) { if (seats.away(S, s.p) > ms) o[s.p] = 1; });
+      S.dim = o;
+      return Object.keys(o).join() !== was;
+    },
+    // 나간 자리 표시에 dim 을 더한 것. 더할 것이 없으면 null. 끝난 판이 뒤집히지 않게 안 끝난 판에만 쓴다
+    dimmed: function (S, left) {
+      var l = S.seats.map(function (s, i) { return left[i] || !!S.dim[s.p]; });
+      return l.join() === left.join() ? null : l;
+    }
+  };
+
+  var api = { join: join, seats: seats };
   root.SSDRoom = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

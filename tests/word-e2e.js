@@ -10,7 +10,7 @@ module.exports = async function (h) {
   const send = async (pg, kind, word) => { await pg.waitForSelector(`#wdIn[data-wdin="${kind}"]`, { timeout: 20000 }); await setVal(pg, '#wdIn', word); await wd(pg, kind); };
   const pick = async (pg, word) => { await pg.waitForSelector('#wdPick', { timeout: 30000 }); const i = await pg.$$eval('#wdPick [data-wd="pick"]', (bs, w) => bs.findIndex(b => b.textContent === w), word); await click(pg, `#wdPick [data-i="${i}"]`); await wd(pg, 'pickok'); };
   const live = pg => txt(pg, '#wdLive');
-  const scores = pg => pg.$eval('#wdLive .wdclue', hs => hs.map(x => x.querySelector('.wdc-w').textContent + ':' + x.querySelector('.wdc-s').textContent.replace(/[^0-9]/g, '')).join(' '));
+  const scores = pg => pg.$$eval('#wdLive .wdclue', hs => hs.map(x => x.querySelector('.wdc-w').textContent + ':' + x.querySelector('.wdc-s').textContent.replace(/[^0-9]/g, '')).join(' '));
   // 시간 제한을 아주 짧게 바꿨다가, 단계가 넘어가면 바로 되돌린다
   const expire = (pg, key, ph) => pg.evaluate((key, ph) => { window[key] = 1; const iv = setInterval(() => { if (window.SSDWord.peek().phase !== ph) { delete window[key]; clearInterval(iv); } }, 15); }, key, ph);
 

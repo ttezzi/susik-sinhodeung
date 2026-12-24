@@ -332,8 +332,11 @@
     });
     return { mine: mine, others: others.filter(function (w) { return mine.indexOf(w) < 0; }) };
   }
-  /* 등수: 점수가 같으면 같은 등수 */
-  function ranks(score) { return score.map(function (v) { return 1 + score.filter(function (x) { return x > v; }).length; }); }
+  /* 등수: 점수가 같으면 같은 등수. out[i] 가 참이면(중간에 나감) 등수에서 빼고 0 */
+  function ranks(score, out) {
+    out = out || [];
+    return score.map(function (v, i) { return out[i] ? 0 : 1 + score.filter(function (x, j) { return !out[j] && x > v; }).length; });
+  }
 
   var rules = { HMAX: HMAX, STAGES: STAGES, CUT: CUT, MAXP: MAXP, PIECES: PIECES, recordHint: recordHint, setData: setData, norm: norm, has: has, score: score, autoHint: autoHint, deal: deal, suggest: suggest, aiPickHint: aiPickHint, aiGuess: aiGuess, newRec: newRec, replay: replay, missesOf: missesOf, answerSeats: answerSeats, ranks: ranks, near: function (w, k) { var o = profile(w).ord, out = [], i, lim = Math.min(k, o.length); for (i = 0; i < lim; i++) out.push(DB.words[o[i]]); return out; }, size: function () { return DB ? DB.n : 0; }, pool: function () { return DB ? DB.pool.slice() : []; } };
   var api = { rules: rules };
@@ -346,7 +349,7 @@
   var AWAY_MS = 180000, DIFF = { easy: '쉬움', normal: '보통', hard: '어려움' }, AI_NAMES = ['AI 루나', 'AI 카이', 'AI 노아'];
   var ms = function (key, def) { return typeof window[key] === 'number' ? window[key] : def; };
   var pickMs = function () { return ms('__wdPickMs', 60000); }, hintMs = function () { return ms('__wdHintMs', W.lim * 60000); }, guessMs = function () { return ms('__wdGuessMs', 120000); }, graceMs = function () { return ms('__wdGraceMs', 20000); };
-  function fresh() { return { R: null, unsub: null, status: '', role: '', code: '', name: '', pid: '', made: false, rn: '', ph: '', lim: 3, max: 4, solo: '', diff: 'normal', aiT: null, ai: [], epoch: 0, go: -1, ok: [], seats: null, seatsEp: -1, hostPid: '', hostQ: null, rec: newRec(), deal: [], sec: [], hw: {}, cache: {}, seen: {}, left: false, last: '', gKey: '', gAt: 0, pickSel: -1, usePiece: false, arm: null, sig: '', lockCode: '', seenJudge: '', resHold: '' }; }
+  function fresh() { return { R: null, unsub: null, status: '', role: '', code: '', name: '', pid: '', made: false, rn: '', ph: '', lim: 3, max: 4, solo: '', diff: 'normal', aiT: null, ai: [], epoch: 0, go: -1, ok: [], seats: null, seatsEp: -1, hostPid: '', hostQ: null, rec: newRec(), deal: [], sec: [], hw: {}, cache: {}, seen: {}, lost: {}, left: false, last: '', gKey: '', gAt: 0, pickSel: -1, usePiece: false, draft2: '', arm: null, sig: '', lockCode: '', seenJudge: '', resHold: '' }; }
   var W = fresh(), data = '';     // data: '' | 'loading' | 'ok' | 'fail'
   function on() { return !!A && A.getMode() === 'word'; }
   function loadData() {
@@ -368,8 +371,12 @@
   function bump() { W.rec.v = (W.rec.v || 0) + 1; }
   function peersNow() { return W.R ? W.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'wd' && q.code === W.code; }).map(function (p) { return p.presence; }) : []; }
   function recOf(pid) { if (pid === W.pid) return W.rec; var c = W.cache[pid]; return c && c.ep === W.epoch ? c.rec : {}; }
-  function awayFor(pid) { return pid === W.pid ? 0 : Date.now() - (W.seen[pid] || 0); }
-  var isAway = function (pid) { return !W.solo && awayFor(pid) > 16000; };
+  // 네트워크·세션에서 온 기록은 이 모양으로 바꿔 쓴다
+  function recIn(r) { var c = clean(r); c.v = +obj(r).v || 0; return c; }
+  function lostIn(x) { var o = {}; x = obj(x); Object.keys(x).forEach(function (p) { o[p] = recIn(x[p]); }); return o; }
+  function awayFor(pid) { return W.R ? root.SSDRoom.seats.away(W, pid) : 0; }
+  // peers() 가 이미 15초를 기다린 뒤에 지우므로 여기서는 조금만 더 본다
+  var isAway = function (pid) { return !W.solo && awayFor(pid) > 4000; };
 
   function view() {
     if (W.solo === 'ai') {
@@ -392,25 +399,27 @@
       if (!mine) return { phase: ok.length >= okMax(h.max) ? 'full' : 'wait' };
       return { phase: 'lobby', list: ok };
     }
-    var seats = W.seats, left = seats.map(function (s) { return s.p === W.pid ? false : !!(W.cache[s.p] && W.cache[s.p].left); });
-    var d = replay(seats.length, seats.map(function (s) { return recOf(s.p); }), left);
+    var seats = W.seats, left = seats.map(function (s) { return !!W.lost[s.p]; });
+    var d = replay(seats.length, seats.map(function (s) { return W.lost[s.p] || recOf(s.p); }), left);
     d.seats = seats; d.left = left; d.me = -1;
     seats.forEach(function (s, i) { if (W.role !== 'S' && s.p === W.pid) d.me = i; });
-    if (d.me >= 0 && d.phase !== 'end' && left.every(function (l, i) { return l || i === d.me; })) { d.phase = 'end'; d.alone = true; }
+    // 남은 사람이 한 명 이하면 끝낸다(관전 화면도 같다). 모두 빠지면 replay 가 빈 채로 끝까지 가므로 그때도 같은 문구를 쓴다
+    var rest = left.filter(function (l) { return !l; }).length;
+    if (!rest || (d.phase !== 'end' && rest < 2)) { d.phase = 'end'; d.alone = true; }
     return d;
   }
-  function cur(d) { var t = d.turns[d.turns.length - 1]; return t ? t.stages[t.stages.length - 1] : null; }
+  function cur(d) { var t = d.turns && d.turns[d.turns.length - 1]; return t ? t.stages[t.stages.length - 1] : null; }
 
   function push() {
     if (!W.R) return;
     var pr = { g: 'wd', code: W.code, role: 'S' };
     if (W.role !== 'S') {
-      pr = { g: 'wd', code: W.code, role: W.role, name: W.name, av: myAv(), pid: W.pid, ph: W.ph || '', left: W.left, ep: W.epoch, rec: W.rec, seats: inGame() ? W.seats : null };
-      if (W.role === 'A') { pr.rn = W.rn; pr.lim = W.lim; pr.max = W.max; pr.ok = W.ok; pr.go = W.go; }
+      pr = { g: 'wd', code: W.code, role: W.role, name: W.name, av: myAv(), pid: W.pid, ph: W.ph || '', left: W.left, ep: W.epoch, rec: W.rec, seats: inGame() ? W.seats : null, lost: inGame() ? W.lost : null, lim: W.lim };
+      if (W.role === 'A') { pr.rn = W.rn; pr.max = W.max; pr.ok = W.ok; pr.go = W.go; }
     }
     var js = JSON.stringify(pr);
     if (js !== W.last) { W.last = js; W.R.presence(JSON.parse(js)).catch(function () { W.last = ''; }); }
-    if (W.role !== 'S') try { save(JSON.stringify({ code: W.code, role: W.role, made: W.made, rn: W.rn, ph: W.ph, lim: W.lim, max: W.max, name: W.name, pid: W.pid, hostPid: W.hostPid, epoch: W.epoch, go: W.go, ok: W.ok, seats: W.seats, seatsEp: W.seatsEp, rec: W.rec, deal: W.deal, sec: W.sec, hw: W.hw, cache: W.cache, gKey: W.gKey, gAt: W.gAt })); } catch (e) { /* 저장 못 해도 게임은 된다 */ }
+    if (W.role !== 'S') try { save(JSON.stringify({ code: W.code, role: W.role, made: W.made, rn: W.rn, ph: W.ph, lim: W.lim, max: W.max, name: W.name, pid: W.pid, hostPid: W.hostPid, epoch: W.epoch, go: W.go, ok: W.ok, seats: W.seats, seatsEp: W.seatsEp, rec: W.rec, deal: W.deal, sec: W.sec, hw: W.hw, cache: W.cache, lost: W.lost, seenJudge: W.seenJudge, gKey: W.gKey, gAt: W.gAt })); } catch (e) { /* 저장 못 해도 게임은 된다 */ }
   }
   var saved = '';
   function save(js) { if (js === saved) return; saved = js; sessionStorage.setItem('ssd-wd', js); }
@@ -421,16 +430,13 @@
     W.epoch = +s.epoch || 0; W.go = typeof s.go === 'number' ? s.go : -1; W.ok = seatList(s.ok);
     W.seats = s.seats ? seatList(s.seats) : null; W.seatsEp = typeof s.seatsEp === 'number' ? s.seatsEp : -1;
     var r = obj(s.rec), c = clean(r); W.rec = { v: +r.v || 0, pk: c.pk, h: c.h, g: c.g, g2: c.g2, j: c.j, sk: c.sk };
-    W.deal = Array.isArray(s.deal) ? s.deal.map(norm).slice(0, DEAL) : []; W.sec = Array.isArray(s.sec) ? s.sec.map(norm).slice(0, ROUNDS) : []; W.hw = obj(s.hw); W.cache = obj(s.cache);
+    W.deal = Array.isArray(s.deal) ? s.deal.map(norm).slice(0, DEAL) : []; W.sec = Array.isArray(s.sec) ? s.sec.map(norm).slice(0, ROUNDS) : []; W.hw = obj(s.hw); W.cache = obj(s.cache); W.lost = lostIn(s.lost);
     W.gKey = typeof s.gKey === 'string' ? s.gKey : ''; W.gAt = +s.gAt || 0;
     var ljR = W.seats ? latestJudge(view()) : null;
-    W.seenJudge = ljR ? ljR.key : ''; W.resHold = '';
-    var nowR = Date.now();
-    W.ok.forEach(function (x) { if (x.p !== W.pid) W.seen[x.p] = nowR; });
-    if (W.seats) W.seats.forEach(function (x) { if (x.p !== W.pid) W.seen[x.p] = nowR; });
+    W.seenJudge = typeof s.seenJudge === 'string' ? s.seenJudge : ljR ? ljR.key : ''; W.resHold = '';
   }
   function readSession() { try { return JSON.parse(sessionStorage.getItem('ssd-wd') || 'null'); } catch (e) { return null; } }
-  function reset(ep) { W.epoch = ep; W.rec = newRec(); W.seats = null; W.seatsEp = -1; W.deal = []; W.sec = []; W.hw = {}; W.pickSel = -1; W.arm = null; W.seenJudge = ''; W.resHold = ''; closePops(); }
+  function reset(ep) { W.epoch = ep; W.rec = newRec(); W.seats = null; W.seatsEp = -1; W.deal = []; W.sec = []; W.hw = {}; W.pickSel = -1; W.arm = null; W.lost = {}; W.seenJudge = ''; W.resHold = ''; closePops(); }
 
   var curLim = function () { var c = W.gKey.charAt(0); return c === 'k' ? pickMs() : c === 'h' ? hintMs() : guessMs(); };
   var elapsed = function () { return W.gAt ? Date.now() - W.gAt : 0; };
@@ -445,7 +451,7 @@
     else if (d.phase === 'hint') k = 'h' + W.epoch + '-' + d.round + '-' + d.setter + '-' + d.stage;
     else if (d.phase === 'guess') k = 'g' + W.epoch + '-' + d.round + '-' + d.setter + '-' + d.stage;
     if (k === W.gKey) return d;
-    W.gKey = k; W.gAt = k ? Date.now() : 0; W.pickSel = -1; W.usePiece = false; W.arm = null;
+    W.gKey = k; W.gAt = k ? Date.now() : 0; W.pickSel = -1; W.usePiece = false; W.draft2 = ''; W.arm = null;
     if (d.me === undefined || d.me < 0) return d;
     A.say('');
     return d;
@@ -569,13 +575,13 @@
   }
 
   function tick() {
-    if (!on() || !W.R) return;
-    var now = Date.now(), ps = peersNow(), host = null, best = null;
+    if (!on() || !W.R || W.left) return;
+    var ps = peersNow(), host = null, best = null;
+    root.SSDRoom.seats.hear(W, ps);
     ps.forEach(function (q) {
       if (q.role === 'S' || typeof q.pid !== 'string' || !q.pid || q.pid === W.pid) return;
-      W.seen[q.pid] = now;
       var c = W.cache[q.pid], ep = +q.ep || 0, v = +(q.rec && q.rec.v) || 0;
-      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) W.cache[q.pid] = { ep: ep, v: v, rec: obj(q.rec), name: String(q.name || '').slice(0, 8), left: !!((c && c.left) || q.left) };
+      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) W.cache[q.pid] = { ep: ep, v: v, rec: recIn(q.rec), name: String(q.name || '').slice(0, 8), left: !!(q.left || (c && c.left && c.ep === ep)) };
       else if (q.left) c.left = true;
       if (q.role === 'A' && (!W.hostPid || W.hostPid === q.pid) && (!host || ep >= (+host.ep || 0))) host = q;
       if (q.seats && (!best || ep > (+best.ep || 0))) best = q;
@@ -610,8 +616,10 @@
       var src = host || best;
       if (src) {
         var ep = +src.ep || 0;
-        if (host) { W.hostQ = host; W.hostPid = host.pid; if (typeof host.rn === 'string') W.rn = host.rn.slice(0, 14); W.lim = okLim(host.lim); }
+        if (host) { W.hostQ = host; W.hostPid = host.pid; if (typeof host.rn === 'string') W.rn = host.rn.slice(0, 14); }
+        if (src.lim) W.lim = okLim(src.lim);   // 옛 버전 손님은 올리지 않는다
         if (ep >= W.epoch) {
+          if (ep !== W.epoch) W.lost = {};
           var ss = host ? (host.go === ep ? seatList(host.seats) : null) : seatList(src.seats);
           W.epoch = ep; W.seats = ss && ss.length >= 2 ? ss : null; W.seatsEp = W.seats ? ep : -1;
         }
@@ -621,6 +629,8 @@
       if (data === '') loadData();
       if (data === 'ok' && !W.deal.length) { var fx = window.__wdDeal; W.deal = Array.isArray(fx) && fx.every(has) ? fx.slice(0, DEAL) : deal(); }
     }
+    // 끝난 판은 누가 나가도 그대로 둔다
+    if (inGame() && view().phase !== 'end') root.SSDRoom.seats.learn(W, ps, recIn);
     commit();
   }
 
@@ -661,8 +671,18 @@
   }
 
   setInterval(function () {
-    if (!on()) return;
+    if (!on() || W.left) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
+    if (W.R) root.SSDRoom.seats.hear(W, peersNow());
+    if (W.R && W.role === 'B' && !inGame()) {
+      // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
+      var bye = !W.hostPid ? (W.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+        : awayFor(W.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
+      if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
+    }
+    // 끊긴 사람은 단계 시간으로 넘기지만, 나 말고 모두 3분 넘게 소식이 없으면 거기서 끝낸다
+    if (W.R && W.role !== 'S' && inGame() && view().phase !== 'end' && W.seats.every(function (s) { return s.p === W.pid || W.lost[s.p] || awayFor(s.p) > AWAY_MS; })
+      && root.SSDRoom.seats.expire(W, AWAY_MS, recOf)) { commit(); return; }
     A.setGauge('wdGauge', leftFrac(), msLeft());
     if (W.role === 'S' || (!W.R && !W.solo) || (!W.solo && !inGame()) || !W.gAt) return;
     if (!W.solo && W.role === 'A' && W.go !== W.epoch) return;
@@ -684,18 +704,20 @@
       return;
     }
     if (d.setter === me) {
-      // 채점: 모두 답을 냈거나, 시간이 끝났거나, 안 낸 사람이 전부 연결이 끊겨 있을 때
-      if (!d.need.length || t > guessMs() + 5000 || (t > 20000 && d.need.every(function (s) { return awayFor(d.seats[s].p) > 20000; }))) { judge(d); commit(); }
+      // 채점: 모두 답을 냈거나, 시간이 끝났을 때
+      if (!d.need.length || late(t > guessMs() + 5000)) { judge(d); commit(); }
       return;
     }
     if (d.need.indexOf(me) >= 0) { if (t >= guessMs()) { W.rec.g[key + '.' + d.stage] = ''; bump(); commit(); A.say('시간이 끝나 이번 답은 넘어갔어요'); } return; }
     if (late(t > guessMs() + 5000 + graceMs())) { W.rec.sk[key] = 1; bump(); commit(); }
   }, 250);
-  /* 출제자가 사라졌다고 보고 넘기기 전에, 같은 단계에서 6초 더 지켜본다(막 깨어난 기기가 늦게 온 소식을 못 본 채 넘기지 않도록) */
+  /* 남이 늦는다고 보고 넘기거나 채점하기 전에, 같은 단계에서 6초 더 지켜본다. 방 시계로 재므로
+     막 깨어난 기기는 그사이 온 소식을 먼저 받고, 끊긴 기기는 혼자서 판을 넘기지 않는다 */
   function late(cond) {
     if (!cond) { W.arm = null; return false; }
-    if (!W.arm || W.arm.k !== W.gKey) { W.arm = { k: W.gKey, at: Date.now() }; return false; }
-    return Date.now() - W.arm.at >= Math.min(6000, graceMs());
+    var now = W.R ? W.R.clock() : Date.now();
+    if (!W.arm || W.arm.k !== W.gKey) { W.arm = { k: W.gKey, at: now }; return false; }
+    return now - W.arm.at >= Math.min(6000, graceMs());
   }
 
   async function start(role, code, opt) {
@@ -827,6 +849,7 @@
       W.seenJudge = found.key;
       W.resHold = found.key;
       if (W.solo === 'ai') W.gAt = 0;
+      else push();   // 본 팝업을 세션에 남겨 새로고침해도 다시 뜨지 않게 한다
       if (root.SSDUX && root.SSDUX.sfx) root.SSDUX.sfx(!found.cut && found.st && found.st.w.indexOf(d.me) >= 0 ? 'win' : 'turn');
     }
     if (W.resHold !== found.key) {
@@ -865,9 +888,9 @@
         : ('이어서 ' + (found.k + 2) + '차 힌트로 진행합니다.');
       var r1Box = '';
       if (d.phase === 'pick' && d.round === 1 && d.score) {
-        var r1Rk = ranks(d.score), r1Top = [];
+        var r1Rk = ranks(d.score, d.left), r1Top = [];
         r1Rk.forEach(function (rkV, idx) { if (rkV === 1) r1Top.push(nm(idx)); });
-        var r1Max = Math.max.apply(null, d.score);
+        var r1Max = d.score[r1Rk.indexOf(1)];
         var r1Row = d.seats.map(function (s, idx) {
           return '<span class="wdla' + (r1Rk[idx] === 1 ? ' ok' : '') + '">' + e(s.n) + ' <b>' + d.score[idx] + '점</b></span>';
         }).join('');
@@ -967,20 +990,21 @@
     if (board) { frame('', board, back, info, 'c|' + board + back + info, null); return; }
 
     // 게임 화면: 단계바 · 점수판(상태 포함) · 역할 안내 · 조작 · 단서 보드 · 지난 기록
-    var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranks(d.score);
+    var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranks(d.score, d.left);
     var sc = seats.map(function (s, i) {
       var stTag = '';
       if (d.phase === 'pick') stTag = d.need.indexOf(i) >= 0 ? '<em class="wdst-tag wait">고르는 중</em>' : '<em class="wdst-tag ok">완료 ✓</em>';
       else if (d.phase === 'hint') stTag = i === d.setter ? '<em class="wdst-tag set">출제</em>' : '';
       else if (d.phase === 'guess') stTag = i === d.setter ? '<em class="wdst-tag set">출제</em>' : (d.need.indexOf(i) >= 0 ? '<em class="wdst-tag wait">추리 중</em>' : '<em class="wdst-tag ok">제출 ✓</em>');
       return '<span class="wdp' + (i === me ? ' me' : '') + (i === d.setter && d.phase !== 'end' ? ' set' : '') + (d.left[i] ? ' left' : isAway(s.p) ? ' away' : '') + '" data-i="' + i + '">'
-        + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + d.score[i] + '</b><em class="wdpc" title="남은 피스(답 2개권)">◆' + (d.pieces ? d.pieces[i] : 0) + '</em>'
+        + (d.phase === 'end' && rk[i] ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + d.score[i] + '</b><em class="wdpc" title="남은 피스(답 2개권)">◆' + (d.pieces ? d.pieces[i] : 0) + '</em>'
         + stTag + (d.left[i] ? ' <small>나감</small>' : isAway(s.p) ? ' <small>끊김</small>' : '') + '</span>';
     }).join('');
     var topG = null, sub = (d.round + 1) + '라운드' + (d.round ? ' (점수 2배)' : ''), turn = d.turns[d.turns.length - 1], st = cur(d), form = '', endBar = '', live = '';
     var secret = !S && (d.phase === 'pick' || d.setter === me) && W.sec[d.round]
       ? '<p class="wdsec">내 비밀 단어 <b>' + e(W.sec[d.round]) + '</b></p>' : '';
     if (data === 'fail' && !S) form = '<p class="wdnote bad">낱말 사전과 채점 자료를 불러오지 못했어요. 인터넷을 확인해 주세요.</p><button type="button" class="go sm" data-wd="reload">채점 자료 다시 불러오기</button>';
+    if (!S && d.left[me]) form = '<p class="wdnote bad">연결이 3분 넘게 끊겨 이번 판에서는 빠졌어요. 남은 판은 구경할 수 있어요.</p>';
     if (d.phase === 'pick') {
       var needMe = d.need.indexOf(me) >= 0;
       who = (needMe ? '비밀 단어 고르기' : S ? '낱말 선택 중' : '다른 사람 선택 대기 중') + '<small>' + sub + '</small>';
@@ -1020,7 +1044,7 @@
       if (!live) live = '<div class="wdclues"><b>공개 힌트</b><small>아직 제출된 힌트가 없어요.</small></div>';
     } else {
       var top = []; rk.forEach(function (r, i) { if (r === 1) top.push(nm(i)); });
-      who = (d.alone ? '게임 끝 (다른 사람이 모두 나감)' : '게임 끝 · ' + top.join(', ') + ' 님 1등') + '<small>' + seats.map(function (s, i) { return nm(i) + ' ' + d.score[i] + '점'; }).join(' · ') + '</small>';
+      who = (d.alone ? (!S && d.left[me] ? '게임 끝 (연결이 끊겨 빠졌어요)' : '게임 끝 (다른 사람이 모두 나감)') : '게임 끝 · ' + top.join(', ') + ' 님 1등') + '<small>' + seats.map(function (s, i) { return nm(i) + ' ' + d.score[i] + '점'; }).join(' · ') + '</small>';
       if (W.role === 'A') ctrl = '<button type="button" class="go" data-wd="new">새 게임</button>';
       if (!S) ctrl += '<button type="button" class="ghost" data-wd="respop">결과 보기</button><button type="button" class="ghost" data-wd="tolist">목록으로</button>';
     }
@@ -1049,8 +1073,8 @@
     if (A.showResult) {
       if (!S && d.phase === 'end') {
         var topRaw = []; rk.forEach(function (r, i) { if (r === 1) topRaw.push(seats[i].n); });
-        var ord = seats.map(function (s, i) { return { i: i, n: s.n, sc: d.score[i], rk: rk[i] }; }).sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
-        var listHtml = '<ol>' + ord.map(function (x) { return '<li class="' + (x.i === me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + e(x.n) + '</span><em>' + x.sc + '점</em></li>'; }).join('') + '</ol>';
+        var ord = seats.map(function (s, i) { return { i: i, n: s.n, sc: d.score[i], rk: rk[i] }; }).sort(function (a, b) { return (a.rk || 99) - (b.rk || 99) || a.i - b.i; });
+        var listHtml = '<ol>' + ord.map(function (x) { return '<li class="' + (x.i === me ? 'me' : '') + '"><b>' + (x.rk ? x.rk + '위' : '-') + '</b><span>' + e(x.n) + '</span><em>' + (x.rk ? x.sc + '점' : '나감') + '</em></li>'; }).join('') + '</ol>';
         var wActs = [];
         if (W.role === 'A') wActs.push({ label: '다음 게임 진행', cls: 'go', onClick: function () { act('new'); } });
         wActs.push({ label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'word', wdMode: W.solo === 'ai' ? 'ai' : 'online', diff: W.diff, max: W.max, lim: W.lim }); } });
@@ -1060,8 +1084,8 @@
         var wdOut = me < 0 ? '' : (meRk === 1 ? (topN > 1 ? 'draw' : 'win') : 'lose');
         var wdShare = '악마들의 계획 · 히든워드 (' + seats.length + '인)\n' + (me >= 0 ? (meRk + '위 · ' + d.score[me] + '점') : (topRaw.join(', ') + ' 우승'));
         A.showResult({
-          key: 'wdend-' + (W.code || 'solo') + '-' + W.epoch + '-' + d.score.join(','),
-          title: d.alone ? '게임 끝 (다른 사람이 모두 나감)' : (topRaw.join(', ') + ' 님 우승!'),
+          key: 'wdend-' + (W.code || 'solo-' + W.deal.join('.')) + '-' + W.epoch,
+          title: d.alone ? (!S && d.left[me] ? '게임 끝 (연결이 끊겨 빠졌어요)' : '게임 끝 (다른 사람이 모두 나감)') : (topRaw.join(', ') + ' 님 우승!'),
           sub: '히든워드 최종 순위',
           list: listHtml,
           stat: wdOut ? { game: 'word', outcome: wdOut, diff: W.solo === 'ai' ? W.diff : '' } : null,
@@ -1130,7 +1154,7 @@
       if (W.role !== 'A' || d.phase !== 'lobby') return;
       var seats = W.ok.filter(function (s) { return s.p === W.pid || !isAway(s.p); });
       if (seats.length < 2) { A.say('두 명 이상 있어야 시작할 수 있어요', 'bad'); return; }
-      W.ok = seats; W.seats = seatList(seats); W.seatsEp = W.epoch; W.go = W.epoch; W.rec = newRec(); W.deal = []; W.sec = []; W.hw = {};
+      W.ok = seats; W.seats = seatList(seats); W.seatsEp = W.epoch; W.go = W.epoch; W.rec = newRec(); W.lost = {}; W.deal = []; W.sec = []; W.hw = {};
       A.say('시작!'); tick(); return;
     }
     if (a === 'new') {
@@ -1139,13 +1163,21 @@
         startSolo({ max: W.max, diff: W.diff, lim: W.lim });
         return;
       }
-      var keep = (W.seats || []).filter(function (s) { return s.p === W.pid || (!isAway(s.p) && !(W.cache[s.p] && W.cache[s.p].left)); });
+      var keep = (W.seats || []).filter(function (s) { return s.p === W.pid || (!isAway(s.p) && !W.lost[s.p] && !(W.cache[s.p] && W.cache[s.p].left)); });
       reset(W.epoch + 1); W.go = -1; W.ok = keep.length ? keep : [{ p: W.pid, n: W.name }];
       A.say('새 게임을 준비해요'); commit(); return;
     }
     if (a === 'pick') { W.pickSel = +b.dataset.i; render(); return; }
     if (a === 'pickok') { if (d.phase === 'pick' && d.need.indexOf(d.me) >= 0 && pickWord(d, W.pickSel)) { commit(); } return; }
-    if (a === 'piece') { W.usePiece = !W.usePiece; render(); return; }
+    if (a === 'piece') {
+      // 입력 칸이 새로 그려지므로 적던 답을 옮겨 담는다
+      var in1 = $('wdIn'), in2 = $('wdIn2'), v1 = in1 ? in1.value : '';
+      if (in2) W.draft2 = in2.value;
+      W.usePiece = !W.usePiece; render();
+      if ($('wdIn')) $('wdIn').value = v1;
+      if ($('wdIn2')) $('wdIn2').value = W.draft2;
+      return;
+    }
     if (a === 'sug' && b && b.dataset.w) { var inp = $('wdIn'); if (inp) { inp.value = b.dataset.w; submit('hint'); } return; }
     if (a === 'hint' || a === 'guess') { submit(a); return; }
   }
@@ -1285,7 +1317,7 @@
     W.sec = Array.isArray(ss.sec) ? ss.sec.map(norm).slice(0, ROUNDS) : [];
     W.hw = obj(ss.hw);
     W.ai = Array.isArray(ss.ai) ? ss.ai : [];
-    W.gKey = typeof ss.gKey === 'string' ? ss.gKey : ''; W.gAt = +ss.gAt || 0;
+    W.gKey = typeof ss.gKey === 'string' ? ss.gKey : ''; W.gAt = +ss.gAt || (W.gKey ? Date.now() : 0);
     var ljBoot = latestJudge(view());
     W.seenJudge = ljBoot ? ljBoot.key : '';
     W.resHold = '';
@@ -1309,8 +1341,7 @@
   api.shiftTime = function (dt) {
     if (!dt || dt <= 0) return;
     if (W.gAt) W.gAt += dt;
-    if (W.arm && W.arm.at) W.arm.at += dt;
-    for (var k in W.seen) if (W.seen[k]) W.seen[k] += dt;
+    if (W.arm) W.arm.at += dt;
     if (W.solo) saveSolo(); else push();
     if (W.solo === 'ai') aiSchedule();
   };

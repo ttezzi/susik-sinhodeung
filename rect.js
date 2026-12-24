@@ -314,11 +314,14 @@
     return out;
   }
 
-  function rankPlayers(n, score, correctCnt, totalMs) {
+  // out[i] 가 참이면(중간에 나감) 맨 뒤로 보낸다
+  function rankPlayers(n, score, correctCnt, totalMs, out) {
+    out = out || [];
     var idx = [];
     for (var i = 0; i < n; i++) idx.push(i);
     idx.sort(function (a, b) {
-      return (score[b] - score[a])
+      return ((out[a] ? 1 : 0) - (out[b] ? 1 : 0))
+        || (score[b] - score[a])
         || (correctCnt[b] - correctCnt[a])
         || ((totalMs[a] || 0) - (totalMs[b] || 0))
         || (a - b);
@@ -367,12 +370,12 @@
     var i, r;
     for (i = 0; i < n; i++) { score.push(0); correctCnt.push(0); totalMs.push(0); }
 
-    var left = [];
-    for (i = 0; i < n; i++) left.push(!!(leftFlags && leftFlags[i]));
+    // dropped: 나간 뒤 풀이나 다음 라운드 확인이 비어 있는 사람. 승자·순위에서 빠진다(끝까지 마치고 나간 사람은 아니다)
+    var left = [], dropped = [];
+    for (i = 0; i < n; i++) { left.push(!!(leftFlags && leftFlags[i])); dropped.push(false); }
 
     var activeIdx = [];
     for (i = 0; i < n; i++) if (!left[i]) activeIdx.push(i);
-    if (!activeIdx.length) activeIdx = [0];
 
     var ptTable = roundPointsTable(n);
 
@@ -393,12 +396,13 @@
           phase: 'play', round: r, rounds: rounds, diff: diff, shapeMode: shapeMode,
           penSec: penSec, timeMs: timeMs, puzzle: puz, evals: evals,
           score: score, correctCnt: correctCnt, totalMs: totalMs,
-          history: history, order: rankPlayers(n, score, correctCnt, totalMs), winners: []
+          history: history, order: rankPlayers(n, score, correctCnt, totalMs, dropped), winners: [], dropped: dropped
         };
       }
 
       var solvers = [];
       for (i = 0; i < n; i++) {
+        if (left[i] && !timedOut && evals[i].solvedAt === null) dropped[i] = true;
         if (evals[i].solvedAt !== null) solvers.push({ i: i, t: evals[i].solvedAt, w: evals[i].wrongs });
       }
       solvers.sort(function (a, b) { return (a.t - b.t) || (a.w - b.w) || (a.i - b.i); });
@@ -421,20 +425,21 @@
         var rc = recs && recs[ai] ? recs[ai] : null;
         if (!(rc && rc.n && rc.n[k])) needNext.push(ai);
       }
+      if (r < rounds - 1) for (i = 0; i < n; i++) if (left[i] && !(recs && recs[i] && recs[i].n && recs[i].n[k])) dropped[i] = true;
       if (r < rounds - 1 && needNext.length > 0) {
         return {
           phase: 'reveal', round: r, rounds: rounds, diff: diff, shapeMode: shapeMode,
           penSec: penSec, timeMs: timeMs, puzzle: puz, evals: evals, solvers: solvers, pts: pts,
           need: needNext, score: score, correctCnt: correctCnt, totalMs: totalMs,
-          history: history, order: rankPlayers(n, score, correctCnt, totalMs), winners: []
+          history: history, order: rankPlayers(n, score, correctCnt, totalMs, dropped), winners: [], dropped: dropped
         };
       }
     }
 
-    var finalOrd = rankPlayers(n, score, correctCnt, totalMs);
+    var finalOrd = rankPlayers(n, score, correctCnt, totalMs, dropped);
     var topSc = score[finalOrd[0]], topC = correctCnt[finalOrd[0]], topTm = totalMs[finalOrd[0]];
     var winners = finalOrd.filter(function (idx) {
-      return score[idx] === topSc && correctCnt[idx] === topC && totalMs[idx] === topTm;
+      return !dropped[idx] && score[idx] === topSc && correctCnt[idx] === topC && totalMs[idx] === topTm;
     });
     var lastH = history[history.length - 1];
     return {
@@ -445,7 +450,7 @@
       solvers: lastH ? lastH.solvers : [],
       pts: lastH ? lastH.pts : [],
       need: [], score: score, correctCnt: correctCnt, totalMs: totalMs,
-      history: history, order: finalOrd, winners: winners
+      history: history, order: finalOrd, winners: winners, dropped: dropped
     };
   }
 
@@ -510,7 +515,7 @@
       R: null, unsub: null, code: '', role: 'A', pid: '', name: '',
       status: '', made: false, rn: '', ph: '',
       max: 4, diff: 'normal', rounds: 5, shapeMode: 'mix', penSec: 20,
-      ok: [], okSeen: [], gone: {}, cache: {}, seen: {}, left: false,
+      ok: [], okSeen: [], cache: {}, seen: {}, lost: {}, dim: {}, hostPid: '', left: false,
       epoch: 0, go: -1, seed: 1, seats: [], seatsEp: -1,
       rec: newRec(), rTimes: {}, last: '', saved: '',
       gKey: '', gAt: 0,
@@ -565,7 +570,7 @@
         made: RT.made, rn: RT.rn, ph: RT.ph,
         max: RT.max, diff: RT.diff, rounds: RT.rounds, shapeMode: RT.shapeMode, penSec: RT.penSec,
         ok: RT.ok, okSeen: RT.okSeen, epoch: RT.epoch, go: RT.go, seed: RT.seed,
-        seats: RT.seats, seatsEp: RT.seatsEp, rec: RT.rec, rTimes: RT.rTimes,
+        seats: RT.seats, seatsEp: RT.seatsEp, rec: RT.rec, rTimes: RT.rTimes, cache: RT.cache, lost: RT.lost, hostPid: RT.hostPid,
         gKey: RT.gKey, gAt: RT.gAt, penUntil: RT.penUntil
       });
       if (js !== RT.saved) { RT.saved = js; sessionStorage.setItem('ssd-rt', js); }
@@ -584,18 +589,26 @@
   }
 
   /* ---------- 온라인 동기화 ---------- */
+  function inGame() { return RT.go === RT.epoch && RT.seatsEp === RT.epoch && RT.seats.length >= 2; }
+  // 네트워크·세션에서 온 기록은 이 모양으로 바꿔 쓴다
+  function recIn(r) { var c = cleanRec(r); c.v = +obj(r).v || 0; return c; }
+  function lostIn(x) { var o = {}; x = obj(x); Object.keys(x).forEach(function (p) { o[p] = recIn(x[p]); }); return o; }
+  function recOf(pid) { if (pid === RT.pid) return RT.rec; var c = RT.cache[pid]; return c && +c.ep === RT.epoch ? recIn(c.rec) : newRec(); }
+  function awayFor(pid) { return RT.R ? root.SSDRoom.seats.away(RT, pid) : 0; }
+  function isOut(d) { return d.me >= 0 && !!(d.left && d.left[d.me]); }
+
   function selfPresence() {
     var p = {
       g: 'rect', code: RT.code, role: RT.role, pid: RT.pid, name: RT.name, av: myAv(),
       ep: RT.epoch, rec: RT.rec, left: RT.left
     };
-    if (RT.role === 'A') {
-      p.rn = RT.rn; p.ph = RT.ph; p.max = RT.max; p.diff = RT.diff;
-      p.rounds = RT.rounds; p.sm = RT.shapeMode; p.pen = RT.penSec;
-      p.ok = RT.ok; p.go = RT.go; p.seed = RT.seed;
-      p.seats = RT.seats; p.sep = RT.seatsEp; p.rt = RT.rTimes;
-    } else if (RT.role === 'B') {
-      p.ph = RT.ph;
+    if (RT.role !== 'S') p.ph = RT.ph;
+    if (RT.role === 'A') { p.rn = RT.rn; p.ok = RT.ok; }
+    // 게임 중에는 손님도 판 정보를 함께 올려, 방장이 없어도 남은 사람과 관전자가 같은 판을 본다
+    if (RT.role === 'A' || (RT.role === 'B' && inGame())) {
+      p.max = RT.max; p.diff = RT.diff; p.rounds = RT.rounds; p.sm = RT.shapeMode; p.pen = RT.penSec;
+      p.go = RT.go; p.seed = RT.seed; p.seats = RT.seats; p.sep = RT.seatsEp; p.rt = RT.rTimes;
+      if (inGame()) p.lost = RT.lost;
     }
     return p;
   }
@@ -612,38 +625,44 @@
     saveSession();
   }
 
+  function peersNow() {
+    var m = {};
+    if (RT.R) RT.R.peers().forEach(function (p) {
+      var q = p.presence || {};
+      if (p.sameTab || q.g !== 'rect' || q.code !== RT.code || q.role === 'S' || typeof q.pid !== 'string' || !q.pid || q.pid === RT.pid) return;
+      if (!m[q.pid] || p.updatedAt > m[q.pid].at) m[q.pid] = { at: p.updatedAt, q: q };
+    });
+    return Object.keys(m).map(function (id) { return m[id].q; });
+  }
+  /* 지금 있거나 잠깐 끊긴 사람. 끊긴 사람은 마지막으로 본 상태를 AWAY_MS 동안 남겨 둔다 */
   function peers() {
-    var m = {}, now = Date.now();
-    if (RT.R) {
-      RT.R.peers().forEach(function (p) {
-        var q = p.presence || {};
-        if (p.sameTab || q.g !== 'rect' || q.code !== RT.code || !q.pid || q.pid === RT.pid) return;
-        if (q.role === 'S') return;
-        if (q.left) { RT.gone[q.pid] = 1; delete RT.cache[q.pid]; return; }
-        RT.gone[q.pid] = 0;
-        if (!m[q.pid] || p.updatedAt > m[q.pid].at) m[q.pid] = { at: p.updatedAt, q: q };
-      });
-    }
-    var out = [], here = {};
-    Object.keys(m).forEach(function (id) {
-      here[id] = 1;
-      RT.cache[id] = { q: m[id].q, at: now };
-      RT.seen[id] = now;
-      out.push(Object.assign({}, m[id].q, { away: false }));
+    var ps = peersNow();
+    root.SSDRoom.seats.hear(RT, ps);
+    ps.forEach(function (q) {
+      var c = RT.cache[q.pid], same = !!c && +c.ep === (+q.ep || 0), n = Object.assign({}, q);
+      if (same && (+obj(c.rec).v || 0) > (+obj(q.rec).v || 0)) n.rec = c.rec;
+      n.left = !!(q.left || (same && c.left));
+      RT.cache[q.pid] = n;
     });
-    Object.keys(RT.cache).forEach(function (id) {
-      var c = RT.cache[id];
-      if (!here[id] && !RT.gone[id] && now - c.at < AWAY_MS) {
-        out.push(Object.assign({}, c.q, { away: true }));
-      }
-    });
-    return out;
+    return Object.keys(RT.cache).filter(function (id) { return !RT.cache[id].left && awayFor(id) < AWAY_MS; })
+      .map(function (id) { return Object.assign({}, RT.cache[id], { away: awayFor(id) > 4000 }); });
   }
 
-  function hostPeer(list) {
-    if (RT.role === 'A') return selfPresence();
-    for (var i = 0; i < list.length; i++) if (list[i].role === 'A') return list[i];
-    return null;
+  /* 방장(관전 화면은 방장이 없으면 게임 중인 선수)이 올린 판 정보를 따른다 */
+  function follow(h) {
+    var hep = +h.ep || 0;
+    if (hep < RT.epoch) return;
+    if (hep > RT.epoch) {
+      RT.epoch = hep; RT.rec = newRec(); RT.rTimes = {}; RT.lost = {};
+      RT.input = ''; RT.penUntil = 0; RT.lastErr = ''; RT.revIdx = 0; RT.revRound = -1;
+      RT.gKey = ''; RT.gAt = 0;
+    }
+    if (inGame()) return;
+    RT.max = okMax(h.max); RT.diff = okDiff(h.diff); RT.rounds = okRounds(h.rounds);
+    RT.shapeMode = okShape(h.sm); RT.penSec = okPen(h.pen);
+    RT.go = typeof h.go === 'number' ? h.go : -1;
+    RT.seed = +h.seed || 1; RT.seats = seatList(h.seats);
+    RT.seatsEp = typeof h.sep === 'number' ? h.sep : -1;
   }
 
   function admit() {
@@ -651,7 +670,7 @@
     if (RT.ok.indexOf(RT.pid) < 0) RT.ok.unshift(RT.pid);
     var ps = peers();
     if (RT.go !== RT.epoch) {
-      RT.ok = RT.ok.filter(function (id) { return id === RT.pid || !RT.gone[id]; });
+      RT.ok = RT.ok.filter(function (id) { return id === RT.pid || (!(RT.cache[id] && RT.cache[id].left) && awayFor(id) < AWAY_MS); });
       for (var i = 0; i < ps.length; i++) {
         var p = ps[i];
         if (p.away || RT.ok.indexOf(p.pid) >= 0) continue;
@@ -670,41 +689,30 @@
       });
       ds.seats = RT.seats;
       ds.me = 0;
+      ds.left = RT.seats.map(function () { return false; });
       ds.away = RT.seats.map(function () { return false; });
       return ds;
     }
     if (!RT.R) return { phase: RT.status || 'connecting', seats: [], me: -1, need: [], score: [], winners: [] };
-    var ps = peers();
-    var h = hostPeer(ps);
-    if (!h) return { phase: 'wait', seats: [], me: -1, need: [], score: [], winners: [] };
-
+    var ps = peers(), h = RT.role === 'A' ? selfPresence() : null, best = null;
     if (RT.role !== 'A') {
-      RT.rn = String(h.rn || RT.rn || '').slice(0, 14);
-      RT.max = okMax(h.max);
-      RT.diff = okDiff(h.diff);
-      RT.rounds = okRounds(h.rounds);
-      RT.shapeMode = okShape(h.sm);
-      RT.penSec = okPen(h.pen);
-      RT.rTimes = cleanRTimes(h.rt);
-      if (Array.isArray(h.ok)) RT.okSeen = h.ok.slice();
-      var hep = +h.ep || 0;
-      if (hep > RT.epoch) {
-        RT.epoch = hep;
-        RT.rec = newRec();
-        RT.input = '';
-        RT.penUntil = 0;
-        RT.lastErr = '';
-        RT.revIdx = 0;
-        RT.revRound = -1;
-        RT.gKey = '';
-        RT.gAt = 0;
-        RT.revRound = -1;
+      ps.forEach(function (q) {
+        if (q.role === 'A' && (!RT.hostPid || RT.hostPid === q.pid)) h = q;
+        if (Array.isArray(q.seats) && q.seats.length && (!best || (+q.ep || 0) > (+best.ep || 0))) best = q;
+      });
+      if (h) {
+        RT.hostPid = h.pid;
+        RT.rn = String(h.rn || RT.rn || '').slice(0, 14);
+        if (Array.isArray(h.ok)) RT.okSeen = h.ok.slice();
       }
-      RT.go = typeof h.go === 'number' ? h.go : -1;
-      RT.seed = +h.seed || 1;
-      RT.seats = seatList(h.seats);
-      RT.seatsEp = typeof h.sep === 'number' ? h.sep : -1;
+      if (h || (RT.role === 'S' && best)) follow(h || best);
     }
+    if (!h && !inGame()) return { phase: 'wait', seats: [], me: -1, need: [], score: [], winners: [] };
+    h = h || {};
+    // 시간이 끝난 라운드는 같은 판 선수 누구의 표시든 받아들인다(빠진 사람 것은 제외)
+    if (inGame()) ps.forEach(function (q) {
+      if (+q.ep === RT.epoch && !RT.lost[q.pid] && root.SSDRoom.seats.at(RT, q.pid) >= 0) Object.assign(RT.rTimes, cleanRTimes(q.rt));
+    });
 
     var byId = {};
     byId[RT.pid] = Object.assign({}, selfPresence(), { away: false });
@@ -717,7 +725,7 @@
       if (p) lobbySeats.push({ p: id, n: String(p.name || '선수').slice(0, 8), av: p.av || '', away: !!p.away });
     });
 
-    if (RT.go !== RT.epoch || RT.seatsEp !== RT.epoch || RT.seats.length < 2) {
+    if (!inGame()) {
       var inMe = RT.role === 'S' || RT.role === 'A' || okIds.indexOf(RT.pid) >= 0;
       if (RT.role === 'B' && !inMe && (okIds.length >= okMax(h.max) || (h.ph && h.ph !== RT.ph))) {
         return { phase: 'full', seats: lobbySeats, me: -1, inMe: false, h: h, need: [], score: [], winners: [] };
@@ -729,24 +737,24 @@
     for (var i = 0; i < RT.seats.length; i++) {
       var sp = RT.seats[i].p;
       if (sp === RT.pid && RT.role !== 'S') meIdx = i;
-      var pe = byId[sp];
-      var isGone = !!RT.gone[sp] || (!pe && RT.seen[sp] && (Date.now() - RT.seen[sp] > AWAY_MS));
-      leftFlags.push(isGone);
-      awayFlags.push(!!(pe && pe.away) || (!pe && !isGone));
-      var rr = pe && +pe.ep === RT.epoch ? cleanRec(pe.rec) : newRec();
-      recsOn.push(rr);
+      leftFlags.push(!!RT.lost[sp]);
+      awayFlags.push(!!RT.lost[sp] || awayFor(sp) > 4000);
+      recsOn.push(cleanRec(RT.lost[sp] || recOf(sp)));
     }
 
     if (RT.role === 'B' && meIdx < 0) {
       return { phase: 'full', seats: RT.seats, me: -1, inMe: false, h: h, need: [], score: [], winners: [] };
     }
 
-    var d = replay(RT.seed, RT.seats.length, recsOn, leftFlags, {
+    var opt = {
       diff: RT.diff, rounds: RT.rounds, shapeMode: RT.shapeMode,
       penSec: RT.penSec, timeMs: roundLimitMs(), rTimes: RT.rTimes
-    });
+    };
+    var d = replay(RT.seed, RT.seats.length, recsOn, leftFlags, opt), dl = d.phase !== 'end' && root.SSDRoom.seats.dimmed(RT, leftFlags);
+    if (dl) { leftFlags = dl; d = replay(RT.seed, RT.seats.length, recsOn, leftFlags, opt); }
     d.seats = RT.seats;
     d.me = meIdx;
+    d.left = leftFlags; d.dim = !!dl;
     d.away = awayFlags;
     d.h = h;
     return d;
@@ -840,6 +848,16 @@
       if (!on()) return;
       if (window.SSDUX && SSDUX.isPaused && SSDUX.isPaused()) return;
       var d = view();
+      if (RT.R && RT.role === 'B' && !inGame()) {
+        // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
+        var hc = RT.cache[RT.hostPid];
+        var bye = !RT.hostPid ? (RT.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+          : (hc && hc.left) || awayFor(RT.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
+        if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
+      }
+      // 게임 중에 3분 넘게 소식이 없는 사람은 이번 판에서 뺀다
+      if (RT.R && RT.role !== 'S' && inGame() && d.phase !== 'end' && root.SSDRoom.seats.expire(RT, AWAY_MS, recOf)) { commit(); return; }
+      if (RT.R && inGame() && root.SSDRoom.seats.dim(RT, AWAY_MS)) { commit(); return; }
       if (d.phase === 'play') {
         A.setGauge('rtGauge', leftFrac(d), msLeft(d));
         if (RT.solo === 'ai') aiTick();
@@ -862,7 +880,8 @@
             return;
           }
         }
-        if (RT.gAt && msLeft(d) <= 0 && (RT.solo || RT.role === 'A')) {
+        if (RT.gAt && msLeft(d) <= 0 && d.me >= 0 && !isOut(d)
+          && (RT.solo || RT.role === 'A' || Date.now() - RT.gAt >= stepLimMs(d) + 5000)) {
           RT.rTimes[String(d.round)] = 1;
           push();
           commit();
@@ -870,7 +889,7 @@
         }
       } else if (d.phase === 'reveal') {
         A.setGauge('rtGauge', leftFrac(d), msLeft(d));
-        if (!RT.solo && RT.gAt && msLeft(d) <= 0 && d.me >= 0 && !RT.rec.n[String(d.round)]) {
+        if (!RT.solo && RT.gAt && msLeft(d) <= 0 && d.need.indexOf(d.me) >= 0) {
           act('next');
         }
       }
@@ -881,7 +900,11 @@
   }
 
   function commit() {
+    if (RT.left) return;
     admit();
+    // 끝난 판은 누가 나가도 그대로 둔다
+    var dv = RT.R && inGame() ? view() : null;
+    if (dv && (dv.phase !== 'end' || dv.dim)) root.SSDRoom.seats.learn(RT, peersNow(), recIn);
     var d = syncTimer(view());
     if (d.phase === 'reveal' && RT.lastPhase === 'play') {
       if (window.SSDUX) SSDUX.sfx('turn');
@@ -1012,7 +1035,7 @@
       }
     }
     if (window.SSDUX && !RT.solo && RT.role !== 'S') {
-      var myTurnRt = d.phase === 'play' && me >= 0 && !mySolved;
+      var myTurnRt = d.phase === 'play' && me >= 0 && !isOut(d) && !mySolved;
       SSDUX.setTurnAlert(myTurnRt, '네모 세기 · ' + (d.round + 1) + '라운드 시작!', myTurnRt ? ('rt:' + RT.code + ':' + RT.gKey) : '');
     }
 
@@ -1042,8 +1065,9 @@
         var rPt = d.pts && d.pts[idx] ? (' +' + d.pts[idx]) : '';
         badge = ev && ev.solvedAt !== null ? '<em class="ok">' + fmtSec(ev.solvedAt) + rPt + '</em>' : '<em class="wait">미정답</em>';
       }
+      if (d.left[idx]) badge = '<em class="wait">나감</em>';
       return '<span class="rtp' + (idx === me ? ' me' : '') + (d.away && d.away[idx] ? ' away' : '') + '">'
-        + '<i>' + (rank + 1) + '</i>' + avTag(s.av, s.n, 'xs') + '<span>' + esc(s.n) + '</span>'
+        + '<i>' + (d.dropped[idx] ? '-' : rank + 1) + '</i>' + avTag(s.av, s.n, 'xs') + '<span>' + esc(s.n) + '</span>'
         + '<b>' + d.score[idx] + '점</b>' + badge + '</span>';
     }).join('') + '</div>';
 
@@ -1073,6 +1097,8 @@
     if (d.phase === 'play') {
       if (me < 0) {
         rightBody = '<div class="rtcard"><p class="rtttl">관전 중</p><small>선수들이 합이 ' + puz.target + '인 네모를 세고 있어요.</small></div>';
+      } else if (isOut(d)) {
+        rightBody = '<div class="rtcard"><p class="rtttl">이번 판에서는 빠졌어요</p><small>연결이 3분 넘게 끊겼어요. 남은 판은 구경할 수 있어요.</small></div>';
       } else if (mySolved) {
         var skipBtn = RT.solo === 'ai' ? '<button type="button" class="go" data-rt="skipai">결과 바로 보기 →</button>' : '';
         rightBody = '<div class="rtcard ok">'
@@ -1177,14 +1203,14 @@
             ? (outcome === 'win' ? '📅 오늘의 네모 세기 정답 성공!' : '오늘의 네모 세기 실패 (시간 초과)')
             : ((outcome === 'win' ? '📅 오늘의 네모 세기 완료! ' : '오늘의 네모 세기 종료 · ') + d.correctCnt[0] + '/' + d.rounds + ' 정답'))
           : ('타임어택 완료! ' + d.correctCnt[0] + '/' + d.rounds + ' 정답'))
-        : (myWin ? (d.winners.length > 1 ? '공동 우승!' : '우승했습니다!') : (winNames + ' 님 우승!'));
+        : (myWin ? (d.winners.length > 1 ? '공동 우승!' : '우승했습니다!') : (winNames ? winNames + ' 님 우승!' : '게임 끝 (모두 나감)'));
       var avgMs = me >= 0 && d.correctCnt[me] > 0 ? Math.round(d.totalMs[me] / d.correctCnt[me]) : 0;
       var sub = df.label + ' (' + df.rows + '×' + df.cols + ') · ' + (d.rounds === 1 ? '단판 (1문제)' : (d.rounds + '라운드'))
         + (avgMs ? (' · 내 평균 ' + fmtSec(avgMs)) : '');
       var listHtml = '<ol>' + d.order.map(function (idx, rk) {
         var s = d.seats[idx];
         var avg = d.correctCnt[idx] ? fmtSec(Math.round(d.totalMs[idx] / d.correctCnt[idx])) : '-';
-        return '<li class="' + (idx === me ? 'me' : '') + '"><b>' + (rk + 1) + '위</b>'
+        return '<li class="' + (idx === me ? 'me' : '') + '"><b>' + (d.dropped[idx] ? '나감' : (rk + 1) + '위') + '</b>'
           + '<span>' + avTag(s.av, s.n, 'xs') + ' ' + esc(s.n) + '</span>'
           + '<em>' + d.score[idx] + '점 · ' + d.correctCnt[idx] + '/' + d.rounds + ' (평균 ' + avg + ')</em></li>';
       }).join('') + '</ol>';
@@ -1215,7 +1241,7 @@
   /* ---------- 입력 처리 ---------- */
   function submitAnswer() {
     var d = view();
-    if (d.phase !== 'play' || d.me < 0) return;
+    if (d.phase !== 'play' || d.me < 0 || isOut(d)) return;
     if (penMsLeft() > 0) {
       A.say('오답 페널티가 끝난 뒤 다시 입력해 주세요', 'bad');
       return;
@@ -1274,6 +1300,7 @@
       RT.seats = d.seats.map(function (s) { return { p: s.p, n: s.n, av: s.av || '' }; });
       RT.seatsEp = RT.epoch;
       RT.go = RT.epoch;
+      RT.lost = {};
       RT.rec = newRec();
       RT.rTimes = {};
       RT.gKey = '';
@@ -1286,10 +1313,12 @@
       if (RT.solo) {
         startSolo(RT.solo, { max: RT.max, diff: RT.diff, rounds: RT.rounds, shapeMode: RT.shapeMode, penSec: RT.penSec });
       } else if (RT.role === 'A') {
-        var activeSeats = (d.seats || []).filter(function (s, idx) {
-          return s.p === RT.pid || (!RT.gone[s.p] && !(d.away && d.away[idx]));
-        }).map(function (s) { return { p: s.p, n: s.n, av: s.av || '' }; });
+        // 지금 방에 있는 사람은 지난 판에서 빠졌거나 중간에 들어왔어도 다음 판에 모두 함께한다
         RT.epoch++;
+        RT.lost = {};
+        RT.ok = (d.seats || []).map(function (s) { return s.p; }).filter(function (id) { return id === RT.pid || awayFor(id) <= 4000; });
+        admit();
+        var activeSeats = view().seats.filter(function (s) { return !s.away; }).map(function (s) { return { p: s.p, n: s.n, av: s.av }; });
         RT.seed = randSeed();
         RT.rec = newRec();
         RT.rTimes = {};
@@ -1302,7 +1331,6 @@
         RT.revRound = -1;
         if (activeSeats.length >= 2) {
           RT.seats = activeSeats;
-          RT.ok = activeSeats.map(function (s) { return s.p; });
           RT.seatsEp = RT.epoch;
           RT.go = RT.epoch;
         } else {
@@ -1316,7 +1344,7 @@
       }
       return;
     }
-    if (a === 'key' && d.phase === 'play' && d.me >= 0) {
+    if (a === 'key' && d.phase === 'play' && d.me >= 0 && !isOut(d)) {
       if (penMsLeft() > 0) return;
       var k = ds.k;
       if (k === 'del') { RT.input = RT.input.slice(0, -1); if (window.SSDUX) SSDUX.sfx('tap'); render(d); }
@@ -1342,7 +1370,7 @@
       commit();
       return;
     }
-    if (a === 'next' && d.phase === 'reveal' && d.me >= 0) {
+    if (a === 'next' && d.phase === 'reveal' && d.need.indexOf(d.me) >= 0) {
       RT.rec.n[String(d.round)] = 1;
       RT.rec.v++;
       if (RT.solo === 'ai') {
@@ -1417,7 +1445,7 @@
   async function start(role, code, opt) {
     opt = opt || {};
     await A.leaveOthers();
-    if (RT.R || RT.solo) await leave();
+    if (RT.R || RT.status || RT.solo) await leave();
     RT = fresh();
     RT.role = role;
     RT.code = code;
@@ -1445,6 +1473,7 @@
       RT.seed = +s.seed || 1; RT.seats = seatList(s.seats); RT.seatsEp = typeof s.seatsEp === 'number' ? s.seatsEp : -1;
       var cr = cleanRec(obj(s.rec)); RT.rec = { v: +(s.rec && s.rec.v) || 0, a: cr.a, n: cr.n };
       RT.rTimes = cleanRTimes(s.rTimes);
+      RT.cache = obj(s.cache); RT.lost = lostIn(s.lost); RT.hostPid = typeof s.hostPid === 'string' ? s.hostPid : '';
       RT.gKey = typeof s.gKey === 'string' ? s.gKey : ''; RT.gAt = +s.gAt || 0;
       RT.penUntil = +s.penUntil || 0;
     }
@@ -1464,6 +1493,7 @@
     if (!room) { RT.status = 'noroom'; render(); return; }
     var R = null;
     try { R = await room.join('ssd-rt-' + code); } catch (e) { RT.status = 'noroom'; render(); return; }
+    if (!on() || RT.code !== code || RT.status !== 'connecting') { try { R.leave(); } catch (e) {} return; }
     RT.R = R; RT.status = ''; RT.last = '';
     if (role === 'A' && RT.ok.indexOf(RT.pid) < 0) RT.ok.unshift(RT.pid);
     RT.unsub = R.onPeers(commit, function () { RT.status = 'noroom'; RT.R = null; render(); });
@@ -1476,7 +1506,7 @@
     cfg = cfg || {};
     var soloKind = kind === 'solo' ? 'solo' : 'ai';
     await A.leaveOthers();
-    if (RT.R || RT.solo) await leave();
+    if (RT.R || RT.status || RT.solo) await leave();
     RT = fresh();
     RT.solo = soloKind;
     RT.role = 'A';
@@ -1689,7 +1719,6 @@
     if (!dt || dt <= 0) return;
     if (RT.gAt) RT.gAt += dt;
     if (RT.penUntil) RT.penUntil += dt;
-    for (var k in RT.seen) if (RT.seen[k]) RT.seen[k] += dt;
     if (RT.solo) saveSolo(); else push();
   };
 })(typeof window !== 'undefined' ? window : globalThis);

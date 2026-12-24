@@ -230,5 +230,6 @@ console.log('\n[시즌 3 규칙: 피스(추가 정답권) · 자동완성 · AI]
   ok('AI 공격 추리는 유효한 후보 낱말을 돌려준다', ag.length === 2 && ag.every(w => R.has(w) && w !== '파도' && w !== '호수'));
 }
 
+ok('중간에 나간 사람은 등수에서 빠진다(0등)', R.ranks([5, 3, 3], [true, false, false]).join() === '0,1,1');
 console.log(`\n히든워드 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

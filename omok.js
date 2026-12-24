@@ -424,13 +424,12 @@
     return { p: obj(r.p), c: obj(r.c), b: obj(r.b), s: obj(r.s) };
   }
 
+  // 커밋(해시)과 맞는 배팅만 받는다. 커밋이 없으면 배팅도 없는 것이다
   function validRevealFor(rec, key, avail) {
     var b = rec.b[key];
     if (!isValidBid(b, avail)) return null;
     var c = rec.c[key], s = rec.s[key];
-    if (typeof c === 'string' && c) {
-      if (typeof s !== 'string' || commitHash(s, b) !== c) return null;
-    }
+    if (typeof c !== 'string' || !c || typeof s !== 'string' || commitHash(s, b) !== c) return null;
     return [+b[0], +b[1], +b[2]];
   }
 
@@ -572,7 +571,7 @@
       R: null, unsub: null, role: '', code: '', rn: '', ph: '', made: false, status: '',
       pid: '', name: '', hostPid: '', lockCode: '', hostQ: null, left: false, last: '',
       lim: 2, epoch: 0, go: -1, seed: 1,
-      ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {}, joinedAt: 0,
+      ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {}, lost: {},
       anchor: null, previewPick: null, draftBid: [1, 1, 1], bidKey: '', pubBCnt: 0,
       gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: null, aiT: null,
       rplStep: -1, stoneAnimKey: '', toastRound: -1
@@ -590,8 +589,11 @@
   function bump() { O.rec.v = (O.rec.v || 0) + 1; }
   function peersNow() { return O.R ? O.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'om' && q.code === O.code; }).map(function (p) { return p.presence; }) : []; }
   function recOf(pid) { if (pid === O.pid) return O.rec; var c = O.cache[pid]; return c && c.ep === O.epoch ? c.rec : {}; }
-  function awayFor(pid) { return pid === O.pid ? 0 : Date.now() - (O.seen[pid] || O.joinedAt || Date.now()); }
-  var isAway = function (pid) { return !O.solo && awayFor(pid) > 16000; };
+  // 네트워크·세션에서 온 기록은 이 모양으로 바꿔 쓴다
+  function recIn(r) { r = obj(r); var c = cleanRec(r); c.v = +r.v || 0; return c; }
+  function lostIn(x) { var o = {}; x = obj(x); Object.keys(x).forEach(function (p) { o[p] = recIn(x[p]); }); return o; }
+  function awayFor(pid) { return O.R ? root.SSDRoom.seats.away(O, pid) : 0; }
+  var isAway = function (pid) { return !O.solo && awayFor(pid) > 4000; };
   function stepMs() { return +window.__omLimitMs || O.lim * 60000; }
   function randSalt() { return Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6); }
 
@@ -604,15 +606,15 @@
     var pub = { v: O.rec.v || 0, p: O.rec.p, c: O.rec.c, b: {}, s: {} };
     var opPid = oppPidNow();
     var opRec = opPid ? recOf(opPid) : {};
-    var opC = obj(opRec.c), opB = obj(opRec.b);
-    var opLeft = opPid && !!(O.cache[opPid] && O.cache[opPid].left);
+    var opC = obj(opRec.c);
+    var opLeft = !!O.lost[opPid];
     var keys = Object.keys(O.rec.b), revCnt = 0;
     var maxKey = -1;
     for (var j = 0; j < keys.length; j++) { var kn = +keys[j]; if (kn > maxKey) maxKey = kn; }
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
-      // 이미 지난 라운드(+k < maxKey) 또는 상대가 커밋/배팅/이탈한 라운드만 네트워크에 공개
-      if ((+k < maxKey) || opLeft || (typeof opC[k] === 'string' && opC[k]) || Array.isArray(opB[k])) {
+      // 이미 지난 라운드(+k < maxKey) 또는 상대가 커밋했거나 이탈한 라운드만 네트워크에 공개
+      if ((+k < maxKey) || opLeft || (typeof opC[k] === 'string' && opC[k])) {
         pub.b[k] = O.rec.b[k];
         if (O.rec.s[k]) pub.s[k] = O.rec.s[k];
         revCnt++;
@@ -643,8 +645,8 @@
     var seats = O.seats, recs = [], left = [], me = -1;
     seats.forEach(function (s, i) {
       if (s.p === O.pid && O.role !== 'S') me = i;
-      recs.push(recOf(s.p));
-      left.push(s.p !== O.pid && !!(O.cache[s.p] && O.cache[s.p].left));
+      recs.push(O.lost[s.p] || recOf(s.p));
+      left.push(!!O.lost[s.p]);
     });
     var d = replay(O.seed, recs, left);
     d.seats = seats; d.left = left; d.me = me;
@@ -655,12 +657,12 @@
     if (!O.R) return;
     var pr = { g: 'om', code: O.code, role: 'S' };
     if (O.role !== 'S') {
-      pr = { g: 'om', code: O.code, role: O.role, name: O.name, av: myAv(), pid: O.pid, ph: O.ph || '', left: O.left, ep: O.epoch, rec: publicRec(), seats: inGame() ? O.seats : null };
-      if (O.role === 'A') { pr.rn = O.rn; pr.lim = O.lim; pr.seed = O.seed; pr.ok = O.ok; pr.go = O.go; }
+      pr = { g: 'om', code: O.code, role: O.role, name: O.name, av: myAv(), pid: O.pid, ph: O.ph || '', left: O.left, ep: O.epoch, rec: publicRec(), seats: inGame() ? O.seats : null, lost: inGame() ? O.lost : null, rn: O.rn, lim: O.lim, seed: O.seed };
+      if (O.role === 'A') { pr.ok = O.ok; pr.go = O.go; }
     }
     var js = JSON.stringify(pr);
     if (js !== O.last) { O.last = js; O.R.presence(JSON.parse(js)).catch(function () { O.last = ''; }); }
-    if (O.role !== 'S') try { save(JSON.stringify({ code: O.code, role: O.role, made: O.made, rn: O.rn, ph: O.ph, lim: O.lim, seed: O.seed, name: O.name, pid: O.pid, hostPid: O.hostPid, epoch: O.epoch, go: O.go, ok: O.ok, seats: O.seats, seatsEp: O.seatsEp, rec: O.rec, cache: O.cache, gKey: O.gKey, gAt: O.gAt })); } catch (e) {}
+    if (O.role !== 'S') try { save(JSON.stringify({ code: O.code, role: O.role, made: O.made, rn: O.rn, ph: O.ph, lim: O.lim, seed: O.seed, name: O.name, pid: O.pid, hostPid: O.hostPid, epoch: O.epoch, go: O.go, ok: O.ok, seats: O.seats, seatsEp: O.seatsEp, rec: O.rec, cache: O.cache, lost: O.lost, gKey: O.gKey, gAt: O.gAt })); } catch (e) {}
   }
   function save(js) { if (js === saved) return; saved = js; sessionStorage.setItem('ssd-om', js); }
   function readSession() { try { return JSON.parse(sessionStorage.getItem('ssd-om') || 'null'); } catch (e) { return null; } }
@@ -677,21 +679,17 @@
     O.epoch = +s.epoch || 0; O.go = typeof s.go === 'number' ? s.go : -1; O.ok = seatList(s.ok);
     O.seats = s.seats ? seatList(s.seats) : null; O.seatsEp = typeof s.seatsEp === 'number' ? s.seatsEp : -1;
     var r = obj(s.rec), c = cleanRec(r); O.rec = { v: +r.v || 0, p: c.p, c: c.c, b: c.b, s: c.s };
-    O.cache = obj(s.cache); O.gKey = typeof s.gKey === 'string' ? s.gKey : ''; O.gAt = +s.gAt || 0;
-    O.joinedAt = Date.now();
+    O.cache = obj(s.cache); O.lost = lostIn(s.lost); O.gKey = typeof s.gKey === 'string' ? s.gKey : ''; O.gAt = +s.gAt || 0;
     O.pubBCnt = Object.keys(c.b).length;
-    var nowR = Date.now();
-    O.ok.forEach(function (x) { if (x.p !== O.pid) O.seen[x.p] = nowR; });
-    if (O.seats) O.seats.forEach(function (x) { if (x.p !== O.pid) O.seen[x.p] = nowR; });
   }
   function reset(ep) {
-    O.epoch = ep; O.seats = null; O.seatsEp = -1; O.rec = newRec();
+    O.epoch = ep; O.lost = {}; O.seats = null; O.seatsEp = -1; O.rec = newRec();
     O.anchor = null; O.previewPick = null; O.draftBid = [1, 1, 1]; O.bidKey = ''; O.pubBCnt = 0;
     O.gKey = ''; O.gAt = 0; O.seed = ((Math.random() * 1e9) | 0) + 1; O.rplStep = -1; O.stoneAnimKey = ''; O.toastRound = -1;
   }
   function elapsed() { return O.gAt ? Date.now() - O.gAt : 0; }
-  function msLeft() { var d = view(); return (d.phase === 'pick' || d.phase === 'bid') ? Math.max(0, stepMs() - elapsed()) : 0; }
-  function leftFrac() { var d = view(); return (d.phase === 'pick' || d.phase === 'bid') ? msLeft() / stepMs() : 1; }
+  function msLeft(d) { d = d || view(); return (d.phase === 'pick' || d.phase === 'bid') ? Math.max(0, stepMs() - elapsed()) : 0; }
+  function leftFrac(d) { d = d || view(); return (d.phase === 'pick' || d.phase === 'bid') ? msLeft(d) / stepMs() : 1; }
 
   function defaultDraft(avail) {
     var base = Math.floor(avail / 3);
@@ -734,7 +732,8 @@
       A.say((d.round + 1) + '라운드 비밀 배팅! ①②③에 포인트를 나누어 걸어 주세요');
     } else if (d.phase === 'end' && was) {
       if (d.history.length && root.SSDUX) root.SSDUX.sfx('stone');
-      if (d.alone) A.say('상대가 나가서 게임이 끝났어요', 'win');
+      if (d.alone && d.left[d.me]) A.say('연결이 끊겨 이번 판에서 빠졌어요', 'bad');
+      else if (d.alone) A.say('상대가 나가서 게임이 끝났어요', 'win');
       else if (d.draw) A.say('무승부로 끝났어요!');
       else if (d.me >= 0 && d.winners.indexOf(d.me) >= 0) A.say('정확히 5목 완성! 승리했어요!', 'win');
       else A.say('상대가 5목을 완성했어요');
@@ -799,14 +798,18 @@
   }
 
   function tick() {
-    if (!on() || !O.R) return;
-    var now = Date.now(), ps = peersNow(), host = null, best = null;
+    if (!on() || !O.R || O.left) return;
+    var ps = peersNow(), host = null, best = null;
+    root.SSDRoom.seats.hear(O, ps);
     ps.forEach(function (q) {
       if (q.role === 'S' || typeof q.pid !== 'string' || !q.pid || q.pid === O.pid) return;
-      O.seen[q.pid] = now;
       var c = O.cache[q.pid], ep = +q.ep || 0, v = +(q.rec && q.rec.v) || 0;
-      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) O.cache[q.pid] = { ep: ep, v: v, rec: obj(q.rec), name: String(q.name || '').slice(0, 8), left: !!((c && c.left) || q.left) };
-      else if (q.left) c.left = true;
+      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) {
+        // 이미 본 출제·커밋·배팅은 나중에 바꿔 보내도 받아들이지 않는다
+        var nr = recIn(q.rec);
+        if (c && c.ep === ep) ['p', 'c', 'b', 's'].forEach(function (k) { nr[k] = Object.assign({}, nr[k], obj(c.rec)[k]); });
+        O.cache[q.pid] = { ep: ep, v: v, rec: nr, name: String(q.name || '').slice(0, 8), left: !!(q.left || (c && c.left && c.ep === ep)) };
+      } else if (q.left) c.left = true;
       if (q.role === 'A' && (!O.hostPid || O.hostPid === q.pid) && (!host || ep >= (+host.ep || 0))) host = q;
       if (q.seats && (!best || ep > (+best.ep || 0))) best = q;
     });
@@ -838,34 +841,39 @@
       var src = host || best;
       if (src) {
         var ep = +src.ep || 0;
-        if (host) { O.hostQ = host; O.hostPid = host.pid; if (typeof host.rn === 'string') O.rn = host.rn.slice(0, 14); O.lim = okLim(host.lim); O.seed = +host.seed || 1; }
+        if (host) { O.hostQ = host; O.hostPid = host.pid; if (typeof host.rn === 'string') O.rn = host.rn.slice(0, 14); }
+        // 옛 버전 손님은 판 정보를 올리지 않으므로 있을 때만 받는다
+        if (+src.seed) { O.lim = okLim(src.lim); O.seed = +src.seed; }
         if (ep >= O.epoch) {
+          if (ep !== O.epoch) O.lost = {};
           var ss = host ? (host.go === ep ? seatList(host.seats) : null) : seatList(src.seats);
           O.epoch = ep; O.seats = ss && ss.length >= 2 ? ss : null; O.seatsEp = O.seats ? ep : -1;
         }
       }
     }
+    // 끝난 판은 누가 나가도 그대로 둔다
+    if (inGame() && view().phase !== 'end') root.SSDRoom.seats.learn(O, ps, recIn);
     commit();
   }
 
   setInterval(function () {
-    if (!on()) return;
+    if (!on() || O.left) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
-    A.setGauge('omGauge', leftFrac(), msLeft());
-    var el = $('omLeft'); if (el) el.textContent = A.dclock(msLeft());
+    if (O.R) root.SSDRoom.seats.hear(O, peersNow());
+    if (O.R && O.role === 'B' && !inGame()) {
+      // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
+      var bye = !O.hostPid ? (O.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+        : awayFor(O.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
+      if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
+    }
+    // 판 전체를 다시 재생하는 비싼 계산이라 한 번만 해서 아래에서 나눠 쓴다
+    var d = view(), me = d.me;
+    // 게임 중에 3분 넘게 소식이 없는 사람은 이번 판에서 뺀다
+    if (O.R && O.role !== 'S' && inGame() && d.phase !== 'end' && root.SSDRoom.seats.expire(O, AWAY_MS, recOf)) { commit(); return; }
+    A.setGauge('omGauge', leftFrac(d), msLeft(d));
+    var el = $('omLeft'); if (el) el.textContent = A.dclock(msLeft(d));
     if (O.role === 'S' || (!O.R && !O.solo) || (!O.solo && !inGame()) || !O.gAt) return;
     if (!O.solo && O.role === 'A' && O.go !== O.epoch) return;
-    // 온라인 게임 중 상대 연결이 3분(AWAY_MS) 이상 끊기면 이탈 패배 처리
-    if (!O.solo && inGame()) {
-      var opP = oppPidNow();
-      if (opP && !(O.cache[opP] && O.cache[opP].left) && awayFor(opP) >= AWAY_MS) {
-        if (!O.cache[opP]) O.cache[opP] = { ep: O.epoch, v: 0, rec: {}, name: '', left: true };
-        else O.cache[opP].left = true;
-        commit();
-        return;
-      }
-    }
-    var d = view(), me = d.me;
     if (me < 0 || (d.phase !== 'pick' && d.phase !== 'bid')) return;
     if (elapsed() >= stepMs()) {
       var rKey = String(d.round);
@@ -900,7 +908,7 @@
     if (!O.name) O.name = A.myName();
     if (role === 'A' && !O.ok.length) O.ok = [{ p: O.pid, n: O.name, a: myAv() }];
     if (!(role === 'A' && O.made)) try { history.replaceState(null, '', '#' + (role === 'S' ? 'z-' : 'o-') + code); } catch (e) {}
-    O.R = null; O.status = 'connecting'; O.joinedAt = Date.now();
+    O.R = null; O.status = 'connecting';
     render();
     var room = await A.getRoom(), R = null;
     if (!room) { O.status = 'noroom'; render(); return; }
@@ -1220,11 +1228,12 @@
     var listHtml = '<ol>' + ord.map(function (x) {
       return '<li class="' + (x.me ? 'me' : '') + '"><b>' + x.rank + '위</b><span>' + A.esc(x.name) + '</span><em>' + A.esc(x.detail) + '</em></li>';
     }).join('') + '</ol>';
-    var title = d.alone ? '상대 이탈로 종료'
+    var out = d.me >= 0 && !!d.left[d.me];
+    var title = d.alone ? (out ? '연결이 끊겨 졌어요' : '상대 이탈로 종료')
       : d.draw ? '무승부!'
       : d.me >= 0 ? (d.winners.indexOf(d.me) >= 0 ? '포인트 오목 승리!' : (d.seats[d.winners[0]].n + ' 님 승리! (패배)'))
       : (d.seats[d.winners[0]].n + ' 님 승리!');
-    var sub = d.alone ? '상대가 방을 나갔어요.'
+    var sub = d.alone ? (out ? '연결이 3분 넘게 끊겨 이번 판에서는 빠졌어요.' : '상대가 방을 나갔어요.')
       : d.draw ? '총 ' + d.history.length + '라운드 접전 끝에 무승부로 끝났어요.'
       : '총 ' + d.history.length + '라운드 · 정확히 5목 완성으로 승부가 결정됐어요.';
     var canNew = O.solo === 'ai' || (O.role === 'A' && O.made);
@@ -1232,9 +1241,9 @@
     if (canNew) acts.push({ label: '다음 게임 진행', cls: 'go', onClick: function () { act('new'); } });
     acts.push({ label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'omok', omMode: O.solo === 'ai' ? 'ai' : 'online', omLim: O.lim, diff: O.diff }); } });
     acts.push({ label: '대기실로 이동', cls: 'ghost', onClick: function () { leave().then(function () { A.showList(); }); } });
-    var outcome = d.me < 0 ? '' : (d.draw ? 'draw' : (d.winners.indexOf(d.me) >= 0 ? 'win' : 'lose'));
+    var outcome = d.me < 0 ? '' : out && d.alone ? 'lose' : (d.draw ? 'draw' : (d.winners.indexOf(d.me) >= 0 ? 'win' : 'lose'));
     var share = '악마들의 계획 · 포인트 오목' + (O.solo === 'ai' ? ' (AI ' + DIFF[O.diff] + ')' : '') + '\n'
-      + (d.draw ? '무승부' : (outcome === 'win' ? '승리!' : '패배')) + ' · 총 ' + d.history.length + 'R'
+      + (outcome === 'draw' ? '무승부' : (outcome === 'win' ? '승리!' : '패배')) + ' · 총 ' + d.history.length + 'R'
       + (d.me >= 0 ? ' · 최종 보유 ' + d.avail[d.me] + 'pt' : '');
     A.showResult({
       key: 'omend-' + (O.code || 'solo') + '-' + O.epoch + '-' + O.seed,
@@ -1456,8 +1465,9 @@
         commit(); return;
       }
       if (O.role === 'A' && O.made) {
+        var gone = O.lost;
         reset(O.epoch + 1);
-        O.ok = O.ok.filter(function (s, i) { return i === 0 || !(O.cache[s.p] && O.cache[s.p].left); });
+        O.ok = O.ok.filter(function (s, i) { return i === 0 || !gone[s.p] && !(O.cache[s.p] && O.cache[s.p].left); });
         O.sig = '';
         if (A.showResult) A.showResult(null);
         commit(); return;
@@ -1746,7 +1756,6 @@
   api.shiftTime = function (dt) {
     if (!dt || dt <= 0) return;
     if (O.gAt) O.gAt += dt;
-    for (var k in O.seen) if (O.seen[k]) O.seen[k] += dt;
     if (O.solo) saveSolo(); else push();
     if (O.solo === 'ai') aiSchedule();
   };

@@ -198,15 +198,20 @@
   /* n명의 기록으로 현재 판 상태를 계산한다.
      - rec.m[r]: 라운드 r 암기 완료(또는 시간 초과) 표시
      - rec.p[r]: 라운드 r에서 선택한 카드 인덱스 2개 [i, j]
-     - rec.n[r]: 라운드 r 결과 확인 후 다음 라운드로 진행 표시(방장 또는 합의) */
+     - rec.n[r]: 라운드 r 결과 확인 후 다음 라운드로 진행 표시(방장 또는 합의)
+     - left[i]: 나간 사람. 이미 올린 기록은 그대로 쓰고, 꼭 필요한 카드 선택이 없을 때만 dropped 가 된다 */
   function replay(seed, rounds, n, recs, left) {
     rounds = Math.max(1, Math.min(9, +rounds || 5));
     left = left || [];
-    var R = [], score = [], i, d = { n: n, rounds: rounds, score: score, history: [], phase: 'end', round: rounds - 1, need: [], deal: null, picks: {}, hands: {}, winners: [], best: null };
-    for (i = 0; i < n; i++) { R.push(cleanRec(recs[i])); score.push(0); }
+    var R = [], score = [], i, d = { n: n, rounds: rounds, score: score, history: [], phase: 'end', round: rounds - 1, need: [], deal: null, picks: {}, hands: {}, winners: [], best: null, dropped: [] };
+    for (i = 0; i < n; i++) { R.push(cleanRec(recs[i])); score.push(0); d.dropped.push(false); }
     var alive = [];
     for (i = 0; i < n; i++) if (!left[i]) alive.push(i);
-    if (alive.length < 2) { d.phase = 'end'; d.alone = true; return d; }
+    // 남은 사람이 한 명 이하인데 누군가를 기다려야 하면 거기서 끝낸다. 그때까지의 배분·점수·기록은 남는다
+    var alone = function (r, dl, picks) {
+      d.phase = 'end'; d.alone = true; d.round = r; d.deal = dl; d.picks = picks; d.dropped = d.dropped.map(function (_, k) { return !!left[k]; });
+      return d;
+    };
 
     for (var r = 0; r < rounds; r++) {
       var dl = dealRound(seed, r);
@@ -214,21 +219,24 @@
       // 1. 암기 단계: 방장(0번) 또는 살아있는 전원(혹은 누구든 시간 초과 force=2)이 암기 종료를 올렸는지 확인
       var memForced = false, memNeed = [];
       for (i = 0; i < n; i++) {
-        if (left[i]) continue;
         if (R[i].m[key] === 2) memForced = true;
+        if (left[i]) continue;
         if (!R[i].m[key]) memNeed.push(i);
       }
       if (!memForced && memNeed.length) {
+        if (alive.length < 2) return alone(r, dl, {});
         d.phase = 'memorize'; d.round = r; d.need = memNeed; d.deal = dl;
         return d;
       }
       // 2. 선택 단계: 살아있는 모든 참가자가 2장 선택을 완료할 때까지 대기
-      var picks = {}, pickNeed = [];
+      var picks = {}, pickNeed = [], gone = false;
       for (i = 0; i < n; i++) {
         var pr = validPair(R[i].p[key]);
         if (pr) picks[i] = pr;
-        else if (!left[i]) pickNeed.push(i);
+        else if (left[i]) { d.dropped[i] = true; gone = true; }
+        else pickNeed.push(i);
       }
+      if (alive.length < 2 && (gone || pickNeed.length)) return alone(r, dl, picks);
       if (pickNeed.length) {
         d.phase = 'pick'; d.round = r; d.need = pickNeed; d.deal = dl; d.picks = picks;
         return d;
@@ -250,11 +258,13 @@
       // 4. 결과 확인 단계: 다음 라운드로 넘어가는 신호(n[r])가 있는지 확인
       var nextDone = false, nextNeed = [];
       for (i = 0; i < n; i++) {
-        if (left[i]) continue;
         if (R[i].n[key] === 2) nextDone = true;
+        if (left[i]) continue;
         if (!R[i].n[key]) nextNeed.push(i);
       }
       if (!nextDone && nextNeed.length) {
+        // 마지막 라운드까지 다 겨뤘으면 확인을 기다리지 않고 정상으로 끝낸다
+        if (alive.length < 2) { if (r === rounds - 1) break; return alone(r, dl, picks); }
         d.phase = 'reveal'; d.round = r; d.need = nextNeed; d.deal = dl; d.picks = picks; d.hands = hands; d.winners = winners; d.best = opt;
         return d;
       }
@@ -264,8 +274,10 @@
     if (last) { d.deal = last.deal; d.picks = last.picks; d.hands = last.hands; d.winners = last.winners; d.best = last.best; }
     return d;
   }
-  function ranksOf(sc) {
-    return sc.map(function (v) { var r = 1; sc.forEach(function (o) { if (o > v) r++; }); return r; });
+  // out[i] 가 참이면(중간에 나감) 순위에서 빼고 0
+  function ranksOf(sc, out) {
+    out = out || [];
+    return sc.map(function (v, i) { if (out[i]) return 0; var r = 1; sc.forEach(function (o, j) { if (!out[j] && o > v) r++; }); return r; });
   }
   /* 결과 오픈 순서: 라운드마다 선공이 교대되며, 각 플레이어가 1장씩 번갈아 2바퀴(총 2×인원) 오픈한다 */
   function revealOrder(round, n, picks) {
@@ -303,7 +315,7 @@
       R: null, unsub: null, role: '', code: '', rn: '', ph: '', made: false, status: '',
       pid: '', name: '', hostPid: '', lockCode: '', hostQ: null, left: false, last: '',
       max: 4, rounds: 5, memSec: 20, epoch: 0, go: -1, seed: 1,
-      ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {},
+      ok: [], seats: null, seatsEp: -1, rec: newRec(), cache: {}, seen: {}, lost: {}, dim: {},
       sel: [], gKey: '', gAt: 0, sig: '', solo: '', diff: 'normal', ai: [], aiT: null,
       revKey: '', revStep: 0, revT: null, revRound: -1,
       dealAnimKey: '', flipAnimKey: '', dailyDate: ''
@@ -323,8 +335,11 @@
   function bump() { P.rec.v = (P.rec.v || 0) + 1; }
   function peersNow() { return P.R ? P.R.peers().filter(function (p) { var q = p.presence || {}; return !p.sameTab && q.g === 'pk' && q.code === P.code; }).map(function (p) { return p.presence; }) : []; }
   function recOf(pid) { if (pid === P.pid) return P.rec; var c = P.cache[pid]; return c && c.ep === P.epoch ? c.rec : {}; }
-  function awayFor(pid) { return pid === P.pid ? 0 : Date.now() - (P.seen[pid] || 0); }
-  var isAway = function (pid) { return !P.solo && awayFor(pid) > 16000; };
+  // 네트워크·세션에서 온 기록은 이 모양으로 바꿔 쓴다
+  function recIn(r) { r = obj(r); var c = cleanRec(r); c.v = +r.v || 0; return c; }
+  function lostIn(x) { var o = {}; x = obj(x); Object.keys(x).forEach(function (p) { o[p] = recIn(x[p]); }); return o; }
+  function awayFor(pid) { return P.R ? root.SSDRoom.seats.away(P, pid) : 0; }
+  var isAway = function (pid) { return !P.solo && awayFor(pid) > 4000; };
   function memMs() { return +window.__pkMemMs || P.memSec * 1000; }
   function pickMs() { return +window.__pkPickMs || PICK_MS; }
 
@@ -349,11 +364,12 @@
     var seats = P.seats, recs = [], left = [], me = -1;
     seats.forEach(function (s, i) {
       if (s.p === P.pid && P.role !== 'S') me = i;
-      recs.push(recOf(s.p));
-      left.push(s.p !== P.pid && !!(P.cache[s.p] && P.cache[s.p].left));
+      recs.push(P.lost[s.p] || recOf(s.p));
+      left.push(!!P.lost[s.p]);
     });
-    var d = replay(P.seed, P.rounds, seats.length, recs, left);
-    d.seats = seats; d.left = left; d.me = me;
+    var d = replay(P.seed, P.rounds, seats.length, recs, left), dl = d.phase !== 'end' && root.SSDRoom.seats.dimmed(P, left);
+    if (dl) { left = dl; d = replay(P.seed, P.rounds, seats.length, recs, left); }
+    d.seats = seats; d.left = left; d.me = me; d.dim = !!dl;
     return d;
   }
 
@@ -361,12 +377,12 @@
     if (!P.R) return;
     var pr = { g: 'pk', code: P.code, role: 'S' };
     if (P.role !== 'S') {
-      pr = { g: 'pk', code: P.code, role: P.role, name: P.name, av: myAv(), pid: P.pid, ph: P.ph || '', left: P.left, ep: P.epoch, rec: P.rec, seats: inGame() ? P.seats : null };
-      if (P.role === 'A') { pr.rn = P.rn; pr.max = P.max; pr.rounds = P.rounds; pr.memSec = P.memSec; pr.seed = P.seed; pr.ok = P.ok; pr.go = P.go; }
+      pr = { g: 'pk', code: P.code, role: P.role, name: P.name, av: myAv(), pid: P.pid, ph: P.ph || '', left: P.left, ep: P.epoch, rec: P.rec, seats: inGame() ? P.seats : null, lost: inGame() ? P.lost : null, rn: P.rn, max: P.max, rounds: P.rounds, memSec: P.memSec, seed: P.seed };
+      if (P.role === 'A') { pr.ok = P.ok; pr.go = P.go; }
     }
     var js = JSON.stringify(pr);
     if (js !== P.last) { P.last = js; P.R.presence(JSON.parse(js)).catch(function () { P.last = ''; }); }
-    if (P.role !== 'S') try { save(JSON.stringify({ code: P.code, role: P.role, made: P.made, rn: P.rn, ph: P.ph, max: P.max, rounds: P.rounds, memSec: P.memSec, seed: P.seed, name: P.name, pid: P.pid, hostPid: P.hostPid, epoch: P.epoch, go: P.go, ok: P.ok, seats: P.seats, seatsEp: P.seatsEp, rec: P.rec, cache: P.cache, gKey: P.gKey, gAt: P.gAt })); } catch (e) {}
+    if (P.role !== 'S') try { save(JSON.stringify({ code: P.code, role: P.role, made: P.made, rn: P.rn, ph: P.ph, max: P.max, rounds: P.rounds, memSec: P.memSec, seed: P.seed, name: P.name, pid: P.pid, hostPid: P.hostPid, epoch: P.epoch, go: P.go, ok: P.ok, seats: P.seats, seatsEp: P.seatsEp, rec: P.rec, cache: P.cache, lost: P.lost, gKey: P.gKey, gAt: P.gAt })); } catch (e) {}
   }
   function save(js) { if (js === saved) return; saved = js; sessionStorage.setItem('ssd-pk', js); }
   function readSession() { try { return JSON.parse(sessionStorage.getItem('ssd-pk') || 'null'); } catch (e) { return null; } }
@@ -383,18 +399,15 @@
     P.epoch = +s.epoch || 0; P.go = typeof s.go === 'number' ? s.go : -1; P.ok = seatList(s.ok);
     P.seats = s.seats ? seatList(s.seats) : null; P.seatsEp = typeof s.seatsEp === 'number' ? s.seatsEp : -1;
     var r = obj(s.rec), c = cleanRec(r); P.rec = { v: +r.v || 0, m: c.m, p: c.p, n: c.n };
-    P.cache = obj(s.cache); P.gKey = typeof s.gKey === 'string' ? s.gKey : ''; P.gAt = +s.gAt || 0;
-    var nowR = Date.now();
-    P.ok.forEach(function (x) { if (x.p !== P.pid) P.seen[x.p] = nowR; });
-    if (P.seats) P.seats.forEach(function (x) { if (x.p !== P.pid) P.seen[x.p] = nowR; });
+    P.cache = obj(s.cache); P.lost = lostIn(s.lost); P.gKey = typeof s.gKey === 'string' ? s.gKey : ''; P.gAt = +s.gAt || 0;
   }
   function reset(ep) {
-    P.epoch = ep; P.seats = null; P.seatsEp = -1; P.rec = newRec(); P.sel = []; P.gKey = ''; P.gAt = 0; P.revRound = -1; P.seed = ((Math.random() * 1e9) | 0) + 1;
+    P.epoch = ep; P.lost = {}; P.seats = null; P.seatsEp = -1; P.rec = newRec(); P.sel = []; P.gKey = ''; P.gAt = 0; P.revRound = -1; P.seed = ((Math.random() * 1e9) | 0) + 1;
   }
   function elapsed() { return P.gAt ? Date.now() - P.gAt : 0; }
   function stepMs(d) { return d.phase === 'memorize' ? memMs() : d.phase === 'pick' ? pickMs() : 0; }
-  function msLeft() { var d = view(), lim = stepMs(d); return lim ? Math.max(0, lim - elapsed()) : 0; }
-  function leftFrac() { var d = view(), lim = stepMs(d); return lim ? msLeft() / lim : 1; }
+  function msLeft(d) { d = d || view(); var lim = stepMs(d); return lim ? Math.max(0, lim - elapsed()) : 0; }
+  function leftFrac(d) { d = d || view(); var lim = stepMs(d); return lim ? msLeft(d) / lim : 1; }
 
   function clearRevealTimer() { if (P.revT) { clearTimeout(P.revT); P.revT = null; } }
   function scheduleReveal() {
@@ -438,7 +451,7 @@
     } else if (d.phase === 'reveal') {
       A.say('');
     } else if (d.phase === 'end' && was) {
-      A.say(d.alone ? '다른 사람이 모두 나가서 게임이 끝났어요' : '기억포커 게임 종료!', 'win');
+      A.say(d.alone ? (d.left[d.me] ? '연결이 끊겨 이번 판에서 빠졌어요' : '다른 사람이 모두 나가서 게임이 끝났어요') : '기억포커 게임 종료!', 'win');
     }
     if (root.SSDUX) {
       var myTurnPk = P.role !== 'S' && d.phase === 'pick' && d.need.indexOf(d.me) >= 0;
@@ -489,13 +502,13 @@
     }
   }
   function tick() {
-    if (!on() || !P.R) return;
-    var now = Date.now(), ps = peersNow(), host = null, best = null;
+    if (!on() || !P.R || P.left) return;
+    var ps = peersNow(), host = null, best = null;
+    root.SSDRoom.seats.hear(P, ps);
     ps.forEach(function (q) {
       if (q.role === 'S' || typeof q.pid !== 'string' || !q.pid || q.pid === P.pid) return;
-      P.seen[q.pid] = now;
       var c = P.cache[q.pid], ep = +q.ep || 0, v = +(q.rec && q.rec.v) || 0;
-      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) P.cache[q.pid] = { ep: ep, v: v, rec: obj(q.rec), name: String(q.name || '').slice(0, 8), left: !!((c && c.left) || q.left) };
+      if (!c || ep > c.ep || (ep === c.ep && v >= c.v)) P.cache[q.pid] = { ep: ep, v: v, rec: recIn(q.rec), name: String(q.name || '').slice(0, 8), left: !!(q.left || (c && c.left && c.ep === ep)) };
       else if (q.left) c.left = true;
       if (q.role === 'A' && (!P.hostPid || P.hostPid === q.pid) && (!host || ep >= (+host.ep || 0))) host = q;
       if (q.seats && (!best || ep > (+best.ep || 0))) best = q;
@@ -528,13 +541,19 @@
       var src = host || best;
       if (src) {
         var ep = +src.ep || 0;
-        if (host) { P.hostQ = host; P.hostPid = host.pid; if (typeof host.rn === 'string') P.rn = host.rn.slice(0, 14); P.rounds = okRounds(host.rounds); P.memSec = okMem(host.memSec); P.seed = +host.seed || 1; }
+        if (host) { P.hostQ = host; P.hostPid = host.pid; if (typeof host.rn === 'string') P.rn = host.rn.slice(0, 14); }
+        // 옛 버전 손님은 판 정보를 올리지 않으므로 있을 때만 받는다
+        if (+src.seed) { P.max = okMax(src.max); P.rounds = okRounds(src.rounds); P.memSec = okMem(src.memSec); P.seed = +src.seed; }
         if (ep >= P.epoch) {
+          if (ep !== P.epoch) P.lost = {};
           var ss = host ? (host.go === ep ? seatList(host.seats) : null) : seatList(src.seats);
           P.epoch = ep; P.seats = ss && ss.length >= 2 ? ss : null; P.seatsEp = P.seats ? ep : -1;
         }
       }
     }
+    // 끝난 판은 누가 나가도 그대로 둔다
+    var dv = inGame() ? view() : null;
+    if (dv && (dv.phase !== 'end' || dv.dim)) root.SSDRoom.seats.learn(P, ps, recIn);
     commit();
   }
 
@@ -547,14 +566,26 @@
     return out[0] < out[1] ? out : [out[1], out[0]];
   }
   setInterval(function () {
-    if (!on()) return;
+    if (!on() || P.left) return;
     if (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused()) return;
-    A.setGauge('pkGauge', leftFrac(), msLeft());
+    if (P.R) root.SSDRoom.seats.hear(P, peersNow());
+    if (P.R && P.role === 'B' && !inGame()) {
+      // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
+      var bye = !P.hostPid ? (P.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+        : awayFor(P.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
+      if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
+    }
+    // 판 전체를 다시 재생하는 비싼 계산이라 한 번만 해서 아래에서 나눠 쓴다
+    var d = view(), me = d.me;
+    // 게임 중에 3분 넘게 소식이 없는 사람은 이번 판에서 뺀다
+    if (P.R && P.role !== 'S' && inGame() && d.phase !== 'end' && root.SSDRoom.seats.expire(P, AWAY_MS, recOf)) { commit(); return; }
+    if (P.R && inGame() && root.SSDRoom.seats.dim(P, AWAY_MS)) { commit(); return; }
+    A.setGauge('pkGauge', leftFrac(d), msLeft(d));
     if (P.role === 'S' || (!P.R && !P.solo) || (!P.solo && !inGame()) || !P.gAt) return;
     if (!P.solo && P.role === 'A' && P.go !== P.epoch) return;
-    var d = view(), me = d.me, t = elapsed(), key = String(d.round);
+    var t = elapsed(), key = String(d.round);
     if (me < 0 || d.phase === 'end') return;
-    if (d.phase === 'memorize' && t >= memMs()) {
+    if (d.phase === 'memorize' && !d.left[me] && t >= memMs()) {
       P.rec.m[key] = 2; bump(); commit();
       return;
     }
@@ -679,7 +710,7 @@
     var viewHands = revH ? revH.hands : d.hands;
     var viewBest = revH ? revH.best : d.best;
     var viewWinners = revH ? revH.winners : (d.winners || []);
-    var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranksOf(d.score);
+    var seats = d.seats, nm = function (i) { return e(seats[i].n); }, rk = ranksOf(d.score, d.dropped), out = me >= 0 && !!d.left[me];
     var revOrd = (d.phase === 'reveal' || d.phase === 'end') ? revealOrder(viewRound, seats.length, viewPicks) : [];
     var revDone = d.phase !== 'reveal' || P.revStep >= revOrd.length;
     var sc = '<div class="pksc" id="pkSc">' + seats.map(function (s, i) {
@@ -689,7 +720,7 @@
       else if (isAway(s.p)) stTag = ' <small>끊김</small>';
       else if (d.phase === 'pick' && d.picks[i]) stTag = '<small class="ok" aria-label="선택 완료">✓</small>';
       return '<span class="pkp' + (i === me ? ' me' : '') + (d.left[i] || isAway(s.p) ? ' away' : '') + '">'
-        + (d.phase === 'end' ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + dispSc + '</b>' + stTag + '</span>';
+        + (d.phase === 'end' && rk[i] ? '<i>' + rk[i] + '등</i>' : '') + avTag(s.a, s.n, 'xs') + nm(i) + ' <b>' + dispSc + '</b>' + stTag + '</span>';
     }).join('') + '</div>';
 
     var topG = null;
@@ -712,7 +743,7 @@
     }
 
     if (d.phase === 'memorize') {
-      var readyMe = me >= 0 && !P.rec.m[String(d.round)];
+      var readyMe = me >= 0 && !out && !P.rec.m[String(d.round)];
       who = '카드 16장을 기억하세요!' + '<small>' + (d.round + 1) + '/' + d.rounds + '라운드 · 암기 시간 ' + P.memSec + '초</small>';
       topG = { id: 'pkGauge', clock: P.gKey||null, f: leftFrac(), ms: msLeft(), label: '암기 남은 시간' };
       gridHtml = '<div class="pkgrid" id="pkGrid">' + d.deal.grid.map(function (cid, i) {
@@ -776,7 +807,7 @@
           + '<small>' + (rwHand ? ('승리 족보: <b>' + rwHand.name + '</b>' + (rwHand.detail ? ' (' + rwHand.detail + ')' : '') + ' · ') : '') + '아래 버튼을 눌러 다음으로 넘어가세요.</small></div>';
       } else {
         var top = []; rk.forEach(function (r, i) { if (r === 1) top.push(nm(i)); });
-        who = (d.alone ? '게임 끝 (다른 사람이 모두 나감)' : '게임 끝 · ' + top.join(', ') + ' 님 우승!')
+        who = (d.alone ? (out ? '게임 끝 (연결이 끊겨 빠졌어요)' : '게임 끝 (다른 사람이 모두 나감)') : '게임 끝 · ' + top.join(', ') + ' 님 우승!')
           + '<small>' + seats.map(function (s, i) { return nm(i) + ' ' + d.score[i] + '점'; }).join(' · ') + '</small>';
       }
       // 족보 순위표 (게이머별 2줄 카드: 오픈 중엔 턴 순서 고정, 완료 시 족보 순위 정렬)
@@ -832,7 +863,7 @@
         var needNext = d.need.indexOf(me) >= 0;
         var nextLbl = d.round + 1 >= d.rounds ? '최종 결과 보기' : ((d.round + 2) + '라운드 시작 →');
         if (needNext) actHtml = '<div class="pkacts"><button type="button" class="go" data-pk="next">' + nextLbl + '</button></div>';
-        else if (!S) actHtml = '<p class="pknote">다음 라운드 준비 완료 · 다른 참가자를 기다리는 중…</p>';
+        else if (!S && !out) actHtml = '<p class="pknote">다음 라운드 준비 완료 · 다른 참가자를 기다리는 중…</p>';
       } else {
         if (d.history && d.history.length > 1) {
           var curHi = P.revRound >= 0 && P.revRound < d.history.length ? P.revRound : (d.history.length - 1);
@@ -847,6 +878,7 @@
       }
     }
 
+    if (out && d.phase !== 'end') actHtml += '<p class="pknote">연결이 3분 넘게 끊겨 이번 판에서는 빠졌어요. 남은 판은 구경할 수 있어요.</p>';
     if (!S && !P.solo && d.phase !== 'end') ctrl += copy;
     if (P.solo === 'ai' && d.phase !== 'end') ctrl += '<button type="button" class="ghost" data-pk="tolist">그만하기</button>';
     ctrl += back;
@@ -861,8 +893,8 @@
     if (A.showResult) {
       if (!S && d.phase === 'end') {
         var topRaw = []; rk.forEach(function (r, i) { if (r === 1) topRaw.push(seats[i].n); });
-        var ord = seats.map(function (s, i) { return { i: i, n: s.n, sc: d.score[i], rk: rk[i] }; }).sort(function (a, b) { return a.rk - b.rk || a.i - b.i; });
-        var listHtml = '<ol>' + ord.map(function (x) { return '<li class="' + (x.i === me ? 'me' : '') + '"><b>' + x.rk + '위</b><span>' + e(x.n) + '</span><em>' + x.sc + '승</em></li>'; }).join('') + '</ol>';
+        var ord = seats.map(function (s, i) { return { i: i, n: s.n, sc: d.score[i], rk: rk[i] }; }).sort(function (a, b) { return (a.rk || 99) - (b.rk || 99) || a.i - b.i; });
+        var listHtml = '<ol>' + ord.map(function (x) { return '<li class="' + (x.i === me ? 'me' : '') + '"><b>' + (x.rk ? x.rk + '위' : '-') + '</b><span>' + e(x.n) + '</span><em>' + (x.rk ? x.sc + '승' : '나감') + '</em></li>'; }).join('') + '</ol>';
         var acts = [];
         if (P.role === 'A') acts.push({ label: '다음 게임 진행', cls: 'go', onClick: function () { act('new'); } });
         acts.push({ label: '레벨 · 옵션 변경', cls: 'new', onClick: function () { if (A.openMake) A.openMake({ kind: 'poker', pkMode: P.solo === 'ai' ? 'ai' : 'online', diff: P.diff, max: P.max, pkR: P.rounds, pkMem: P.memSec }); } });
@@ -874,7 +906,7 @@
         var pkShare = '악마들의 계획 · ' + pkTag + '\n' + (me >= 0 ? (meRank + '위 (' + d.score[me] + '승/' + P.rounds + 'R)') : (topRaw.join(', ') + ' 우승'));
         A.showResult({
           key: 'pkend-' + (P.code || 'solo') + '-' + P.epoch + '-' + P.seed,
-          title: d.alone ? '게임 끝 (다른 사람이 모두 나감)' : (P.dailyDate && outcome === 'win' ? '📅 오늘의 기억포커 우승!' : (topRaw.join(', ') + ' 님 우승!')),
+          title: d.alone ? (out ? '게임 끝 (연결이 끊겨 빠졌어요)' : '게임 끝 (다른 사람이 모두 나감)') : (P.dailyDate && outcome === 'win' ? '📅 오늘의 기억포커 우승!' : (topRaw.join(', ') + ' 님 우승!')),
           sub: P.rounds === 1 ? '기억포커 단판 결과 (1라운드)' : ('기억포커 최종 순위 (' + P.rounds + '라운드)'),
           list: listHtml,
           stat: outcome ? { game: 'poker', outcome: outcome, diff: P.solo === 'ai' ? P.diff : '', daily: !!P.dailyDate, dailyDate: P.dailyDate, dailyNote: (me >= 0 ? d.score[me] + '승' : '완료') } : null,
@@ -923,17 +955,17 @@
       if (P.role !== 'A' || d.phase !== 'lobby') return;
       var seats = P.ok.filter(function (s) { return s.p === P.pid || !isAway(s.p); });
       if (seats.length < 2) { A.say('두 명 이상 있어야 시작할 수 있어요', 'bad'); return; }
-      P.ok = seats; P.seats = seatList(seats); P.seatsEp = P.epoch; P.go = P.epoch; P.rec = newRec(); P.sel = [];
+      P.ok = seats; P.seats = seatList(seats); P.seatsEp = P.epoch; P.go = P.epoch; P.lost = {}; P.rec = newRec(); P.sel = [];
       A.say('시작!'); tick(); return;
     }
     if (a === 'new') {
       if (P.role !== 'A' || d.phase !== 'end') return;
       if (P.solo === 'ai') { startSolo({ max: P.max, diff: P.diff, rounds: P.rounds, memSec: P.memSec }); return; }
-      var keep = (P.seats || []).filter(function (s) { return s.p === P.pid || (!isAway(s.p) && !(P.cache[s.p] && P.cache[s.p].left)); });
+      var keep = (P.seats || []).filter(function (s) { return s.p === P.pid || (!isAway(s.p) && !P.lost[s.p] && !(P.cache[s.p] && P.cache[s.p].left)); });
       reset(P.epoch + 1); P.go = -1; P.ok = keep.length ? keep : [{ p: P.pid, n: P.name }];
       A.say('새 게임을 준비해요'); commit(); return;
     }
-    if (a === 'memok' && d.phase === 'memorize' && d.me >= 0) {
+    if (a === 'memok' && d.phase === 'memorize' && d.need.indexOf(d.me) >= 0) {
       P.rec.m[key] = P.solo ? 2 : 1; bump(); commit(); return;
     }
     if (a === 'card' && d.phase === 'pick' && d.need.indexOf(d.me) >= 0) {
@@ -950,7 +982,7 @@
       var pair = P.sel[0] < P.sel[1] ? [P.sel[0], P.sel[1]] : [P.sel[1], P.sel[0]];
       P.rec.p[key] = pair; P.sel = []; bump(); commit(); return;
     }
-    if (a === 'next' && d.phase === 'reveal' && d.me >= 0) {
+    if (a === 'next' && d.phase === 'reveal' && d.need.indexOf(d.me) >= 0) {
       P.rec.n[key] = P.solo ? 2 : 1; bump(); commit(); return;
     }
   }
@@ -965,7 +997,7 @@
     if (e.key === 'Escape' && d.phase === 'pick' && P.sel.length) { act('clear'); return; }
     if (e.key === ' ' || e.key === 'Enter') {
       if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
-      if (d.phase === 'memorize' && d.me >= 0 && !P.rec.m[String(d.round)]) { e.preventDefault(); act('memok'); }
+      if (d.phase === 'memorize' && d.need.indexOf(d.me) >= 0) { e.preventDefault(); act('memok'); }
       else if (d.phase === 'pick' && P.sel.length === 2 && d.need.indexOf(d.me) >= 0) { e.preventDefault(); act('pickok'); }
       else if (d.phase === 'reveal') {
         e.preventDefault();
@@ -1124,7 +1156,6 @@
   api.shiftTime = function (dt) {
     if (!dt || dt <= 0) return;
     if (P.gAt) P.gAt += dt;
-    for (var k in P.seen) if (P.seen[k]) P.seen[k] += dt;
     if (P.solo) saveSolo(); else push();
     if (P.solo === 'ai') aiSchedule();
   };

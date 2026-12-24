@@ -186,5 +186,19 @@ sA.n['0'] = 2;
 sSt = R.replay(88, 1, 2, [sA, sB], [false, false]);
 ok('단판(1라운드) replay: 결과 확인 후 즉시 종료(end) 단계로 이동한다', sSt.phase === 'end' && sSt.history.length === 1 && sSt.score[0] === 1);
 
+// 8. 중간에 나간 사람: 되감지 않고, 카드 선택이 비었을 때만 순위에서 뺀다
+const all = (v, n = 3) => ({ 0: v, 1: v, ...(n > 2 ? { 2: v } : {}) });
+const played = n => ({ v: 1, m: all(1, n), p: { 0: [0, 1], 1: [2, 3], ...(n > 2 ? { 2: [4, 5] } : {}) }, n: all(1, n) });
+const full = [played(3), played(3), played(3)];
+const same = R.replay(42, 3, 3, full, []), after = R.replay(42, 3, 3, full, [false, true, false]);
+ok('끝까지 마친 뒤 나간 사람은 순위에서 빠지지 않는다', after.phase === 'end' && !after.alone && !after.dropped[1] && after.score.join() === same.score.join());
+const short = [played(3), played(2), played(3)];
+const out = R.replay(42, 3, 3, short, [false, true, false]);
+ok('카드 선택 없이 나간 사람만 순위에서 빠진다(0등)', out.phase === 'end' && out.dropped.join() === 'false,true,false' && R.ranks(out.score, out.dropped)[1] === 0);
+const timed = [{ v: 1, m: {}, p: {}, n: {} }, { v: 1, m: { 0: 2 }, p: {}, n: {} }, { v: 1, m: {}, p: {}, n: {} }];
+ok('나간 사람이 올린 시간 초과 표시도 유효해 암기 단계로 되감기지 않는다', R.replay(42, 3, 3, timed, [false, true, false]).phase === 'pick');
+const two = R.replay(42, 3, 2, [played(3), { v: 1, m: { 0: 1, 1: 1 }, p: { 0: [2, 3] }, n: { 0: 1 } }], [false, true]);
+ok('혼자 남아 끝나도 그때까지의 점수와 카드가 남는다', two.phase === 'end' && two.alone && two.history.length === 1 && !!two.deal && two.round === 1);
+
 console.log(`기억포커 규칙: 통과 ${pass} / 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

@@ -45,7 +45,7 @@
 
 ## Assumptions and Manual Follow-up
 
-- 현재 WSL 환경에 Chrome 실행 파일이 없어 `tests/e2e.js` (`npm test`의 브라우저 E2E 단계)는 로컬 실행에서 제외되었으며, Chrome이 설치된 환경에서 수동/정기 실행으로 보완한다.
+- 도입 당시에는 WSL 환경에 Chrome 실행 파일이 없어 `tests/e2e.js` (`npm test`의 브라우저 E2E 단계)를 돌리지 못했다. 2026-12-24부터는 `CHROME` 환경 변수로 Chromium 경로를 지정해 전체 E2E를 로컬에서 실행하고 배포한다.
 - `.github/workflows/` CI 파일은 GitHub OAuth `workflow` 스코프 제약으로 의도적으로 추가하지 않았으며, 배포 전 `npm run release` 실행을 필수 게이트로 사용한다.
 
 ## Effectiveness Measurement
