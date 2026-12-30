@@ -2,7 +2,7 @@
 module.exports = async function ({br, base, ok, errs}) {
   const ctx = await br.createBrowserContext();
   const click = (p, sel) => p.evaluate(s => document.querySelector(s).click(), sel);
-  async function player(name) {
+  async function player(name, url) {
     const p = await ctx.newPage();
     p.setDefaultTimeout(5500);
     await p.setViewport({width:320,height:740,isMobile:true,hasTouch:true});
@@ -30,6 +30,18 @@ module.exports = async function ({br, base, ok, errs}) {
         return client;
       }.toString() + '}'});
     });
+    if (url) {   // 초대 링크로 처음 들어온 사람
+      await p.goto(url);
+      await p.waitForSelector('#nameIn');
+      await p.evaluate(() => {   // window.skip 만큼 방의 시계를 앞당긴다
+        const join = SSDRoom.join;
+        window.skip = 0;
+        SSDRoom.join = async name => { const room = await join(name), clock = room.clock; room.clock = () => clock() + window.skip; return room; };
+      });
+      await p.$eval('#nameIn', (e, name) => { e.value = name; }, name);
+      await click(p, '[data-act="enter"]');
+      return p;
+    }
     await p.goto(base);
     await p.$eval('#homeName', (e, name) => { e.value = name; }, name);
     await p.tap('#enterBtn');
@@ -177,6 +189,82 @@ module.exports = async function ({br, base, ok, errs}) {
       return count;
     });
     ok('320px에서 모든 맵과 판 크기의 미리보기·확정 시 칸 크기와 위치가 유지된다', checked === 100, String(checked));
+
+    // 초대 링크: 방장이 보낸 주소를 처음 온 사람이 열면 이름만 적고 그 방에 앉는다(비밀번호 방 포함)
+    const seen = (p, sel) => p.waitForFunction(sel => {
+      const el = document.querySelector(sel);
+      if (!el || el.disabled) return false;
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }, {}, sel).then(() => true, () => false);
+    for (const [g, sel, kind] of [['math','[data-act=copy]','online'],['math','[data-act=rccopy]','race'],['link','[data-lk=copy]'],['word','[data-wd=copy]'],['poker','[data-pk=copy]'],['wall','[data-wl=copy]'],['omok','[data-om=copy]'],['cube','[data-cb=copy]'],['rect','[data-rt=copy]']]) {
+      const a = await player('초대한이'); tabs.push(a);
+      await click(a, '[data-ltab=rooms]');
+      await a.waitForSelector('[data-act=lmake]');
+      await click(a, '[data-act=lmake]');
+      await a.waitForSelector('[data-mkgame=' + g + ']');
+      await click(a, '[data-mkgame=' + g + ']');
+      if (kind) await click(a, '[data-mk=kind][data-v=' + kind + ']');
+      if (g === 'wall') await click(a, '[data-mk=max][data-v="2"]');
+      await click(a, '[data-mk=pwOn][data-v="1"]');
+      await a.type('#pwIn', '0371');
+      await click(a, '#mkGoBtn');
+      await a.waitForSelector(sel);
+      await a.evaluate(() => { Object.defineProperty(navigator, 'share', { configurable: true, value: async d => { window.sent = d; } }); });
+      await click(a, sel);
+      const sent = await a.evaluate(() => window.sent);
+      const b = await player('손님', sent.url); tabs.push(b);
+      const seated = await a.waitForFunction(() => /손님/.test(document.querySelector('.box').innerText), {}).then(() => true, () => false);
+      ok('초대 링크로 비밀번호 방에 바로 앉는다: ' + sent.text.split('· ')[1] + (kind ? ' ' + kind : ''), seated && !sent.url.includes('0371'));
+      if (g === 'omok' || g === 'cube' || g === 'rect') {
+        for (const p of [a, b]) await p.evaluate(() => { window.__omLimitMs = window.__cbTimeMs = window.__rtTimeMs = 1; });
+        await a.waitForSelector('[data-om=go]:enabled,[data-cb=start]:enabled,[data-rt=start]:enabled');
+        await click(a, '[data-om=go],[data-cb=start],[data-rt=start]');
+        if (g === 'omok') {
+          await Promise.all([a, b].map(p => p.waitForFunction(() => { if (SSDOmok.peek().phase !== 'bid') return false; window.__omLimitMs = 0; return true; }, { polling: 10 })));
+        }
+        const btn = { omok: '[data-om=submitbid]', cube: '[data-cb=next]', rect: '[data-rt=next]' }[g];
+        for (const [width, height] of [[390,844],[360,740]]) {
+          await a.setViewport({ width, height, isMobile: true, hasTouch: true });
+          ok('폰(' + width + '×' + height + ')에서 꼭 눌러야 하는 단추가 화면 안에 있다: ' + g, await seen(a, btn));
+        }
+        if (g === 'omok') {
+          await a.setViewport({ width: 740, height: 360, isMobile: true, hasTouch: true });
+          ok('눕힌 작은 폰(740×360)에서는 배팅 칸을 화면에 붙이지 않아 판을 가리지 않는다', await a.$eval('.ombid', e => getComputedStyle(e).position !== 'sticky'));
+        }
+      }
+      for (const p of [a, b]) { tabs.splice(tabs.indexOf(p), 1); await p.close({ runBeforeUnload: false }); }
+    }
+
+    // 방장이 안 보이는 방: 이유를 보여 주며 3분 기다리고, 그 뒤에는 목록으로 돌아간다
+    for (const [hash, name] of [['#r-zzzz','둘이하기'],['#g-zzzz','여러 명이 하기']]) {
+      const waiting = p => p.waitForFunction(() => /방장을 기다리는 중[^]*다른 앱/.test(document.querySelector('#board').innerText)).then(() => true, () => false);
+      const p = await player('손님', base + hash); tabs.push(p);
+      const shown = await waiting(p);
+      await p.evaluate(() => { skip = 170000; });
+      await new Promise(r => setTimeout(r, 700));
+      const stays = await p.evaluate(() => /방장을 기다리는 중/.test(document.querySelector('#board').innerText));
+      await p.evaluate(() => { skip = 210000; });
+      const out = await p.waitForFunction(() => document.querySelector('[data-ltab=rooms]') && document.querySelector('#msg').innerText.includes('방을 찾지 못했어요')).then(() => true, () => false);
+      ok('방장이 안 보이는 ' + name + ' 방은 3분 기다린 뒤 목록으로 돌아간다', shown && stays && out, [shown, stays, out].join());
+      const q = await player('손님', base + hash); tabs.push(q);
+      const can = await waiting(q) && await q.$('#board [data-act=tolist]');
+      if (can) await click(q, '#board [data-act=tolist]');
+      ok(name + ' 방에서 기다리다 "목록으로"를 누르면 바로 돌아간다', !!can && await q.waitForSelector('[data-ltab=rooms]').then(() => true, () => false));
+      for (const t of [p, q]) { tabs.splice(tabs.indexOf(t), 1); await t.close({ runBeforeUnload: false }); }
+    }
+
+    // 글꼴·QR 서버가 대답하지 않아도 첫 화면은 뜬다
+    const slow = await ctx.newPage(), held = [];
+    await slow.setBypassServiceWorker(true);
+    await slow.setRequestInterception(true);
+    slow.on('request', q => { if (q.url().startsWith(base)) q.continue(); else held.push(q); });
+    await slow.goto(base, { waitUntil: 'domcontentloaded', timeout: 5000 }).catch(() => {});
+    ok('외부 서버가 대답하지 않아도 첫 화면이 뜬다', held.length >= 2 && await slow.evaluate(() => typeof SSDRoom === 'object' && document.body.classList.contains('home') && document.querySelector('#homeQrBox').hidden), held.length + '개 멈춤');
+    const qr = held.find(q => q.url().includes('qrcode'));
+    if (qr) await qr.respond({ contentType: 'text/javascript', body: 'window.QRCode=function(el){const c=document.createElement("canvas");c.width=c.height=8;el.appendChild(c)};QRCode.CorrectLevel={L:1,M:0,Q:3,H:2}' });
+    ok('QR 라이브러리가 늦게 와도 첫 화면에 QR이 그려진다', await slow.waitForSelector('#homeQrBox img', { visible: true, timeout: 5000 }).then(() => true, () => false));
+    await slow.close();
   } catch (e) {
     for (const tab of tabs) console.error(await tab.evaluate(() => [
       document.body.className, document.querySelector('#who').innerText,

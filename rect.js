@@ -728,7 +728,7 @@
     if (!inGame()) {
       var inMe = RT.role === 'S' || RT.role === 'A' || okIds.indexOf(RT.pid) >= 0;
       if (RT.role === 'B' && !inMe && (okIds.length >= okMax(h.max) || (h.ph && h.ph !== RT.ph))) {
-        return { phase: 'full', seats: lobbySeats, me: -1, inMe: false, h: h, need: [], score: [], winners: [] };
+        return { phase: 'full', pw: !!h.ph && h.ph !== RT.ph, seats: lobbySeats, me: -1, inMe: false, h: h, need: [], score: [], winners: [] };
       }
       return { phase: 'lobby', seats: lobbySeats, me: inMe ? 0 : -1, inMe: inMe, h: h, need: [], score: [], winners: [] };
     }
@@ -851,7 +851,7 @@
       if (RT.R && RT.role === 'B' && !inGame()) {
         // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
         var hc = RT.cache[RT.hostPid];
-        var bye = !RT.hostPid ? (RT.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+        var bye = !RT.hostPid ? (RT.R.clock() > AWAY_MS ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
           : (hc && hc.left) || awayFor(RT.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
         if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
       }
@@ -977,13 +977,13 @@
       return;
     }
     if (d.phase === 'full') {
-      board = '<div class="curtain"><p>이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요.</small><button type="button" class="go" data-rt="towatch">관전 화면 보기</button><button type="button" class="ghost" data-rt="leave">대기실로</button></div>';
+      board = '<div class="curtain"><p>' + (d.pw ? '비밀번호가 필요한 방이에요</p><small>목록에서 이 방을 고르면 비밀번호를 넣을 수 있어요. 구경은 비밀번호 없이 할 수 있어요.' : '이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요.') + '</small><button type="button" class="go" data-rt="towatch">관전 화면 보기</button><button type="button" class="ghost" data-rt="leave">대기실로</button></div>';
       A.paint('', board, '', info, false, {}, null);
       A.showResult(null);
       return;
     }
     if (d.phase === 'connecting' || d.phase === 'wait') {
-      board = '<div class="curtain"><p>' + (d.phase === 'connecting' ? '방 ' + esc(RT.code) + '에 연결 중…' : '방장 신호를 기다리는 중…') + '</p></div>';
+      board = '<div class="curtain"><p>' + (d.phase === 'connecting' ? '방 ' + esc(RT.code) + '에 연결 중…' : '방장을 기다리는 중…') + '</p>' + (d.phase === 'wait' && RT.role === 'B' ? '<small>방장이 다른 앱을 보고 있으면 조금 걸려요. 3분 동안 소식이 없으면 목록으로 돌아가요.</small>' : '') + '</div>';
       ctrl = '<button type="button" class="ghost" data-rt="leave">나가기</button>';
       A.paint('', board, ctrl, info, false, {}, null);
       A.showResult(null);
@@ -997,7 +997,7 @@
       }).join('') + '</div>';
       var optSummary = df.label + ' (' + df.rows + '×' + df.cols + ') · ' + (SHAPE_LAB[RT.shapeMode] || '랜덤 판') + ' · ' + RT.rounds + '라운드 · 오답 페널티 ' + RT.penSec + '초';
       var startBtn = RT.role === 'A' ? '<button type="button" class="go" data-rt="start"' + (n < 2 ? ' disabled' : '') + '>게임 시작</button>' : '';
-      var copyBtn = RT.role === 'A' ? '<button type="button" class="ghost" data-rt="copy">참여 링크 복사</button>' : '';
+      var copyBtn = RT.role === 'A' ? '<button type="button" class="ghost" data-rt="copy">초대 링크 보내기</button>' : '';
       board = '<div class="curtain"><p class="invite">' + (RT.role === 'A' ? '악마들의 계획 · 네모 세기' : '네모 세기 대기실') + '</p>'
         + '<div class="code">' + esc(RT.rn || RT.code) + '</div>'
         + '<small>' + esc(optSummary) + '</small>'
@@ -1151,9 +1151,9 @@
             }).join('')
           + '</div>';
       }
-      var nextBtn = '';
+      var nextBtn = '', iNeed = false;
       if (d.phase === 'reveal') {
-        var iNeed = me >= 0 && d.need && d.need.indexOf(me) >= 0;
+        iNeed = me >= 0 && d.need && d.need.indexOf(me) >= 0;
         nextBtn = iNeed
           ? '<button type="button" class="go" data-rt="next">다음 라운드 →</button>'
           : '<small class="rtwait">다른 선수의 확인을 기다리는 중…</small>';
@@ -1167,8 +1167,7 @@
         + '<p class="rtans-big">' + puz.total + '개</p>'
         + '<div class="rtchips">' + chipsHtml + '</div>'
         + '<div class="rtrlist">' + rRows + '</div>'
-        + '<div class="rtacts">' + nextBtn + '</div>'
-        + '</div>';
+        + '</div><div class="rtacts' + (iNeed ? ' dock' : '') + '">' + nextBtn + '</div>';
     }
 
     board = '<div class="rtlayout count-game">'
@@ -1288,13 +1287,7 @@
       return;
     }
     if (a === 'respop') { A.reopenResult(); return; }
-    if (a === 'copy') {
-      var u = location.href.split('#')[0] + '#s-' + RT.code + (RT.ph ? '-' + RT.ph : '');
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(u).then(function () { A.say('참여 링크를 복사했어요'); }).catch(function () { A.say(u); });
-      } else A.say(u);
-      return;
-    }
+    if (a === 'copy') { SSDUX.inviteFriend('네모 세기', location.href.split('#')[0] + '#s-' + RT.code + (RT.ph ? '-' + RT.ph : ''), A.say); return; }
     if (a === 'start' && !RT.solo && RT.role === 'A' && d.phase === 'lobby' && d.seats.length >= 2) {
       RT.seed = randSeed();
       RT.seats = d.seats.map(function (s) { return { p: s.p, n: s.n, av: s.av || '' }; });
@@ -1614,6 +1607,9 @@
     + '.rtrrow.win{border-color:var(--accent);background:rgba(10,132,255,.14)}.rtrrow.me{border-color:var(--accent)}.rtrrow span{display:inline-flex;align-items:center;gap:5px;font-weight:700}.rtrrow em{font-style:normal;color:var(--sub);font-size:12px}.rtrrow b{color:var(--accent-text)}'
     + '.rtacts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.rtwait{color:var(--sub);font-size:12.5px}'
     + '@media (max-width:767px){'
+    // 다음 라운드 단추는 긴 결과 아래에 묻히지 않게 화면 아래에 띄운다
+    + '.rtright{display:contents}.rtacts.dock{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:20;pointer-events:none}.rtacts.dock .go{pointer-events:auto;box-shadow:0 8px 26px rgba(0,0,0,.7)}'
+    + 'body:has(.ux-rbar:not([hidden])) .rtacts.dock{bottom:calc(52px + env(safe-area-inset-bottom))}'
     + 'body.rect .who{min-height:40px;font-size:14px;margin-bottom:4px}'
     + '.rtstage{padding:8px;gap:6px}.rttgt{padding:6px 8px;gap:6px}.rttgt b{font-size:22px}.rtgrid-wrap{max-width:320px}.rtgrid{gap:4px;padding:4px}.rtov{inset:4px;gap:4px}'
     + '.rtcell{border-radius:7px;font-size:clamp(16px,4.8vw,22px)}'

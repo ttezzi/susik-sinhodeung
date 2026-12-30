@@ -1312,10 +1312,10 @@
   }
 
   /* ---------- 결과 텍스트 클립보드 공유 ---------- */
-  function copyShare(text) {
+  function copyShare(text, okMsg) {
     if (!text) return Promise.resolve(false);
     var done = function (ok) {
-      if (ok) { sfx('tap'); showToast('결과를 복사했어요! 카톡·디스코드에 붙여넣으세요', 'ok'); }
+      if (ok) { sfx('tap'); showToast(okMsg || '결과를 복사했어요! 카톡·디스코드에 붙여넣으세요', 'ok'); }
       else showToast('복사에 실패했어요', 'bad');
       return ok;
     };
@@ -1325,6 +1325,18 @@
       });
     }
     return Promise.resolve(done(fallbackCopy(text)));
+  }
+  /* 초대 링크: 폰은 공유 창, 그 밖에는 주소 복사. 복사도 안 되면 say 로 주소를 화면에 보여 준다.
+     공유 창은 누른 순간에 바로 불러야 열리므로 이 함수 앞에 기다리는 일을 넣지 않는다 */
+  function inviteFriend(game, url, say) {
+    var copy = function () {
+      return copyShare(url, '초대 링크를 복사했어요. 친구에게 붙여 넣어 보내세요').then(function (ok) { if (!ok) say(url); return ok; });
+    };
+    if (!navigator.share || !window.matchMedia || !window.matchMedia('(pointer:coarse)').matches) return copy();
+    return navigator.share({ title: '악마들의 계획', text: '악마들의 계획에서 당신을 초대합니다 · ' + game, url: url }).then(function () { return true; }, function (e) {
+      // 취소했거나(AbortError) 공유 창이 이미 떠 있으면(InvalidStateError) 아무 일도 하지 않는다
+      return e && (e.name === 'AbortError' || e.name === 'InvalidStateError') ? false : copy();
+    });
   }
   function fallbackCopy(text) {
     if (typeof document === 'undefined') return false;
@@ -1648,7 +1660,7 @@
       + '</div></div>';
     el.onclick = function (e) {
       if (e.target === el || (e.target.closest && e.target.closest('[data-uxinst="close"]'))) { el.hidden = true; return; }
-      if (e.target.closest && e.target.closest('[data-uxinst="copy"]')) { copyShare(url); }
+      if (e.target.closest && e.target.closest('[data-uxinst="copy"]')) { copyShare(url, '주소를 복사했어요. 원하는 곳에 붙여 넣으세요'); }
     };
     el.hidden = false;
   }
@@ -1747,7 +1759,7 @@
     bindRoom: bindRoom, unbindRoom: unbindRoom, sendReact: sendReact, showReact: showReact, sendChat: sendChat, showChat: showChat, chatQuota: chatQuota, resetChatQuota: resetChatQuota, showToast: showToast,
     isPaused: isPaused, syncPauseContext: syncPauseContext, requestPause: requestPause, resumePause: resumePause, setPauseHandler: setPauseHandler, resetPauseState: resetPauseState,
     isInstalled: isInstalled, canNativeInstall: canNativeInstall, promptInstall: promptInstall, syncInstallBtns: syncInstallBtns,
-    copyShare: copyShare,
+    copyShare: copyShare, inviteFriend: inviteFriend,
     openStats: openStats, openDaily: openDaily, syncHeaderBadges: syncHeaderBadges,
     init: init
   };

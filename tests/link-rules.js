@@ -388,6 +388,25 @@ console.log('\n[판 크기 · 벽 개수 · 6칸 미만은 잇지 못함]');
   R.setBoard(7, 4, 'sq');
 }
 
+{
+  // 넓은 판: 답이 있는 판을 찾아내고, AI끼리 두면 둘 곳이 있는 동안 이어 간다(씨앗이 고정이라 결과가 늘 같다)
+  let solved = 0, turns = 0;
+  for (let s = 1; s <= 20; s++) { R.setBoard(12, 4, 'sq'); solved += R.solveBoard(R.genPuzzle(s * 31, 'hard').st, 22000).ok ? 1 : 0; }
+  ok('12×12 퍼즐 20판 가운데 15판 넘게 바로 푼다 (' + solved + ')', solved > 15);
+  for (let s = 1; s <= 6; s++) {
+    R.setBoard(12, 4, 'sq');
+    const seed = s * 7919, st = R.mkState(R.genBoard(seed));
+    for (let n = 0, known = null; n < 40; n++, turns++) {
+      const dec = R.aiDecide({ st, n, need: R.needOf(st, n) }, 'hard', seed + n * 37, known);
+      if (!dec || dec.act !== 'put') break;
+      for (let i = 0; i < dec.t.length; i += 2) R.put(st, dec.t[i], dec.t[i + 1]);
+      known = dec.pf;
+    }
+  }
+  ok('12×12에서 어려움 AI끼리 두면 평균 12번 넘게 이어 간다 (6판 ' + turns + '번)', turns > 72);
+  R.setBoard(7, 4, 'sq');
+}
+
 const daySeed = require('../ux.js').dailySeed('link', '2026-12-12');
 const daily = R.genPuzzle(daySeed, 'normal');
 const restored = R.genPuzzle(JSON.parse(JSON.stringify({ seed: daySeed })).seed, 'normal');

@@ -396,6 +396,7 @@
       if (W.role === 'S') return { phase: 'lobby', list: ok };
       var mine = ok.some(function (s) { return s.p === W.pid; });
       if (h.go === h.ep) return { phase: 'full' };
+      if (!mine && h.ph && h.ph !== W.ph) return { phase: 'full', pw: true };
       if (!mine) return { phase: ok.length >= okMax(h.max) ? 'full' : 'wait' };
       return { phase: 'lobby', list: ok };
     }
@@ -676,7 +677,7 @@
     if (W.R) root.SSDRoom.seats.hear(W, peersNow());
     if (W.R && W.role === 'B' && !inGame()) {
       // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
-      var bye = !W.hostPid ? (W.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+      var bye = !W.hostPid ? (W.R.clock() > AWAY_MS ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
         : awayFor(W.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
       if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
     }
@@ -777,7 +778,7 @@
     try { sessionStorage.removeItem('ssd-wd'); sessionStorage.removeItem('ssd-wd-solo'); } catch (e) { /* 없음 */ }
     if (/^#[nm]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
   }
-  function watchUrl() { return location.href.split('#')[0] + '#m-' + W.code; }
+  function joinUrl() { return location.href.split('#')[0] + '#n-' + W.code + (W.ph ? '-' + W.ph : ''); }
 
   /* ---------- 그리기 ---------- */
   function put(id, html) { var el = $(id); if (el && el.__h !== html) { el.innerHTML = html; el.__h = html; } }
@@ -976,16 +977,17 @@
     var d = view(), e = A.esc, S = W.role === 'S', me = d.me, who = '', ctrl = '', board = '';
     var info = W.solo === 'ai' ? ('히든워드 AI 대전 (' + DIFF[W.diff] + ') · ' + W.max + '인') : (S ? '관전 화면' : '히든워드') + ' · ' + (W.rn || '방 ' + W.code) + (S ? '' : ' · ' + W.name);
     var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
-    var copy = '';
+    var copy = W.role === 'A' ? '<button type="button" class="ghost" data-wd="copy">초대 링크 보내기</button>' : '';
     if (d.phase === 'noroom') board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
-    else if (d.phase === 'full') board = '<div class="curtain"><p>이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-wd="towatch">관전 화면 보기</button><button type="button" class="ghost" data-wd="tolist">목록으로</button></div>';
+    else if (d.phase === 'full') board = '<div class="curtain"><p>' + (d.pw ? '비밀번호가 필요한 방이에요</p><small>목록에서 이 방을 고르면 비밀번호를 넣을 수 있어요. 구경은 비밀번호 없이 할 수 있어요.' : '이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요') + '</small><button type="button" class="go" data-wd="towatch">관전 화면 보기</button><button type="button" class="ghost" data-wd="tolist">목록으로</button></div>';
+    else if (d.phase === 'wait' && W.role === 'B') board = '<div class="curtain"><p>방장을 기다리는 중…</p><small>방장이 다른 앱을 보고 있으면 조금 걸려요. 3분 동안 소식이 없으면 목록으로 돌아가요.</small><button type="button" class="ghost" data-wd="tolist">목록으로</button></div>';
     else if (d.phase === 'connecting' || d.phase === 'wait') board = '<div class="curtain"><p>' + (S ? '방 ' + e(W.code) + ' 관전 준비 중' : '방 ' + e(W.code) + '에 들어가는 중') + '</p><small>' + (W.R ? (S ? '선수들이 들어오면 여기에 보여요' : '잠시만 기다려 주세요') : '연결 중…') + '</small></div>';
     else if (d.phase === 'lobby') {
       var hostPid = W.role === 'A' ? W.pid : W.hostPid, n = d.list.length;
       var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === W.pid && !S ? ' me' : '') + '">' + avTag(s.a, s.n, 'sm') + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
       board = '<div class="curtain"><p class="invite">' + (W.role === 'A' ? '히든워드 방을 만들었어요' : '히든워드 방') + '</p><div class="code" data-code="' + e(W.code) + '">' + e(W.rn || W.code) + '</div><div class="pl" id="wdPl">' + pl + '</div>'
         + '<small>' + n + '/' + W.max + '명 · 힌트 시간 ' + W.lim + '분 · ' + (W.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (W.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
-        + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + (S ? '' : copy) + '<small class="wdsrc">채점: BGE-M3 (MIT) · 사전: fastText (CC BY-SA 3.0) · open-korean-text (Apache 2.0)</small></div>';
+        + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + copy + '<small class="wdsrc">채점: BGE-M3 (MIT) · 사전: fastText (CC BY-SA 3.0) · open-korean-text (Apache 2.0)</small></div>';
     }
     if (board) { frame('', board, back, info, 'c|' + board + back + info, null); return; }
 
@@ -1128,7 +1130,7 @@
     commit(); A.say('');
   }
   function act(a, b) {
-    if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
+    if (a === 'copy') { root.SSDUX.inviteFriend('히든워드', joinUrl(), A.say); return; }
     if (a === 'towatch') { start('S', W.code); return; }
     if (a === 'reload') { data = ''; loadData(); render(); return; }
     if (a === 'tolist') {

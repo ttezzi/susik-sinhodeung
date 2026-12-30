@@ -359,6 +359,7 @@
       if (!h) return { phase: 'wait' };
       var ok = seatList(h.ok);
       if (P.role === 'B' && ((h.go === (+h.ep || 0) && !seatList(h.seats).some(function (s) { return s.p === P.pid; })) || (ok.length >= okMax(h.max) && !ok.some(function (s) { return s.p === P.pid; })))) return { phase: 'full' };
+      if (P.role === 'B' && h.ph && h.ph !== P.ph && !ok.some(function (s) { return s.p === P.pid; })) return { phase: 'full', pw: true };
       return { phase: 'lobby', list: ok };
     }
     var seats = P.seats, recs = [], left = [], me = -1;
@@ -571,7 +572,7 @@
     if (P.R) root.SSDRoom.seats.hear(P, peersNow());
     if (P.R && P.role === 'B' && !inGame()) {
       // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
-      var bye = !P.hostPid ? (P.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+      var bye = !P.hostPid ? (P.R.clock() > AWAY_MS ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
         : awayFor(P.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
       if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
     }
@@ -656,7 +657,7 @@
     try { sessionStorage.removeItem('ssd-pk'); sessionStorage.removeItem('ssd-pk-solo'); } catch (e) {}
     if (/^#[pq]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
   }
-  function watchUrl() { return location.href.split('#')[0] + '#q-' + P.code; }
+  function joinUrl() { return location.href.split('#')[0] + '#p-' + P.code + (P.ph ? '-' + P.ph : ''); }
 
   /* ---------- 화면 그리기 ---------- */
   function cardFaceHtml(id, extraCls, tags, styleAttr) {
@@ -689,16 +690,17 @@
     var info = P.solo === 'ai' ? ('기억포커 AI 대전 (' + DIFF[P.diff] + ') · ' + P.max + '인 · ' + P.rounds + '판')
       : (S ? '관전 화면' : '기억포커') + ' · ' + (P.rn || '방 ' + P.code) + (S ? '' : ' · ' + P.name);
     var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
-    var copy = '';
+    var copy = P.role === 'A' ? '<button type="button" class="ghost" data-pk="copy">초대 링크 보내기</button>' : '';
     if (d.phase === 'noroom') board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
-    else if (d.phase === 'full') board = '<div class="curtain"><p>이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요.</small><button type="button" class="go" data-pk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-pk="tolist">목록으로</button></div>';
+    else if (d.phase === 'full') board = '<div class="curtain"><p>' + (d.pw ? '비밀번호가 필요한 방이에요</p><small>목록에서 이 방을 고르면 비밀번호를 넣을 수 있어요. 구경은 비밀번호 없이 할 수 있어요.' : '이 방은 지금 들어갈 수 없어요</p><small>자리가 다 찼거나 게임이 이미 시작됐어요. 관전 화면으로 구경할 수 있어요.') + '</small><button type="button" class="go" data-pk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-pk="tolist">목록으로</button></div>';
+    else if (d.phase === 'wait' && P.role === 'B') board = '<div class="curtain"><p>방장을 기다리는 중…</p><small>방장이 다른 앱을 보고 있으면 조금 걸려요. 3분 동안 소식이 없으면 목록으로 돌아가요.</small><button type="button" class="ghost" data-pk="tolist">목록으로</button></div>';
     else if (d.phase === 'connecting' || d.phase === 'wait') board = '<div class="curtain"><p>' + (S ? '방 ' + e(P.code) + ' 관전 준비 중' : '방 ' + e(P.code) + '에 들어가는 중') + '</p><small>' + (P.R ? (S ? '선수들이 들어오면 여기에 보여요' : '잠시만 기다려 주세요') : '연결 중…') + '</small></div>';
     else if (d.phase === 'lobby') {
       var hostPid = P.role === 'A' ? P.pid : P.hostPid, n = d.list.length;
       var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === P.pid && !S ? ' me' : '') + '">' + avTag(s.a, s.n, 'sm') + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
       board = '<div class="curtain"><p class="invite">' + (P.role === 'A' ? '기억포커 방을 만들었어요' : '기억포커 방') + '</p><div class="code" data-code="' + e(P.code) + '">' + e(P.rn || P.code) + '</div><div class="pl" id="pkPl">' + pl + '</div>'
         + '<small>' + n + '/' + P.max + '명 · ' + P.rounds + '라운드 · 암기 ' + P.memSec + '초 · ' + (P.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (P.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
-        + (P.role === 'A' ? '<button type="button" class="go" data-pk="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + (S ? '' : copy) + '</div>';
+        + (P.role === 'A' ? '<button type="button" class="go" data-pk="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + copy + '</div>';
     }
     if (board) { A.paint('', board, back, info, false, {}); return; }
 
@@ -918,7 +920,7 @@
   }
 
   function act(a, b) {
-    if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
+    if (a === 'copy') { root.SSDUX.inviteFriend('기억포커', joinUrl(), A.say); return; }
     if (a === 'towatch') { start('S', P.code); return; }
     if (a === 'tolist') {
       var d0 = view();

@@ -640,6 +640,7 @@
       if (!h) return { phase: 'wait' };
       var ok = seatList(h.ok);
       if (O.role === 'B' && ((h.go === (+h.ep || 0) && !seatList(h.seats).some(function (s) { return s.p === O.pid; })) || (ok.length >= MAXP && !ok.some(function (s) { return s.p === O.pid; })))) return { phase: 'full' };
+      if (O.role === 'B' && h.ph && h.ph !== O.ph && !ok.some(function (s) { return s.p === O.pid; })) return { phase: 'full', pw: true };
       return { phase: 'lobby', list: ok };
     }
     var seats = O.seats, recs = [], left = [], me = -1;
@@ -862,7 +863,7 @@
     if (O.R) root.SSDRoom.seats.hear(O, peersNow());
     if (O.R && O.role === 'B' && !inGame()) {
       // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
-      var bye = !O.hostPid ? (O.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+      var bye = !O.hostPid ? (O.R.clock() > AWAY_MS ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
         : awayFor(O.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
       if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
     }
@@ -947,7 +948,7 @@
     try { sessionStorage.removeItem('ssd-om'); sessionStorage.removeItem('ssd-om-solo'); } catch (e) {}
     if (/^#[oz]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
   }
-  function watchUrl() { return location.href.split('#')[0] + '#z-' + O.code; }
+  function joinUrl() { return location.href.split('#')[0] + '#o-' + O.code + (O.ph ? '-' + O.ph : ''); }
 
   /* ---------- 화면 그리기 ---------- */
   function stoneIsBlack(d, seat) { return seat === d.firstSel; }
@@ -1082,14 +1083,14 @@
         var k = cellKey(r, c);
         var st = curBoard[k];
         var cls = 'omcell';
-        if (r === 0) cls += ' t';
+        if (r === 0) cls += ' omt';   // 셸의 .t(수식 타일)·.guide(규칙 탭)와 겹치지 않는 이름을 쓴다
         if (r === N - 1) cls += ' b';
         if (c === 0) cls += ' l';
         if (c === N - 1) cls += ' r';
         if (STAR_SET[k]) cls += ' star';
         if (canPick && st === 0) cls += ' tap';
         if (anchorKey === k) cls += ' anchor';
-        if (guideSet[k]) cls += ' guide';
+        if (guideSet[k]) cls += ' omgd';
         if (previewMap[k]) cls += ' prev';
         if (bidMap[k]) cls += ' bidspot';
         var attr = (canPick && st === 0) ? (' data-om="cell" data-r="' + r + '" data-c="' + c + '"') : '';
@@ -1154,14 +1155,14 @@
       + '</div>';
 
     var tieNote = isSel
-      ? '<span class="omtie warn">이번 라운드 출제자 · 동점 시 상대 돌 배치 (1pt 더 걸어야 승)</span>'
+      ? '<span class="omtie warn">이번 라운드 출제자 · 동점 시 상대 돌 배치<i class="omwide"> (1pt 더 걸어야 승)</i></span>'
       : '<span class="omtie good">동점 우선권 보유 · 같은 포인트면 내 돌 배치!</span>';
 
     return '<div class="ombid" id="omBidBox">'
       + '<div class="ombidhd"><b>비밀 포인트 배팅</b>' + tieNote + '</div>'
       + '<div class="omslots">' + rows + '</div>'
       + presets
-      + '<p class="omstat">사용 <b>' + spent + '</b> / ' + avail + ' pt · 남김 <b>' + rem + '</b> pt → 다음 이월 <b>+' + carry + ' pt</b> (다음 총 ' + (BASE_PT + carry) + ' pt)</p>'
+      + '<p class="omstat">사용 <b>' + spent + '</b> / ' + avail + ' pt · 남김 <b>' + rem + '</b> pt → 다음 이월 <b>+' + carry + ' pt</b><i class="omwide"> (다음 총 ' + (BASE_PT + carry) + ' pt)</i></p>'
       + '<button type="button" class="go" data-om="submitbid">비밀 배팅 확정</button>'
       + '</div>';
   }
@@ -1352,9 +1353,11 @@
     if (d.phase === 'connecting' || d.phase === 'noroom' || d.phase === 'wait' || d.phase === 'full') {
       var msg = d.phase === 'connecting' ? '포인트 오목 방에 연결하는 중…'
         : d.phase === 'noroom' ? '연결하지 못했어요. 잠시 후 다시 시도해 주세요.'
+        : d.pw ? '비밀번호가 필요한 방이에요'
         : d.phase === 'full' ? '이미 가득 찼거나 시작된 방이에요.'
         : '방장을 기다리는 중…';
       board = '<div class="curtain"><p class="invite">' + msg + '</p>'
+        + (d.phase === 'wait' && O.role === 'B' ? '<small>방장이 다른 앱을 보고 있으면 조금 걸려요. 3분 동안 소식이 없으면 목록으로 돌아가요.</small>' : d.pw ? '<small>목록에서 이 방을 고르면 비밀번호를 넣을 수 있어요. 구경은 비밀번호 없이 할 수 있어요.</small>' : '')
         + (d.phase === 'full' ? '<button type="button" class="go" data-om="watch">관전하기</button>' : '')
         + '<button type="button" class="ghost" data-om="leave">목록으로</button></div>';
       A.paint(who, board, ctrl, info); return;
@@ -1369,8 +1372,8 @@
       board = '<div class="curtain"><p class="invite">' + A.esc(O.rn || '포인트 오목') + '</p>'
         + '<small>15×15 오목판 · 기본 10pt + 잔여 절반 이월 · 단계마다 ' + O.lim + '분</small>'
         + '<div class="omlist">' + (rows || '<small class="empty">참가자를 기다리고 있어요…</small>') + '</div>'
-        + (O.role === 'A' ? '<button type="button" class="go" data-om="go"' + (canGo ? '' : ' disabled') + '>' + (canGo ? '게임 시작' : '상대 입장 대기 중 (1/2)') + '</button>' : '<small class="omnote">방장이 시작할 때까지 기다려 주세요…</small>')
-        + '<div class="omguide"><b>포인트 오목 규칙 요약</b>'
+        + (O.role === 'A' ? '<button type="button" class="go" data-om="go"' + (canGo ? '' : ' disabled') + '>' + (canGo ? '게임 시작' : '상대 입장 대기 중 (1/2)') + '</button><button type="button" class="ghost" data-om="copy">초대 링크 보내기</button>' : '<small class="omnote">방장이 시작할 때까지 기다려 주세요…</small>')
+        + '<div class="omrules"><b>포인트 오목 규칙 요약</b>'
         + '<span>· 매 라운드 출제자가 <b>한 줄 3칸</b>을 고르고, 두 사람이 비밀로 포인트를 배팅해요.</span>'
         + '<span>· 더 많이 건 칸에 내 돌 배치! <b>동점 시 비출제자</b>의 돌이 놓여요.</span>'
         + '<span>· 남긴 포인트의 <b>절반(버림)</b>이 다음 라운드에 이월돼요. (기본 10pt)</span>'
@@ -1396,14 +1399,14 @@
           + (sh.fwd ? '<button type="button" class="ghost sm" data-om="shift" data-s="1">한 칸 ▶</button>' : '')
           + '<button type="button" class="ghost sm" data-om="clearpick">다시 고르기</button></div>';
       } else if (O.anchor) {
-        pickActs = '<div class="omacts"><button type="button" class="ghost sm" data-om="clearpick">선택 취소</button></div>';
+        pickActs = '<div class="omacts"><small>초록 점 하나를 누르면 세 점이 정해져요</small><button type="button" class="ghost sm" data-om="clearpick">선택 취소</button></div>';
       } else {
-        pickActs = '<div class="omacts"></div>';
+        pickActs = '<div class="omacts"><small>한 줄로 이어진 빈 점 3개를 고르세요</small></div>';
       }
     }
 
     var legendHtml = '<div class="omleg"><span><i class="omdot sm blk"></i> <b>흑돌</b>(1R 출제)</span><span><i class="omdot sm wht"></i> <b>백돌</b>(1R 동점우선)</span><span><b>정확히 5목</b> 승 (6목 불인정)</span></div>';
-    board = '<div class="omlayout">'
+    board = '<div class="omlayout' + (d.me >= 0 && d.phase !== 'end' ? ' play' : '') + '">'
       + '<div class="omleft">' + boardHtml(d) + legendHtml + '</div>'
       + '<div class="omright">' + scoreBarHtml(d) + roleBannerHtml(d) + replayBarHtml(d) + pickActs + bidPanelHtml(d) + prevSummaryHtml(d) + '</div>'
       + '</div>'
@@ -1424,6 +1427,17 @@
     var grid = $('omGrid');
     if (grid && d.phase === 'pick' && d.me >= 0 && d.selector === d.me) bindLens(grid);
     if (topG) A.setGauge('omGauge', leftFrac(), msLeft());
+    showTurn(d);
+  }
+  /* 폰: 내가 고르거나 걸 차례가 시작될 때 한 번, 판이나 확정 단추가 가려져 있으면 보일 만큼만 올린다 */
+  function showTurn(d) {
+    var key = O.epoch + '-' + d.round + '-' + d.phase, box = window.innerWidth < 768 && O.turnSeen !== key && document.querySelector('.ombid:not(.done),.omacts');
+    if (!box) return;
+    O.turnSeen = key;
+    var w = document.querySelector('.omwrap').getBoundingClientRect(), b = box.getBoundingClientRect(), chat = document.querySelector('.ux-rbar:not([hidden])');
+    var up = d.phase === 'bid' ? w.bottom + 6 - b.top : b.bottom + 6 - (chat ? chat.getBoundingClientRect().top : window.innerHeight);
+    up = Math.min(up, w.top - $('topGauge').getBoundingClientRect().bottom - 5);
+    if (up > 0) window.scrollBy({ top: up, behavior: window.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
   }
 
   function act(a, el) {
@@ -1439,6 +1453,7 @@
       return;
     }
     if (a === 'watch') { start('S', O.code); return; }
+    if (a === 'copy') { root.SSDUX.inviteFriend('포인트 오목', joinUrl(), A.say); return; }
     if (a === 'result') { if (A.reopenResult) A.reopenResult(); return; }
     if (a === 'rpl') {
       var dRpl = view();
@@ -1610,7 +1625,7 @@
     + '.ompi{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:var(--panel2);border:.5px solid var(--line);font-size:12px;color:var(--ink)}'
     + '.ompi.won{border-color:rgba(53,201,139,.5);background:rgba(53,201,139,.1)}'
     + '.ompi b{color:var(--gold2)}.ompi small{color:var(--sub);font-size:11px}'
-    + '.omacts{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;min-height:44px;margin:6px 0 9px}'
+    + '.omacts{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;min-height:44px;margin:6px 0 9px}.omacts small{color:var(--sub);font-size:13px}'
     + '.omwrap{width:100%;max-width:620px;margin:0 auto 10px;user-select:none;overscroll-behavior:contain}'
     + '.omcols{display:grid;grid-template-columns:18px repeat(15,1fr);margin-bottom:2px;padding:0 5px;font-size:10.5px;color:var(--sub);text-align:center;font-weight:700}'
     + '.ommain{display:grid;grid-template-columns:18px 1fr;align-items:stretch}'
@@ -1622,7 +1637,7 @@
     + '.omlens>div{display:grid;grid-template:repeat(3,32px)/repeat(3,32px);justify-content:center}.omlens .omcell:nth-child(5){outline:2px solid #ffe58a;border-radius:50%;background:#806329}.omlens .omst{animation:none}'
     + '.omcell::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(218,186,120,.38);pointer-events:none}'
     + '.omcell::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:rgba(218,186,120,.38);pointer-events:none}'
-    + '.omcell.l::before{left:50%}.omcell.r::before{right:50%}.omcell.t::after{top:50%}.omcell.b::after{bottom:50%}'
+    + '.omcell.l::before{left:50%}.omcell.r::before{right:50%}.omcell.omt::after{top:50%}.omcell.b::after{bottom:50%}'
     + '.omcell.star{background:radial-gradient(circle at center,rgba(236,215,164,.75) 0 2.5px,transparent 3px)}'
     + '.omcell.tap{cursor:pointer}.omcell.tap:hover{background:radial-gradient(circle at center,rgba(236,215,164,.26) 0 42%,transparent 46%)}'
     + '.omst{position:relative;z-index:2;width:82%;height:82%;border-radius:50%;display:flex;align-items:center;justify-content:center;font:900 clamp(9px,2.2vw,13px)/1 sans-serif;box-shadow:0 2px 5px rgba(0,0,0,.6)}'
@@ -1643,6 +1658,7 @@
     + '.omtie{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px}'
     + '.omtie.warn{background:rgba(255,69,58,.16);color:#ff8a82;border:.5px solid rgba(255,69,58,.45)}'
     + '.omtie.good{background:rgba(48,209,88,.15);color:#6be088;border:.5px solid rgba(48,209,88,.45)}'
+    + '.omwide{font-style:normal}'
     + '.omslots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}'
     + '.omslot{padding:9px 8px;border:.5px solid var(--line);border-radius:12px;background:#141416;display:grid;gap:7px;justify-items:center}'
     + '.omslhd{display:flex;align-items:center;gap:5px;font-size:13.5px;color:var(--ink)}.omslhd b{color:var(--accent-text);font-size:16px}'
@@ -1666,9 +1682,16 @@
     + '.omseat{display:flex;align-items:center;gap:8px;padding:9px 12px;border:.5px solid var(--line);border-radius:12px;background:#141416;font-size:14px}'
     + '.omseat small{margin-left:auto;color:var(--accent-text);font-size:11px;font-weight:700}'
     + '.omnote{text-align:center;color:var(--sub);font-size:13.5px;margin:6px 0}'
-    + '.omguide{display:grid;gap:5px;text-align:left;max-width:460px;padding:12px 14px;border:.5px solid var(--line);border-radius:14px;background:#141416;font-size:13px;color:var(--sub);line-height:1.45;margin:6px auto}'
-    + '.omguide b{color:var(--accent-text)}.omguide>b{font:700 14px/1.2 var(--font);margin-bottom:2px}'
+    + '.omrules{display:grid;gap:5px;text-align:left;max-width:460px;padding:12px 14px;border:.5px solid var(--line);border-radius:14px;background:#141416;font-size:13px;color:var(--sub);line-height:1.45;margin:6px auto}'
+    + '.omrules b{color:var(--accent-text)}.omrules>b{font:700 14px/1.2 var(--font);margin-bottom:2px}'
     + '@media (max-width:480px){.omcols{font-size:10px}.omrows{font-size:10px}.omgrid{padding:3px}.omslots{gap:5px}.omslot{padding:7px 4px}.omstep{gap:3px}.ombtn{min-width:32px;min-height:40px;font-size:17px}.omval{min-width:20px;font-size:17px}}'
+    // 폰: 배팅 칸을 낮게 줄여 화면 아래에 붙인다. 판을 보면서 걸고 확정까지 할 수 있게
+    // 배팅 칸이 없는 단계에도 그 자리를 비워 두어 단계가 바뀔 때 판이 오르내리지 않는다
+    + '@media (max-width:767px) and (orientation:portrait){.omrole{min-height:101px}.omlayout.play{min-height:calc(100vw + 447px)}.ombid:not(.done){position:sticky;bottom:0;z-index:20;width:100%;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:6px;box-shadow:0 -10px 26px rgba(0,0,0,.55)}'
+    + '.ombid:not(.done) .ombidhd{justify-content:center}.ombid:not(.done) .ombidhd b,.ombid:not(.done) .omwide{display:none}'
+    + '.ombid:not(.done) .omslot{padding:5px 4px;gap:3px}.ombid:not(.done) .ompre{flex-wrap:nowrap;gap:4px}.ombid:not(.done) .ompre .sm{flex:1 1 auto;padding:0 5px;font-size:12px;white-space:nowrap}.ombid:not(.done) .omstat{font-size:12.5px}'
+    + 'body:has(.ux-rbar:not([hidden])) .ombid:not(.done) .go{margin-right:84px}}'
+    + '@media (max-width:389px){.omrole{min-height:120px}}'
     + '@media (min-width:768px){body.omok .wrap{max-width:980px}body.omok .box{padding:12px 14px 10px}'
     + '.omlayout{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:14px;align-items:start}'
     + '.omleft,.omright{display:grid;gap:8px;align-content:start}'
@@ -1676,7 +1699,7 @@
     + '.omwrap{max-width:min(100%,calc(100dvh - 205px));margin:0 auto}'
     + '.omsc{justify-content:flex-start}.omp{flex:1;justify-content:center;padding:5px 8px;font-size:13px}'
     + '.omrole{min-height:74px;padding:8px 11px}.omrole strong{font-size:14px}.omrole small{font-size:12px}'
-    + '.omacts{margin:0}.omacts .go{width:100%;min-height:42px;font-size:15.5px}'
+    + '.omacts{margin:0}.omacts small{display:none}.omacts .go{width:100%;min-height:42px;font-size:15.5px}'
     + '.ombid{padding:10px 11px;gap:8px}.omslots{gap:6px}.omslot{padding:7px 5px}.omstep{gap:3px}.ombtn{min-width:34px;min-height:38px;font-size:17px}.omval{min-width:20px;font-size:18px}'
     + '.omprev{padding:7px 10px}.omleg{margin-top:4px;font-size:11.5px}.omlog{max-width:none;margin-top:10px}}'
     + '@media (min-width:1080px){body.omok .wrap{max-width:1180px}body.omok .box{padding:14px 18px 12px}'

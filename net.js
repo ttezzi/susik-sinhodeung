@@ -27,6 +27,7 @@
   var DEAD_MS = 10000;
   var BEAT_MS = 3000;
   var GONE_MS = 15000;
+  var OLD_MS = 180000;   // 보관된 기록은 이보다 오래됐으면 버린다
   var JOIN_TIMEOUT_MS = 10000;
 
   function makeId() {
@@ -57,6 +58,7 @@
     var lastPause = null;
     var clients = [];
     var closed = false;
+    var bye = new Map();   // 스스로 나간 사람(left)이 나간 시각
     var beat = null;
     var helloTimer = null;
 
@@ -89,7 +91,7 @@
     function sendAll() { clients.forEach(sendTo); }
     function sendPauseAll() { clients.forEach(sendPauseTo); }
 
-    function onMessage(peers, topic, payload) {
+    function onMessage(peers, topic, payload, kept) {
       var now = Date.now(), gap = now - heardAt;
       if (gap > 0 && gap < DEAD_MS) heard += gap;
       heardAt = now;
@@ -149,9 +151,17 @@
       try { msg = JSON.parse(text, safe); } catch (e) { return; }
       if (!msg || typeof msg !== 'object' || !msg.p) return;
       var t = +msg.t || 0;
+      // 서버가 지우지 못한 옛 기록이다. 지금 있는 사람은 곧 새 소식(kept 아님)을 보낸다
+      if (kept && now - t > OLD_MS) return;
       var raw = JSON.stringify(msg.p);
       var old = peers.get(id);
       if (old && old.updatedAt > t) return;
+      // 나간 사람의 옛 상태가 다른 서버에 남아 있거나 늦게 와도 되살리지 않는다(me 는 접속할 때마다 새로 만든다)
+      if (bye.get(id) > t) return;
+      if (msg.p.left) {
+        bye.set(id, t);
+        seen.forEach(function (ps) { if (ps !== peers) ps['delete'](id); });
+      }
       peers.set(id, { presence: msg.p, raw: raw, updatedAt: t, at: Date.now() });
       // 3초마다 오는 같은 내용에는 화면을 다시 그리지 않는다
       if (!old || old.raw !== raw) notify();
@@ -221,7 +231,7 @@
             if (!done) { done = true; clearTimeout(timer); resolve(); }
           });
         });
-        c.on('message', function (topic, payload) { onMessage(peers, topic, payload); });
+        c.on('message', function (topic, payload, packet) { onMessage(peers, topic, payload, !!packet && packet.retain); });
         // 이 서버와 끊기면 여기서 받은 상태는 믿을 수 없으니 비운다(다시 붙으면 새로 받는다)
         c.on('close', function () {
           if (!peers.size) return;

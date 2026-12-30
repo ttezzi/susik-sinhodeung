@@ -24,7 +24,7 @@ const settle = () => new Promise(r => setImmediate(r));
 function random(a) { return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
 
 class World {
-  constructor(seed) { this.now = 1.8e12; this.timers = []; this.id = 0; this.subs = {}; this.last = {}; this.rnd = random(seed || 7); this.lag = 60; }
+  constructor(seed) { this.now = 1.8e12; this.timers = []; this.id = 0; this.subs = {}; this.last = {}; this.rnd = random(seed || 7); this.lag = 60; this.slow = 0; this.kept = null; }
   add(dev, ms, fn, every) {
     const t = { id: ++this.id, dev, at: this.now + Math.max(1, +ms || 0), fn, every: every ? Math.max(1, +ms) : 0 };
     this.timers.push(t);
@@ -45,13 +45,16 @@ class World {
     }
     this.now = end;
   }
-  // 보관(retained) 메시지는 일부러 전해 주지 않는다. 실제 공개 서버도 믿을 수 없기 때문이다
-  send(url, topic, text) {
+  // 보관(retained) 메시지는 평소에는 전해 주지 않는다. 실제 공개 서버도 믿을 수 없기 때문이다.
+  // kept 를 {} 로 두면 늦게 온 기기에 전해 준다. 유언으로는 지우지 않아, 서버가 지우지 못한 옛 기록이 남는다
+  send(url, topic, text, retain) {
     if (text) this.last[topic] = text;
+    if (retain && this.kept) this.kept[url + ' ' + topic] = text;
+    const lag = this.lag + (url === Object.keys(this.subs)[0] ? 0 : this.slow);   // slow: 둘째 중계 서버가 더 늦는 시간
     (this.subs[url] || []).slice().forEach(c => {
-      if (topic.indexOf(c.sub) === 0) this.add(null, this.lag, () => {
+      if (topic.indexOf(c.sub) === 0) this.add(null, lag, () => {
         if (!c.connected || c.dev.off) return;
-        try { c.fire('message', topic, text); } catch (e) { c.dev.errs.push(e.stack.split('\n').slice(0, 2).join(' ')); }
+        try { c.fire('message', topic, text, { retain: false }); } catch (e) { c.dev.errs.push(e.stack.split('\n').slice(0, 2).join(' ')); }
       });
     });
   }
@@ -65,8 +68,14 @@ function mqttFor(w, dev) {
         dev, url, will: o.will.topic, connected: false, reconnecting: false, sub: '\n',
         on(e, f) { (on[e] = on[e] || []).push(f); },
         fire(e, ...a) { (on[e] || []).forEach(f => f(...a)); },
-        subscribe(t, op, cb) { c.sub = t.replace('+', ''); w.add(dev, w.lag, cb); },
-        publish(t, m, op, cb) { if (c.connected && !dev.off) w.send(url, t, m); if (cb) w.add(dev, 1, cb); },
+        subscribe(t, op, cb) {
+          c.sub = t.replace('+', ''); w.add(dev, w.lag, cb);
+          Object.keys(w.kept || {}).forEach(k => {
+            const [u, topic] = k.split(' ');
+            if (u === url && topic.indexOf(c.sub) === 0 && w.kept[k]) w.add(dev, w.lag, () => { if (c.connected) c.fire('message', topic, w.kept[k], { retain: true }); });
+          });
+        },
+        publish(t, m, op, cb) { if (c.connected && !dev.off) w.send(url, t, m, op && op.retain); if (cb) w.add(dev, 1, cb); },
         end(force, cb) { c.connected = false; const i = list.indexOf(c); if (i >= 0) list.splice(i, 1); if (cb) w.add(dev, 1, cb); },
         reconnect() { if (!dev.net) return; c.reconnecting = true; w.add(dev, w.lag, up); }
       };
@@ -186,7 +195,7 @@ async function watcher(w, game) { const d = device(w, game, '구경'); d.mod.sta
 const noErr = ds => ds.every(d => !d.errs.length);
 const errOf = ds => ds.map(d => d.errs[0]).filter(Boolean)[0];
 
-/* ---------- 모든 게임 공통: 대기실에서 오래 기다려도 시작된다 · 방장이 나가면 손님은 목록으로 ---------- */
+/* ---------- 모든 게임 공통: 대기실에서 오래 기다려도 시작된다 · 방장이 나가면 손님은 목록으로 · 방장이 늦게 보여도 손님은 3분 기다린다 ---------- */
 const LOBBY = 'lobby';
 async function common(game) {
   const t = game + ' 대기실: ';
@@ -201,12 +210,46 @@ async function common(game) {
   ds[0].mod.leave(); await w.run(2500);
   ok(t + '방장이 나가면 손님은 목록으로 돌아간다', ds[1].lists > 0, ds[1].see().phase);
 
+  // 나갔다는 소식이 중계 서버 하나에는 2초 늦게 온다
+  ({ w, ds } = await lobby(game, 2));
+  w.slow = 2000; await w.run(4000);
+  ds[1].mod.leave(); await w.run(1000);
+  ok(t + '나간 손님이 느린 중계 서버 때문에 되살아나지 않는다', !ds[0].text().includes(NAMES[1]) && noErr(ds), ds[0].text() + ' ' + errOf(ds));
+
   ({ w, ds } = await lobby(game, 2));
   ds[0].shut(); await w.run(2 * MIN);
   ok(t + '방장이 잠깐(2분) 끊겨도 손님은 기다린다', ds[1].lists === 0);
   await w.run(1.5 * MIN);
   ok(t + '방장이 3분 넘게 끊기면 손님은 목록으로 돌아간다', ds[1].lists > 0, ds[1].see().phase);
   ok(t + '오류가 없다', noErr(ds), errOf(ds));
+
+  // 방장이 초대 링크를 보내려고 다른 앱에 가 있는 사이 손님이 들어온다
+  ({ w, ds } = await lobby(game, 1));
+  const guest = device(w, game, '손님');
+  ds[0].sleep(); await w.run(1000);
+  guest.mod.start('B', 'abcd', {}); await w.run(2 * MIN);
+  ok(t + '방장이 다른 앱에 가 있어도 손님은 이유를 보며 기다린다', guest.lists === 0 && /방장을 기다리는 중.*다른 앱/.test(guest.text()), guest.lists + ' ' + guest.text());
+  ds[0].wake(); await w.run(15000);
+  ok(t + '방장이 돌아오면 기다리던 손님이 앉는다', guest.see().phase === LOBBY && ds[0].text().includes('손님'), guest.see().phase + ' ' + ds[0].text());
+  ok(t + '기다린 뒤에도 오류가 없다', noErr([ds[0], guest]), errOf([ds[0], guest]));
+
+  const w2 = new World(), alone = device(w2, game, '손님');
+  alone.mod.start('B', 'abcd', {}); await w2.run(2.5 * MIN);
+  ok(t + '없는 방에 들어간 손님은 2분 30초까지 기다린다', alone.lists === 0, alone.says.join());
+  await w2.run(MIN);
+  ok(t + '없는 방에 들어간 손님은 3분이 지나면 목록으로 돌아간다', alone.lists === 1 && alone.says.some(s => s.includes('방을 찾지 못했어요')) && noErr([alone]), alone.lists + ' ' + alone.says.join() + ' ' + errOf([alone]));
+
+  // 비밀번호가 빠진 주소로 비밀번호 방에 들어온 손님
+  ({ w, ds } = await lobby(game, 1, { ph: 'x1y2' }));
+  const locked = device(w, game, '손님');
+  locked.mod.start('B', 'abcd', {}); await w.run(20000);
+  ok(t + '비밀번호 없이 들어온 손님은 이유를 본다', locked.see().phase === 'full' && /비밀번호가 필요한 방/.test(locked.text()) && !/방장을 기다리는 중/.test(locked.text()), locked.see().phase + ' ' + locked.text());
+  ok(t + '비밀번호 없이 들어온 손님은 방장 대기실에 앉지 않는다', !ds[0].text().includes('손님'), ds[0].text());
+  ds[0].sleep(); await w.run(MIN);
+  ok(t + '방장이 다른 앱에 가 있어도 비밀번호가 필요하다는 안내가 그대로다', locked.lists === 0 && /비밀번호가 필요한 방/.test(locked.text()), locked.see().phase + ' ' + locked.text());
+  ds[0].wake(); await w.run(15000);
+  locked.click(game === 'wall' || game === 'omok' ? 'watch' : 'towatch'); await w.run(4000);
+  ok(t + '비밀번호가 없어도 구경할 수 있다', /^#[xmqkzyt]-/.test(locked.hash()) && !/full|오류/.test(locked.see().phase) && !/비밀번호가 필요한 방/.test(locked.text()) && noErr([ds[0], locked]), locked.hash() + ' ' + locked.see().phase + ' ' + errOf([ds[0], locked]));
 }
 
 /* 둘이 하는 판: 한쪽이 3분 넘게 끊겼다 돌아와도 이긴 사람은 한 명이고 두 화면이 같다 */
@@ -226,6 +269,13 @@ async function oneWinner(game, opt, how) {
 const T = {};
 
 T.link = async () => {
+  const small = await play('link', 2, { nb: 10, sh: 'plus' }), eye = await watcher(small.w, 'link');
+  ok('link 벽: 다 안 들어가면 선수와 관전 화면에 실제 개수를 알린다', [...small.ds, eye].every(d => /벽 [6-9]개\(이 모양에는 10개가 다 안 들어가요\)/.test(d.text())), eye.text());
+  const gone = await play('link', 2);
+  gone.w.slow = 2000; await gone.w.run(4000);
+  gone.ds[1].mod.leave(); await gone.w.run(1000);
+  gone.ds[0].click('new'); await gone.w.run(5000);
+  ok('link 상대가 나간 직후 새 게임을 눌러도 그 자리는 비어 있다', /대기방 목록에 올라갔어요/.test(gone.ds[0].text()) && noErr(gone.ds), gone.ds[0].text() + ' ' + errOf(gone.ds));
   await oneWinner('link', {}, 'lose');
   await oneWinner('link', {}, 'sleep');
   // 불가능 선언을 받고 확인을 누르지 않아도 증명 시간은 흐른다
@@ -582,6 +632,31 @@ async function junk(game) {
   ok(game + ': 이상한 값을 올리는 기기가 있어도 시작된다', ds.every(d => !/lobby|wait|full|오류/.test(d.see().phase)) && noErr(ds), ds.map(d => d.see().phase) + ' ' + errOf(ds));
 }
 
+/* 보관 기록: 3분 넘게 지난 것은 없는 사람으로 보고, 그보다 새것은 받아들인다. 게임 중 새로고침해도 판은 그대로다 */
+async function stale(game) {
+  if (game === 'link') for (const [min, seen] of [[4, 0], [1, 1]]) {
+    const w = new World(); w.kept = {};
+    const a = device(w, game, '방장'), ja = a.g.SSDRoom.join('ssd-lobby');
+    await w.run(1500);
+    (await ja).presence({ g: 'room', code: 'abcd' });
+    await w.run(1500);
+    a.shut(); await w.run(min * MIN);
+    const b = device(w, game, '손님'), jb = b.g.SSDRoom.join('ssd-lobby');
+    await w.run(1500);
+    const got = (await jb).peers().filter(p => p.presence && p.presence.g === 'room').length;
+    ok('서버에 남은 ' + min + '분 지난 방은 목록에 ' + (seen ? '보인다' : '안 보인다'), got === seen, got);
+  }
+  const { w, ds: [a0, b] } = await lobby(game, 2);
+  w.kept = {};
+  a0.click(game === 'cube' || game === 'rect' ? 'start' : 'go');
+  await w.run(5000);
+  b.shut(); await w.run(4 * MIN);
+  const pick = d => JSON.stringify([d.see().round, d.see().score, d.see().winners]), before = pick(a0);
+  const a = await reload(w, game, a0);
+  await w.run(5000);
+  ok(game + ': 상대가 4분 넘게 끊긴 사이 새로고침해도 판이 그대로다', pick(a) === before && !/wait|lobby|full|connecting|오류/.test(a.see().phase) && !a.lists && noErr([a]), before + ' → ' + pick(a) + ' ' + errOf([a]));
+}
+
 (async () => {
   const only = process.argv.slice(2), t0 = Date.now();
   if (!only.length) {
@@ -595,7 +670,7 @@ async function junk(game) {
       });
     })));
   } else {
-    for (const game of only) for (const step of [common, junk, rematch, onlooker, T[game]]) {
+    for (const game of only) for (const step of [common, junk, rematch, onlooker, stale, T[game]]) {
       try { await step(game); } catch (e) { ok(game + ' ' + (step.name || '검사') + ' 도중 멈춤', false, e.stack.split('\n').slice(0, 3).join(' ')); }
     }
   }

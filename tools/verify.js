@@ -1357,6 +1357,11 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     clock0 === 0 && clockOn === 12000 && clockQuiet === 12000 && clockBack === 12000 && netRoom.clock() === 15000,
     [clock0, clockOn, clockQuiet, clockBack, netRoom.clock()].join(' → '));
 
+  const netAt = (id, ago, retain) => netOn.message('ssd-game-v1/t/' + id, JSON.stringify({ t: netNow - ago, p: { n: id } }), { retain });
+  netAt('old', 240000, true); netAt('new', 60000, true); netAt('slow', 240000, false);
+  ok('보관 기록은 보낸 지 3분이 넘었으면 버리고, 방금 온 소식은 시계가 틀린 기기여도 받는다',
+    netRoom.peers().map(p => p.presence.n).sort().join() === 'new,slow', netRoom.peers().map(p => p.presence.n).join());
+
   const odd = '{"toString":1,"valueOf":1,"__proto__":{"bad":1},"n":"가"}';
   let oddOk = false;
   try {
@@ -1366,7 +1371,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     netGet('peer', '{"t":1,"p":{"rn":' + odd + '}}');
     netGet('_ev', '{"id":"e1","from":"peer","d":' + odd + '}');
     netGet('_pause', '{"t":1,"from":"peer","p":' + odd + '}');
-    oddOk = [netRoom.peers()[0].presence.rn, oddEv, oddPause].every(x => String(x) === '[object Object]' && isNaN(+x) && x.bad === undefined && x.n === '가');
+    oddOk = [netRoom.peers().find(p => p.presence.rn).presence.rn, oddEv, oddPause].every(x => String(x) === '[object Object]' && isNaN(+x) && x.bad === undefined && x.n === '가');
   } catch (e) { console.error(e); }
   ok('상대가 toString·valueOf·__proto__를 덮어쓴 값을 보내도 상태·이벤트·멈춤 모두 오류 없이 읽는다', oddOk);
 
@@ -1391,6 +1396,38 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   seats.hear(sAway, [{ pid: 'c' }]);
   seats.learn(sAway, [{ pid: 'c', ep: 3, rec: { v: 7 } }], seatRec);
   ok('돌아온 사람도 그 판에서는 계속 빠져 있고 빠질 때의 기록이 남는다', seats.away(sAway, 'c') === 0 && sAway.lost.c && sAway.lost.c.v === 1);
+
+  // 초대 링크: 폰은 공유 창, 취소는 조용히, 공유 실패·데스크톱은 복사, 복사도 안 되면 주소를 보여 준다
+  const invite = async (coarse, share, clip) => {
+    const log = [], put = (k, v) => Object.defineProperty(global, k, { value: v, configurable: true, writable: true });
+    const old = ['navigator', 'window', 'document'].map(k => [k, Object.getOwnPropertyDescriptor(global, k)]);
+    put('navigator', { clipboard: { writeText: async t => { if (!clip) throw new Error('x'); log.push('복사:' + t); } } });
+    if (share) global.navigator.share = async d => { log.push('공유:' + d.url + d.text); if (share !== 'ok') throw Object.assign(new Error('x'), { name: share }); };
+    put('window', { matchMedia: () => ({ matches: coarse }) });
+    put('document', undefined);
+    try { await SSDUX.inviteFriend('벽바둑', 'U', t => log.push('화면:' + t)); }
+    finally { old.forEach(([k, d]) => (d ? Object.defineProperty(global, k, d) : delete global[k])); }
+    return log.join('|');
+  };
+  const SHARED = '공유:U악마들의 계획에서 당신을 초대합니다 · 벽바둑';
+  const invited = [await invite(true, 'ok', true), await invite(true, 'AbortError', true), await invite(true, 'NotAllowedError', true), await invite(false, 'ok', true), await invite(true, '', false)];
+  ok('초대 링크는 폰에서 공유 창, 그 밖에는 복사로 보내고, 둘 다 안 되면 주소를 보여 준다',
+    invited.join(' / ') === [SHARED, SHARED, SHARED + '|복사:U', '복사:U', '화면:U'].join(' / '), invited.join(' / '));
+  ok('모든 온라인 대기실에 "초대 링크 보내기"가 있고 게임마다 자기 입장 주소를 보낸다',
+    [html, linkSrc, wordSrc, pokerSrc, wallSrc, omokSrc, cubeSrc, rectSrc].every(s => s.includes('>초대 링크 보내기</button>') && s.includes('SSDUX.inviteFriend(') && !s.includes('참여 링크 복사'))
+    && [[linkSrc, 'c'], [wordSrc, 'n'], [pokerSrc, 'p'], [wallSrc, 'b'], [omokSrc, 'o'], [cubeSrc, 'u'], [rectSrc, 's']].every(([s, c]) => s.includes("split('#')[0] + '#" + c + "-' + ")));
+  ok('방장이 아직 안 보이는 손님은 모든 게임에서 이유를 보며 3분 기다린다',
+    [html, linkSrc, wordSrc, pokerSrc, wallSrc, omokSrc, cubeSrc, rectSrc].every(s => s.includes('방장이 다른 앱을 보고 있으면 조금 걸려요') && !/clock\(\)\s*>\s*25000/.test(s)));
+  ok('여러 명이 하기에서 손님은 남은 사람이 방장을 이어받을 때까지 기다린다',
+    +/AWAY_MS\+(\d+)/.exec(html)?.[1] > +/GONE_MS = (\d+)/.exec(netSrc)[1]);
+  ok('비밀번호 없이 비밀번호 방에 들어온 손님은 모든 게임에서 이유를 본다(방장이 잠깐 안 보여도)',
+    [html, linkSrc, wordSrc, pokerSrc, wallSrc, omokSrc, cubeSrc, rectSrc].every(s => s.includes('비밀번호가 필요한 방이에요')) && html.includes("const a=peerOf('A')||ON.lastOpp;"));
+  ok('첫 화면은 외부 서버(글꼴·QR)를 기다리지 않는다',
+    [...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="https?:[^>]*>/g)].every(([t]) => t.startsWith('<script') ? /\basync\b/.test(t) : /rel="(?:preconnect|canonical)"/.test(t) || /media="print" onload="this\.media='all'"/.test(t)));
+  ok('주소를 보내면 미리보기(제목·설명·그림)가 나온다',
+    ['og:title', 'og:description', 'og:url', 'og:image'].every(k => html.includes('property="' + k + '" content="')) && html.includes('content="https://ttezzi.github.io/susik-sinhodeung/icons/icon-512.png"'));
+  ok('하단 규칙에 8종 모두 나감·끊김 기준이 있고, 오목에는 동시 5목 규칙이 있다',
+    (/id="rulesBox"[^]*?<script/.exec(html)[0].match(/3분 넘게 끊기면/g) || []).length === 8 && html.includes('<b>5목 줄이 더 많은 쪽</b>이 이기고'));
 
   ok('첫 화면 대화명에서 Enter를 누르면 폼 제출에 맡긴다', html.includes("if(e.key==='Enter'){if(e.target.form)return;") && html.includes('id="homeForm"'));
   ok('낱말 자료(/words/)는 네트워크 우선으로 받고 옛 캐시(ssd-assets-v1)는 쓰지 않는다',

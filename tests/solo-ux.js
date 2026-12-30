@@ -259,10 +259,29 @@ module.exports = async function ({br, base, ok, errs}) {
       ok(game+' 최근 설정으로 바로 새 판이 열린다',await recent.evaluate((k,g)=>{
         const saved=JSON.parse(sessionStorage.getItem(k));
         return SSDUX.getRecentSolo().game===g && !saved.dailyDate &&
-          (g==='math'?saved.L===8:saved.diff==='easy') && !scrollY;
+          (g==='math'?saved.L===8:saved.diff==='easy') && (g==='omok'||!scrollY);   // 오목은 내 차례가 되면 판이 보이게 스스로 올린다
       },key,game));
       await recent.close();
     }
+
+    const om=await lobby();
+    await om.evaluate(()=>{window.__omSeed=[1,2,3,4,5,6,7,8].find(s=>SSDOmok.rules.firstSelector(s)===0)});
+    await om.tap('[data-qai="omok"]');
+    await om.tap('#mkGoBtn');
+    await om.waitForSelector('.omcell.tap[data-r="7"][data-c="7"]');
+    await om.$eval('.omcell.tap[data-r="7"][data-c="7"]',e=>e.click());
+    await om.waitForSelector('.omcell .omguide');
+    const omBoard=await om.evaluate(()=>{
+      const hs=[...document.querySelectorAll('#omGrid .omcell[data-c="0"],#omGrid .omcell.l')].map(e=>e.getBoundingClientRect().height);
+      const dots=[...document.querySelectorAll('.omcell .omguide')].map(e=>{
+        const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+        return [Math.abs(r.width-r.height)<1&&r.width>4,s.borderRadius,s.backgroundColor].join('/');
+      });
+      return {rows:hs.length,gap:Math.max(...hs)-Math.min(...hs),dots:[...new Set(dots)].join(' ')};
+    });
+    ok('오목에서 첫 점을 눌러도 판의 줄 높이가 같고 안내 점은 동그란 초록이다',
+      omBoard.rows===15 && omBoard.gap<1 && omBoard.dots==='true/50%/rgba(127, 224, 179, 0.75)',JSON.stringify(omBoard));
+    await om.close();
 
     for (const [game,prefix] of [['cube','cb'],['rect','rt']]) {
       const p=await lobby();

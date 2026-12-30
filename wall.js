@@ -874,6 +874,7 @@
       if (!h) return { phase: 'wait' };
       var ok = seatList(h.ok);
       if (W.role === 'B' && ((h.go === (+h.ep || 0) && !seatList(h.seats).some(function (s) { return s.p === W.pid; })) || (ok.length >= okMax(h.max) && !ok.some(function (s) { return s.p === W.pid; })))) return { phase: 'full' };
+      if (W.role === 'B' && h.ph && h.ph !== W.ph && !ok.some(function (s) { return s.p === W.pid; })) return { phase: 'full', pw: true };
       return { phase: 'lobby', list: ok };
     }
     var seats = W.seats, recs = [], left = [], me = -1;
@@ -1108,7 +1109,7 @@
     if (W.R) root.SSDRoom.seats.hear(W, peersNow());
     if (W.R && W.role === 'B' && !inGame()) {
       // 방장이 나갔거나 3분 넘게 안 보이면 방이 없어진 것이다
-      var bye = !W.hostPid ? (W.R.clock() > 25000 ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
+      var bye = !W.hostPid ? (W.R.clock() > AWAY_MS ? '방을 찾지 못했어요. 방장이 나갔을 수 있어요' : '')
         : awayFor(W.hostPid) > AWAY_MS ? '방장이 나가서 방이 사라졌어요' : '';
       if (bye) { leave().then(function () { A.showList(); A.say(bye, 'bad'); }); return; }
     }
@@ -1199,7 +1200,7 @@
     try { sessionStorage.removeItem('ssd-wl'); sessionStorage.removeItem('ssd-wl-solo'); } catch (e) {}
     if (/^#[bk]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
   }
-  function watchUrl() { return location.href.split('#')[0] + '#k-' + W.code; }
+  function joinUrl() { return location.href.split('#')[0] + '#b-' + W.code + (W.ph ? '-' + W.ph : ''); }
 
   /* ---------- 화면 그리기 ---------- */
   function replayStateAt(d, step) {
@@ -1483,8 +1484,8 @@
     if (A.showResult && (W.role === 'S' || d.phase !== 'end' || !W.popReady)) A.showResult(null);
 
     if (d.phase === 'connecting' || d.phase === 'noroom' || d.phase === 'wait' || d.phase === 'full') {
-      var msg = d.phase === 'connecting' ? '연결하는 중…' : d.phase === 'noroom' ? '연결할 수 없어요' : d.phase === 'full' ? '이미 가득 찬 방이에요' : '방장을 기다리는 중…';
-      board = '<div class="curtain"><p class="invite">' + msg + '</p>' + (d.phase === 'full' ? '<button type="button" class="go" data-wl="watch">관전하기</button>' : '') + '<button type="button" class="ghost" data-wl="home">목록으로</button></div>';
+      var msg = d.phase === 'connecting' ? '연결하는 중…' : d.phase === 'noroom' ? '연결할 수 없어요' : d.pw ? '비밀번호가 필요한 방이에요' : d.phase === 'full' ? '이미 가득 찼거나 시작된 방이에요.' : '방장을 기다리는 중…';
+      board = '<div class="curtain"><p class="invite">' + msg + '</p>' + (d.phase === 'wait' && W.role === 'B' ? '<small>방장이 다른 앱을 보고 있으면 조금 걸려요. 3분 동안 소식이 없으면 목록으로 돌아가요.</small>' : d.pw ? '<small>목록에서 이 방을 고르면 비밀번호를 넣을 수 있어요. 구경은 비밀번호 없이 할 수 있어요.</small>' : '') + (d.phase === 'full' ? '<button type="button" class="go" data-wl="watch">관전하기</button>' : '') + '<button type="button" class="ghost" data-wl="home">목록으로</button></div>';
       A.paint(who, board, ctrl, info, false, {});
       return;
     }
@@ -1504,7 +1505,7 @@
         + '<div class="wllist">' + rows + '</div>'
         + '<p class="wlnote">' + W.max + '인전 · 차례당 ' + W.lim + '분 · ' + (list.length < W.max ? '상대를 기다리는 중 (' + list.length + '/' + W.max + '명)' : '모두 모였어요!') + '</p>'
         + rulesSummary
-        + (W.role === 'A' ? '<button type="button" class="go" data-wl="go"' + (list.length < W.max ? ' disabled' : '') + '>게임 시작 (' + list.length + '/' + W.max + ')</button>' : '<p class="wlnote">방장이 시작하면 게임이 열려요</p>')
+        + (W.role === 'A' ? '<button type="button" class="go" data-wl="go"' + (list.length < W.max ? ' disabled' : '') + '>게임 시작 (' + list.length + '/' + W.max + ')</button><button type="button" class="ghost" data-wl="copy">초대 링크 보내기</button>' : '<p class="wlnote">방장이 시작하면 게임이 열려요</p>')
         + '<button type="button" class="ghost" data-wl="home">그만하기</button></div>';
       A.paint(who, board, ctrl, info, false, {});
       return;
@@ -1657,10 +1658,7 @@
       return;
     }
     if (a === 'watch') { start('S', W.code); return; }
-    if (a === 'copy') {
-      try { navigator.clipboard.writeText(watchUrl()); A.say('관전 링크를 복사했어요'); } catch (e) { A.say(watchUrl()); }
-      return;
-    }
+    if (a === 'copy') { root.SSDUX.inviteFriend('벽바둑', joinUrl(), A.say); return; }
     if (a === 'res' && d.phase === 'end') {
       var ctR = countTerritory(d.state);
       clearCountTimer(); W.cntStep = ctR.seq.length; W.popReady = true;

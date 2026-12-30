@@ -369,7 +369,13 @@
       return d1 - d2 || md(p1.a, p1.b) - md(p2.a, p2.b);
     });
 
-    function runPass(passLimit, tight) {
+    /* 작은 값부터 세우되 난수로 조금 흔든다(다시 풀 때마다 다른 순서를 본다) */
+    function shaken(a, key, R, amp) {
+      return a.map(function (v) { return [key(v) + R() * amp, v]; })
+        .sort(function (x, y) { return x[0] - y[0]; }).map(function (x) { return x[1]; });
+    }
+    /* R 을 주면 순서를 흔들고 길 길이를 '가장 짧은 길 + slack' 까지로 묶는다 */
+    function runPass(passLimit, tight, R, slack) {
       var nodes = 0, aborted = false, sol = { p: {}, x: {} }, freeLeft = freeTotal;
       function solveSingle(sIdx) {
         if (sIdx === singles.length) return true;
@@ -402,7 +408,8 @@
         if (pIdx > 0 && !feasible(pIdx)) return false;
         var pr = pairs[pIdx], path = [pr.a];
         var remAll = remP + remS;
-        var maxLen = tight ? Math.max(10, Math.floor(freeLeft / remAll) + 4) : (freeLeft + 2);
+        var maxLen = R ? Math.max(MINLEN, md(pr.a, pr.b) + 1) + slack
+          : tight ? Math.max(10, Math.floor(freeLeft / remAll) + 4) : (freeLeft + 2);
         function dfsP(u) {
           if (++nodes > passLimit) { aborted = true; return false; }
           var len = path.length;
@@ -414,7 +421,9 @@
           }
           if (len >= maxLen) return false;
           var nb = nbs(u).filter(function (v) { return !used[v]; });
-          if (len < MINLEN - 1) {
+          if (R) {
+            nb = len < MINLEN - 1 ? shaken(nb, deg, R, 2.2) : shaken(nb, function (v) { return md(v, pr.b) + deg(v) * 0.3; }, R, 0.9);
+          } else if (len < MINLEN - 1) {
             nb.sort(function (a, b) { return deg(a) - deg(b) || md(a, pr.b) - md(b, pr.b); });
           } else {
             nb.sort(function (a, b) { return md(a, pr.b) - md(b, pr.b) || deg(a) - deg(b); });
@@ -436,11 +445,36 @@
       return { ok: ok, pf: ok ? sol : null, exact: !aborted };
     }
 
-    var p1 = runPass(Math.floor(limit * 0.6), true);
+    // 짧은 길 위주로 순서를 바꿔 가며 여러 번 짧게 풀어 본다. 넓은 판에서는 한 번 깊게 파고드는 것보다 훨씬 잘 찾는다
+    var sorted = pairs, each = Math.floor(limit * 0.05), p1 = runPass(each, true);
+    for (var tr = 0; tr < 16 && !p1.ok && !p1.exact; tr++) {
+      var R = rng(tr * 7919 + 13);
+      pairs = shaken(sorted, function (p) { return Math.min(deg(p.a), deg(p.b)) * 2 + md(p.a, p.b) * 0.5; }, R, 6);
+      p1 = runPass(each, true, R, tr % 4);
+      p1.exact = false;   // 길이를 묶고 찾은 것이라, 못 찾았어도 불가능하다는 뜻이 아니다
+    }
+    pairs = sorted;
     if (p1.ok && checkProof(st, p1.pf).ok) return { ok: true, pf: p1.pf, exact: true };
     var p2 = runPass(limit, false);
     if (p2.ok) return checkProof(st, p2.pf).ok ? { ok: true, pf: p2.pf, exact: true } : { ok: false, pf: null, exact: false };
     return { ok: false, pf: null, exact: p2.exact };
+  }
+
+  /* 전에 찾은 길(old) 가운데 아직 쓸 수 있는 것은 그대로 두고 나머지 색만 남은 칸에서 잇는다.
+     그래도 안 되면 limit 만큼 처음부터 푼다(limit 이 0이면 거기서 그친다) */
+  function solveFrom(st, old, limit) {
+    if (old) {
+      var sub = { at: st.at.slice(), cnt: st.cnt.slice() }, kept = [];
+      for (var k = 0; k < NC; k++) {
+        var p = st.cnt[k] === 2 && old.p[k];
+        if (!p || !p.every(function (c, i) { return st.at[c] === (i && i < p.length - 1 ? -1 : k); })) continue;
+        p.forEach(function (c) { sub.at[c] = -2; });
+        sub.cnt[k] = 0; kept.push(k);
+      }
+      var r = solveBoard(sub, 2000);
+      if (r.ok) { kept.forEach(function (j) { r.pf.p[j] = old.p[j].slice(); }); return r; }
+    }
+    return limit ? solveBoard(st, limit) : { ok: false, pf: null, exact: false };
   }
 
   function reviewProof(st, limit) {
@@ -516,8 +550,8 @@
     return { st: st, sol: sol, shape: mp.shape, walls: mp.blk.length, pairs: (best || []).length };
   }
 
-  /* AI 대전: 현재 판을 보고 놓기('put') 또는 불가능 선언('call')을 결정한다 */
-  function aiDecide(d, diff, seed) {
+  /* AI 대전: 현재 판을 보고 놓기('put') 또는 불가능 선언('call')을 결정한다. known = 지난 차례에 AI가 찾아 둔 길(없어도 된다) */
+  function aiDecide(d, diff, seed, known) {
     diff = diff === 'easy' || diff === 'hard' ? diff : 'normal';
     var R = rng(((+seed || 1) ^ Math.imul((d.n || 0) + 17, 0x9e3779b1)) >>> 0);
     var st = d.st, free = [], avail = [], freshCols = [], c, k;
@@ -526,8 +560,9 @@
     for (k = 0; k < NC; k++) { if (st.cnt[k] < 2) avail.push(k); if (st.cnt[k] === 0) freshCols.push(k); }
 
     // 1. 상대가 놓은 판이 이미 불가능한지 확인한다
+    var check = null;
     if (d.n >= 1) {
-      var check = solveBoard(st, diff === 'hard' ? 22000 : 12000);
+      check = solveFrom(st, known, diff === 'hard' ? 22000 : 12000);
       if (!check.ok && (check.exact || diff === 'hard')) {
         var callProb = diff === 'hard' ? 0.96 : diff === 'normal' ? 0.78 : 0.45;
         if (R() < callProb) return { act: 'call' };
@@ -571,13 +606,27 @@
       if (diff === 'easy' && R() < 0.35) return { act: 'put', t: cand, pf: null };
       var nx = { at: st.at.slice(), cnt: st.cnt.slice() };
       for (var j = 0; j < cand.length; j += 2) put(nx, cand[j], cand[j + 1]);
-      var res = solveBoard(nx, diff === 'hard' ? 10000 : 6000);
+      // 처음 몇 번만 제대로 풀고, 그 뒤로는 찾아 둔 길을 살려 되는 자리만 본다(느린 폰에서 화면이 멈추지 않게)
+      var res = solveFrom(nx, check && check.pf, t < 3 ? (diff === 'hard' ? 10000 : 6000) : 0);
       if (res.ok) {
         // 어려움은 짝이 완성되는 수·판이 좁아지는 수를 선호해 압박한다
         var sc = R();
         for (var m = 0; m < cand.length; m += 2) if (st.cnt[cand[m + 1]] === 1) sc += (diff === 'hard' ? 2.5 : 1);
         if (sc > bestScore) { bestScore = sc; best = cand; bestPf = res.pf; }
-        if (diff === 'normal' && t >= 4) break;
+        if (diff !== 'easy' && t >= 4) break;
+      }
+    }
+    // 무작위로 못 찾았으면 찾아 둔 길을 지키는 자리를 모두 본다: 짝은 그 길의 끝, 새 색은 남은 칸.
+    // 둘 곳이 남았는데 불가능을 선언해 라운드를 일찍 내주지 않게 한다
+    if (!best && diff !== 'easy' && check && check.ok && single >= 0 && freshCols.length) {
+      var end = check.pf.x[single], nk = freshCols[Math.floor(R() * freshCols.length)], from = Math.floor(R() * free.length);
+      for (var g = 0; g < free.length && !best; g++) {
+        var cell = free[(from + g) % free.length];
+        if (cell === end) continue;
+        var n2 = { at: st.at.slice(), cnt: st.cnt.slice() };
+        put(n2, end, single); put(n2, cell, nk);
+        var r2 = solveFrom(n2, check.pf, 0);
+        if (r2.ok) { best = [end, single, cell, nk]; bestPf = r2.pf; }
       }
     }
     if (best) return { act: 'put', t: best, pf: bestPf };
@@ -615,6 +664,8 @@
   /* 이 방의 판 설정: 방장이 정한 값을 따른다 */
   function cfgOf(p) { return p ? { n: okBn(p.bn), nb: okNb(p.nb), sh: okShape(p.sh) } : { n: LK.bn, nb: LK.nb, sh: LK.sh }; }
   var nbTxt = function (v) { return v === -1 ? '랜덤' : (v ? v + '개' : '없음'); };
+  /* 고른 수보다 벽이 적게 놓였을 때 붙이는 말 */
+  var wallNote = function (want, got) { return want > got ? '(이 모양에는 ' + want + '개가 다 안 들어가요)' : ''; };
   var boardTxt = function () { return '판 ' + LK.bn + '×' + LK.bn + (LK.sh !== 'sq' ? ' · ' + SHAPES[LK.sh] : '') + ' · 벽 ' + nbTxt(LK.nb); };
   function myRec(r) { while (LK.rec.length <= r) LK.rec.push({}); return LK.rec[r]; }
   function aiRecOf(r) { while (LK.aiRec.length <= r) LK.aiRec.push({}); return LK.aiRec[r]; }
@@ -641,7 +692,7 @@
   }
   function full() {
     if (LK.role !== 'B') return false;
-    var a = peerOf('A');
+    var a = peerOf('A') || LK.lastOpp; // 방장이 잠깐 안 보여도 마지막으로 본 상태로 판단한다
     if (!a || a.opp === LK.pid) return false;
     return !!a.opp || (!!a.ph && a.ph !== LK.ph);
   }
@@ -760,7 +811,7 @@
         if (!on() || LK.solo !== 'ai' || (root.SSDUX && root.SSDUX.isPaused && root.SSDUX.isPaused())) return;
         var cur = view();
         if (cur.phase !== 'place' || cur.mover !== 'B') return;
-        var dec = aiDecide(cur, LK.diff, LK.seed ^ (cur.round * 1013) ^ (cur.n * 37));
+        var dec = aiDecide(cur, LK.diff, LK.seed ^ (cur.round * 1013) ^ (cur.n * 37), LK.aiPf);
         if (!dec) return;
         if (dec.act === 'call') { aiRecOf(cur.round).call = cur.n; LK.aiPf = null; }
         else if (dec.act === 'put') {
@@ -875,7 +926,7 @@
     if (LK.role === 'S' || (!LK.R && LK.solo !== 'ai')) return;
     // 시작 전이든 게임 중이든, 연결만 끊긴 상대는 3분 기다린다(폰 화면이 꺼지거나 다른 앱으로 넘어간 것일 수 있다)
     if (LK.R && LK.oppAway && LK.R.clock() - LK.awayAt > AWAY_MS) { LK.awayAt = LK.R.clock(); gone(); return; }
-    if (LK.R && LK.role === 'B' && !LK.lastOpp && LK.R.clock() > 25000 && !peerOf('A')) {
+    if (LK.R && LK.role === 'B' && !LK.lastOpp && LK.R.clock() > AWAY_MS && !peerOf('A')) {
       leave().then(function () { A.showList(); A.say('방을 찾지 못했어요. 방장이 나갔을 수 있어요', 'bad'); }); return;
     }
     // 불가능 선언 팝업을 1분 동안 확인하지 않으면 저절로 증명을 시작한다(상대가 끝없이 기다리지 않게)
@@ -968,7 +1019,7 @@
     try { sessionStorage.removeItem('ssd-lk'); sessionStorage.removeItem('ssd-lk-solo'); } catch (e) { /* 없음 */ }
     if (/^#[cx]-/.test(location.hash || '')) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
   }
-  function watchUrl() { return location.href.split('#')[0] + '#x-' + LK.code; }
+  function joinUrl() { return location.href.split('#')[0] + '#c-' + LK.code + (LK.ph ? '-' + LK.ph : ''); }
 
   /* ---------- 그리기 ---------- */
   function stone(k, cls) { return '<i class="lkst' + (cls || '') + '" style="background:' + HEX[k] + ';color:' + INK[k] + '">' + NAMES[k] + '</i>'; }
@@ -1089,7 +1140,7 @@
     var back = S ? '<button type="button" class="ghost" data-act="home">게임하러 가기</button>' : '';
     if (LK.solo === 'puzzle' && LK.pz) {
       syncCallPop(null);
-      var pz = LK.pz, mapTagP = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + ' · 벽 ' + (d.walls ? d.walls + '개' : '없음');
+      var pz = LK.pz, mapTagP = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + ' · 벽 ' + (d.walls ? d.walls + '개' : '없음') + wallNote(LK.nb, d.walls);
       var elap = A.dclock((pz.solved ? pz.tEnd : Date.now()) - pz.t0);
       var subP = LK.bn + '×' + LK.bn + mapTagP + ' · ' + pz.pairs + '색 · 경과 <span id="lkLeft">' + elap + '</span>';
       who = (pz.solved ? (pz.revealed ? '정답 보기' : '퍼즐 완성!') : '모든 색을 6칸 이상 길로 이으세요') + '<small>' + subP + '</small>';
@@ -1139,11 +1190,12 @@
     if (d.phase === 'noroom') {
       board = '<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>';
     } else if (d.phase === 'full') {
-      var fa = peerOf('A');
-      board = '<div class="curtain"><p>' + (fa && !fa.opp ? '비밀번호가 달라요' : '이 방은 이미 두 사람이 게임 중이에요') + '</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-lk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-lk="tolist">목록으로</button></div>';
+      var fa = peerOf('A') || LK.lastOpp;
+      board = '<div class="curtain"><p>' + (fa && !fa.opp ? '비밀번호가 필요한 방이에요</p><small>목록에서 이 방을 고르면 비밀번호를 넣을 수 있어요. 구경은 비밀번호 없이 할 수 있어요.' : '이 방은 이미 두 사람이 게임 중이에요</p><small>관전 화면으로 구경할 수 있어요') + '</small><button type="button" class="go" data-lk="towatch">관전 화면 보기</button><button type="button" class="ghost" data-lk="tolist">목록으로</button></div>';
     } else if (d.phase === 'connecting' || d.phase === 'wait') {
       if (S) board = '<div class="curtain"><p>방 ' + e(LK.code) + ' 관전 준비 중</p><small>' + (LK.R ? '선수들이 들어오면 여기에 보여요' : '연결 중…') + '</small></div>';
-      else if (me === 'A') board = '<div class="curtain"><p class="invite">컬러링크 방을 만들었어요</p><div class="code" data-code="' + e(LK.code) + '">' + e(LK.rn || LK.code) + '</div><small>' + (LK.ph ? '비밀번호 방 · ' : '') + (d.phase === 'connecting' ? '연결 중…' : '대기방 목록에 올라갔어요. 친구가 목록에서 이 방을 골라 들어오면 시작할 수 있어요.') + ' · ' + boardTxt() + '</small></div>';
+      else if (me === 'A') board = '<div class="curtain"><p class="invite">컬러링크 방을 만들었어요</p><div class="code" data-code="' + e(LK.code) + '">' + e(LK.rn || LK.code) + '</div><small>' + (LK.ph ? '비밀번호 방 · ' : '') + (d.phase === 'connecting' ? '연결 중…' : '대기방 목록에 올라갔어요. 친구가 목록에서 이 방을 골라 들어오면 시작할 수 있어요.') + ' · ' + boardTxt() + '</small><button type="button" class="ghost" data-lk="copy">초대 링크 보내기</button></div>';
+      else if (d.phase === 'wait') board = '<div class="curtain"><p>방장을 기다리는 중…</p><small>방장이 다른 앱을 보고 있으면 조금 걸려요. 3분 동안 소식이 없으면 목록으로 돌아가요.</small><button type="button" class="ghost" data-lk="tolist">목록으로</button></div>';
       else board = '<div class="curtain"><p>방 ' + e(LK.code) + '에 들어가는 중</p><small>잠시만 기다려 주세요</small></div>';
     } else if (d.phase === 'lobby') {
       if (S) {
@@ -1154,7 +1206,8 @@
         board = '<div class="curtain"><p>두 사람이 모두 입장했어요</p><div class="pl"><span class="pn me">' + avOf(me, 'sm') + name(me) + tag(me) + '</span><span class="pn">' + avOf(other(me), 'sm') + name(other(me)) + tag(other(me)) + '</span></div><small>' + (me === 'A' ? '시작을 누르면 1라운드가 열려요. 선공은 무작위로 정해져요.' : '방장이 시작을 누르면 1라운드가 열려요.') + ' ' + boardTxt() + ' · 놓기는 차례마다 ' + LK.lim + '분, 3점을 먼저 따면 이겨요.</small>' + (me === 'A' ? '<button type="button" class="go" data-lk="go">시작</button>' : '') + '</div>';
       }
     } else {
-      var mapTag = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + (LK.nb === -1 && typeof d.walls === 'number' ? ' · 벽 ' + (d.walls ? d.walls + '개' : '없음') : '');
+      var want = S ? cfgOf(d.a).nb : LK.nb;   // 관전 화면은 방장이 올린 설정을 본다
+      var mapTag = (d.shape && d.shape !== 'sq' ? ' · ' + SHAPES[d.shape] : '') + (typeof d.walls === 'number' && (want === -1 || want > d.walls) ? ' · 벽 ' + (d.walls ? d.walls + '개' : '없음') + wallNote(want, d.walls) : '');
       var sc = d.score, first = S ? 'A' : me, sub = (d.round + 1) + '라운드' + mapTag + ' · ' + avOf(first, 'xs') + ' ' + name(first) + ' ' + sc[first] + ' : ' + sc[other(first)] + ' ' + avOf(other(first), 'xs') + ' ' + name(other(first)) + ' · 3점 먼저';
       var away = S ? (d.awayA ? ' · ' + name('A') + ' 님 연결 끊김' : '') + (d.awayB ? ' · ' + name('B') + ' 님 연결 끊김' : '') : '';
       var review = reviewOf(d);
@@ -1279,7 +1332,7 @@
       LK.review.show = !LK.review.show; render(); return;
     }
     if (a === 'alerts') { root.SSDUX.toggleLinkAlerts(); return; }
-    if (a === 'copyw') { navigator.clipboard.writeText(watchUrl()).then(function () { A.say('관전 화면 링크를 복사했어요'); }).catch(function () { A.say(watchUrl()); }); return; }
+    if (a === 'copy') { root.SSDUX.inviteFriend('컬러링크', joinUrl(), A.say); return; }
     if (a === 'towatch') { start('S', LK.code); return; }
     if (a === 'tolist') {
       if (A.confirmNav && LK.role !== 'S' && ['place', 'prove', 'pick', 'puzzle'].indexOf(d.phase) >= 0) {

@@ -9,12 +9,21 @@
 <meta name="apple-mobile-web-app-title" content="악마들의 계획">
 <meta name="mobile-web-app-capable" content="yes">
 <title>악마들의 계획</title>
+<meta name="description" content="수식신호등·컬러링크·히든워드·기억포커·벽바둑·포인트 오목·큐브 세기·네모 세기, 8가지 두뇌 게임을 친구나 AI와 바로 겨뤄요.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="악마들의 계획">
+<meta property="og:title" content="악마들의 계획">
+<meta property="og:description" content="친구나 AI와 바로 겨루는 8가지 두뇌 게임. 설치 없이 링크만 열면 돼요.">
+<meta property="og:url" content="https://ttezzi.github.io/susik-sinhodeung/">
+<meta property="og:image" content="https://ttezzi.github.io/susik-sinhodeung/icons/icon-512.png">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* 분위기: Apple HIG Dark Mode + System Blue + Liquid Glass (모바일 1화면 무스크롤 및 터치 최적화 유지)
    글자: SF Pro / Apple SD Gothic Neo 시스템 산세리프 우선 + Noto Sans KR 폴백
@@ -712,7 +721,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 
 <footer class="guide">
   <div class="guide-head">
-    <time class="ver" title="한국 시각" datetime="2026-12-24T09:38+09:00">update 20261224-0938</time>
+    <time class="ver" title="한국 시각" datetime="2026-12-30T12:05+09:00">update 20261230-1205</time>
     <button type="button" id="ruleToggle" aria-expanded="false" aria-controls="rulesBox">게임규칙</button>
   </div>
 <section class="rbox" id="rulesBox" aria-label="게임 규칙" hidden>
@@ -732,6 +741,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
       <li><b>=</b>는 한 번만, 수식은 = 의 한쪽에만 쓰고 반대쪽은 숫자 하나예요. (7+5=12 ○, 12=7+5 ○, 3+4=6+1 ✕)</li>
       <li>추측은 모든 칸을 채워야 확인할 수 있고, 식이 성립하지 않아도 채점돼요. 단계 시간이 끝나면 입력한 칸만 채점하며 빈 칸은 색을 칠하지 않아요. 초록으로 맞힌 칸은 다음 줄에 자동 입력되고, 4단계 설정 시 1~4단계 문제가 모두 출제돼요.</li>
       <li><b>둘이하기</b>는 한 단계 결과가 두 사람이 모두 마쳤을 때 함께 열려요. <b>여러 명이 하기</b>는 적은 횟수 → 짧은 시간 순으로 우승해요.</li>
+      <li><b>둘이하기</b>에서 스스로 나가거나 3분 넘게 끊기면 져요. <b>여러 명이 하기</b>는 남은 사람끼리 계속하고, 끊겼던 사람도 판이 끝나기 전에 돌아오면 이어서 풀 수 있어요.</li>
       <li>키보드 입력 지원: 숫자, + − * / =, ← → 칸 이동, Enter(확인), Backspace(지우기)</li>
     </ul>
   </div>
@@ -742,6 +752,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
       <li>기본 말은 <b>A~P 16종</b>이고 12×12에서는 <b>Q~X까지 총 24종</b>이에요. 16쌍 넘는 퍼즐은 12×12 사각형에서 벽 없음·어려움을 골라 보세요. 같은 색 말은 가로·세로 이웃 칸으로 <b>양 끝 말 포함 6칸 이상</b> 길로 겹치지 않게 이을 수 있어야 해요.</li>
       <li>불가능하다고 보면 <b>불가능 선언</b> → 상대에게 안내 팝업이 뜨고 확인 후 5분 안에 모든 색을 이어 증명하면 증명자 1점, 실패하면 선언자 1점. <b>3점 선취</b>로 우승해요.</li>
       <li>증명에 실패하면 <b>AI 최종 검토</b>에서 연결 가능한지 확인해요. 해답이 있으면 판에서 볼 수 있어요. 탐색 한도에 도달하면 판정을 보류해요. 검토 결과는 점수에 영향을 주지 않아요.</li>
+      <li>온라인에서 스스로 나가거나 3분 넘게 끊기면 져요. 3분 안에 돌아오면 이어서 할 수 있어요.</li>
       <li>내 차례가 되면 화면과 효과음으로 알려요. <b>기기 알림</b>을 켜면 게임이 실행 중일 때 다른 화면에서도 알림을 받을 수 있어요.</li>
     </ul>
   </div>
@@ -759,6 +770,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
       <li>각자 <b>피스 2개</b>로 시작해요. 출제 단어당 한 번, 피스 1개를 써서 서로 다른 답 2개를 제출할 수 있어요.</li>
       <li>연관도는 단어의 의미와 쓰이는 상황을 반영한 상대 점수(0~99점)예요. 45점부터 ‘적당함’, 70점부터 ‘매우 가까움’으로 표시돼요.</li>
       <li>온라인 2~7명 · AI 대전 2~4명. 비밀 단어 선택 1분, 힌트 3~5분, 답 제출 2분이에요.</li>
+      <li>온라인에서 스스로 나가면 그 판에서 빠져요. 연결만 끊기면 단계 시간이 지난 뒤 그 차례를 건너뛰고, 돌아오면 이어서 해요. 나 말고 모두 3분 넘게 끊기면 내가 이겨요.</li>
     </ul>
   </div>
   <div class="rpan" role="tabpanel" id="rules-poker" aria-labelledby="tab-poker" data-rpan="poker" hidden>
@@ -783,6 +795,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
       <li><b>하이카드</b> — 가장 높은 숫자로 비교 (A가 최고)</li>
     </ol>
     <p>족보와 숫자가 같으면 ♠ &gt; ♥ &gt; ♦ &gt; ♣ 순으로 비교해요.</p>
+    <p>온라인에서 스스로 나가거나 3분 넘게 끊기면 그 판에서 빠지고, 남은 사람끼리 계속해요. 한 명만 남으면 그 사람이 이겨요. 3분 안에 돌아오면 이어서 할 수 있어요.</p>
   </div>
   <div class="rpan" role="tabpanel" id="rules-wall" aria-labelledby="tab-wall" data-rpan="wall" hidden>
     <ul>
@@ -790,6 +803,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
       <li><b>□ 사각 말</b>은 상하좌우로 곧게 1~2칸 직진하고, <b>○ 원형 말</b>은 1칸 이동하거나 1칸 이동 후 90° 꺾어 1칸 더 이동해요(제자리 불가).</li>
       <li>매 차례 말을 이동한 뒤 이동한 칸의 인접한 변에 <b>공용 벽 1개</b>를 세워요. <b>2인전</b>은 원형 2개 고정 배치 + 사각 2개 교대 배치, <b>3인전</b>은 사각 1·원형 1을 빈 판에서 배치하며 <b>1인 1회 벽 부수기(💥)</b>를 쓸 수 있어요.</li>
       <li>모든 플레이어의 영역이 벽으로 완전히 분리되면 종료해요. 내 말만 포함된 <b>확정 영역 총 칸 수</b>(동점 시 가장 넓은 단일 영역)가 큰 사람이 우승해요.</li>
+      <li>온라인에서 스스로 나가거나 3분 넘게 끊기면 그 판에서 빠지고, 남은 사람끼리 계속해요. 한 명만 남으면 그 사람이 이겨요. 3분 안에 돌아오면 이어서 할 수 있어요.</li>
     </ul>
   </div>
   <div class="rpan" role="tabpanel" id="rules-omok" aria-labelledby="tab-omok" data-rpan="omok" hidden>
@@ -798,6 +812,8 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
       <li>매 라운드 번갈아 출제자가 <b>한 줄(가로·세로·대각선)로 이어진 빈 점 3개</b>를 고르면, 두 사람이 각 점에 <b>최소 1pt 이상</b> 포인트를 비밀로 배팅해요.</li>
       <li>점마다 더 많이 건 사람의 돌이 놓이며, <b>동점 시 그 라운드에 점을 고르지 않은(비출제) 사람</b>의 돌이 놓여요.</li>
       <li>매 라운드 기본 <b>10pt</b>가 지급되고, 남긴 포인트의 <b>절반(소수점 버림)</b>이 다음 라운드로 이월돼요. <b>6목 이상(장목)</b>은 오목으로 인정되지 않아요.</li>
+      <li>같은 라운드에 둘 다 5목을 만들면 <b>5목 줄이 더 많은 쪽</b>이 이기고, 줄 수가 같으면 무승부예요.</li>
+      <li>온라인에서 스스로 나가거나 3분 넘게 끊기면 져요. 3분 안에 돌아오면 이어서 할 수 있어요.</li>
     </ul>
   </div>
   <div class="rpan" role="tabpanel" id="rules-cube" aria-labelledby="tab-cube" data-rpan="cube" hidden>
@@ -807,6 +823,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
       <li><b>오답 페널티:</b> 틀린 개수를 제출하면 설정된 시간(기본 <b>20초</b> · 10초 선택 가능) 동안 재제출이 잠겨요.</li>
       <li>라운드마다 가장 빠르게 정답을 맞힌 순서대로 점수를 얻어요(2인전 2·1점, 3인 이상 3·2·1점). 동점 시 정답 수 → 누적 풀이 시간 순으로 우승해요.</li>
       <li>라운드가 끝나면 <b>3D 자유 회전 · 층별 분해 · 기둥별 높이 숫자</b>로 정확한 개수를 직접 확인할 수 있어요. 키보드 숫자·Backspace·Enter도 지원해요.</li>
+      <li>온라인에서 스스로 나가거나 3분 넘게 끊기면 그 판에서 빠져요. 남은 사람은 혼자 남아도 끝까지 풀 수 있어요. 3분 안에 돌아오면 이어서 할 수 있어요.</li>
     </ul>
   </div>
   <div class="rpan" role="tabpanel" id="rules-rect" aria-labelledby="tab-rect" data-rpan="rect" hidden>
@@ -816,6 +833,7 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
       <li><b>울퉁불퉁 판(원작)</b>에서는 판 바깥의 잘린 빈 공간이 포함되는 직사각형은 제외하고, 판 경계 안에 완전히 들어오는 네모만 세어요.</li>
       <li><b>오답 페널티:</b> 틀린 개수를 제출하면 설정된 시간(기본 <b>20초</b> · 10초 선택 가능) 동안 재제출이 잠겨요.</li>
       <li>라운드 종료 후에는 정답 네모 전체를 <b>하나씩 하이라이트(◀/▶ · 합산 수식 표시)</b>로 직접 확인할 수 있어요. 키보드 숫자·Backspace·Enter·←/→도 지원해요.</li>
+      <li>온라인에서 스스로 나가거나 3분 넘게 끊기면 그 판에서 빠져요. 남은 사람은 혼자 남아도 끝까지 풀 수 있어요. 3분 안에 돌아오면 이어서 할 수 있어요.</li>
     </ul>
   </div>
 </section>
@@ -834,17 +852,17 @@ body.home .guide .rtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
   </section>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" onload="window.renderHomeQr&&renderHomeQr()"></script>
 <script src="vendor/mqtt.min.js"></script>
-<script src="net.js?v=20261224-0938"></script>
-<script src="ux.js?v=20261224-0938"></script>
-<script src="link.js?v=20261224-0938"></script>
-<script src="word.js?v=20261224-0938"></script>
-<script src="poker.js?v=20261224-0938"></script>
-<script src="wall.js?v=20261224-0938"></script>
-<script src="omok.js?v=20261224-0938"></script>
-<script src="cube.js?v=20261224-0938"></script>
-<script src="rect.js?v=20261224-0938"></script>
+<script src="net.js?v=20261230-1205"></script>
+<script src="ux.js?v=20261230-1205"></script>
+<script src="link.js?v=20261230-1205"></script>
+<script src="word.js?v=20261230-1205"></script>
+<script src="poker.js?v=20261230-1205"></script>
+<script src="wall.js?v=20261230-1205"></script>
+<script src="omok.js?v=20261230-1205"></script>
+<script src="cube.js?v=20261230-1205"></script>
+<script src="rect.js?v=20261230-1205"></script>
 <script>
 {
 const ART_URL=location.href.split('#')[0];
@@ -1448,9 +1466,10 @@ function showQrPop(title,url,sub){
       if(e.target===el||e.target.closest('[data-qra="close"]')){el.hidden=true;return}
       const cp=e.target.closest('[data-qra="copy"]');
       if(cp&&el._u){
-        const done=()=>{cp.textContent='복사 완료 ✓';setTimeout(()=>{if(cp)cp.textContent='접속 링크 복사'},1600)};
-        if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(el._u).then(done).catch(()=>{if(window.SSDUX)SSDUX.copyShare(el._u);done()});
-        else{if(window.SSDUX)SSDUX.copyShare(el._u);done()}
+        SSDUX.copyShare(el._u,'접속 링크를 복사했어요').then(ok=>{
+          if(!ok)return;
+          cp.textContent='복사 완료 ✓';setTimeout(()=>{cp.textContent='접속 링크 복사'},1600);
+        });
       }
     });
   }
@@ -2288,7 +2307,7 @@ function dGone(){
 }
 function roomFull(){
   if(ON.role!=='B')return false;
-  const a=peerOf('A');
+  const a=peerOf('A')||ON.lastOpp; // 방장이 잠깐 안 보여도 마지막으로 본 상태로 판단한다
   if(!a||a.opp===ON.pid)return false;
   return !!a.opp||(!!a.ph&&a.ph!==ON.ph);
 }
@@ -2498,7 +2517,7 @@ setInterval(()=>{
     if(ON.R.clock()-ON.awayAt>AWAY_MS){ON.awayAt=ON.R.clock();dGone();return}
   }
   // 들어간 방에서 방장을 한 번도 못 봤으면(방이 이미 없어졌으면) 목록으로 돌아간다
-  if(ON.role==='B'&&ON.R&&!ON.auto&&!ON.lastOpp&&ON.joinAt&&ON.R.clock()>25000&&!peerOf('A')){
+  if(ON.role==='B'&&ON.R&&!ON.auto&&!ON.lastOpp&&ON.joinAt&&ON.R.clock()>AWAY_MS&&!peerOf('A')){
     ON.joinAt=0;leaveOnline().then(()=>{showList();say('방을 찾지 못했어요. 방장이 나갔을 수 있어요','bad')});return;
   }
   if(ON.role==='S'||!ON.R||!ON.gAt||Date.now()-ON.gAt<limMs(ON.lim))return;
@@ -2620,7 +2639,7 @@ function renderWatch(){
   if(ON.status==='noroom'){
     board=`<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 새로고침해 주세요.</small></div>`;
   }else if(!ON.R||(!a&&!b)){
-    board=ON.ctl?`<div class="curtain">${invite()}<small>${ON.R?'이 화면은 관전 화면이에요. 두 사람이 대기방 목록에서 입장하면 시작할 수 있어요.':'연결 중…'}</small><button type="button" class="ghost" data-act="copy">참여 링크 복사</button></div>`
+    board=ON.ctl?`<div class="curtain">${invite()}<small>${ON.R?'이 화면은 관전 화면이에요. 두 사람이 대기방 목록에서 입장하면 시작할 수 있어요.':'연결 중…'}</small><button type="button" class="ghost" data-act="copy">초대 링크 보내기</button></div>`
       :`<div class="curtain"><p>방 ${esc(ON.code)} 관전 준비 중</p><small>선수들이 들어오면 여기에 보여요</small></div>`;
   }else if(!a||!b||sync||!started){
     const ready=!!a&&!!b&&!sync;
@@ -2654,6 +2673,8 @@ function renderWatch(){
   }
   paint(who,board,ctrl,`관전 화면 · 방 ${ON.code}`,false,{},topG);
 }
+/* 초대 링크로 들어왔는데 방장이 아직 안 보일 때(둘이하기·여러 명이 하기) */
+const HOST_WAIT='<div class="curtain"><p>방장을 기다리는 중…</p><small>방장이 다른 앱을 보고 있으면 조금 걸려요. 3분 동안 소식이 없으면 목록으로 돌아가요.</small><button type="button" class="ghost" data-act="tolist">목록으로</button></div>';
 function renderOnline(lastRow){
   if(ON.role==='S')return renderWatch();
   const d=derive(),me=ON.role,or=me==='A'?'B':'A',on=esc(nm(d.o,or)),other=on+' 님';
@@ -2664,16 +2685,17 @@ function renderOnline(lastRow){
   const holding=d.phase==='end'&&isRevealHolding(endKey);
   if(holding&&lastRow===undefined)return;
   if(d.phase==='full'){
-    const a=peerOf('A'),pwBad=!!a&&!a.opp;
-    board=`<div class="curtain"><p>${pwBad?'비밀번호가 달라요':'이 방은 이미 두 사람이 게임 중이에요'}</p><small>관전 화면으로 구경할 수 있어요</small><button type="button" class="go" data-act="towatch">관전 화면 보기</button></div>`;
+    const a=peerOf('A')||ON.lastOpp,pwBad=!!a&&!a.opp;
+    board=`<div class="curtain"><p>${pwBad?'비밀번호가 필요한 방이에요':'이 방은 이미 두 사람이 게임 중이에요'}</p><small>${pwBad?'목록에서 이 방을 고르면 비밀번호를 넣을 수 있어요. 구경은 비밀번호 없이 할 수 있어요.':'관전 화면으로 구경할 수 있어요'}</small><button type="button" class="go" data-act="towatch">관전 화면 보기</button><button type="button" class="ghost" data-act="tolist">목록으로</button></div>`;
   }else if(d.phase==='noroom'){
     board=`<div class="curtain"><p>지금은 연결할 수 없어요</p><small>인터넷 연결을 확인하고 처음으로 돌아가 다시 시도해 주세요.</small></div>`;
   }else if(d.phase==='connecting'||d.phase==='wait'){
     if(me==='A'&&!ON.made){
       board=`<div class="curtain"><p>먼저 입장했어요</p><small>상대 선수가 들어오기를 기다리는 중…</small></div>`;
     }else if(me==='A'){
-      board=`<div class="curtain"><p class="invite">악마들의 계획에서<br>당신을 초대합니다</p><div class="code" data-code="${esc(ON.code)}">${esc(ON.rn||ON.code)}</div><small>${ON.ph?'비밀번호 방 · ':''}${d.phase==='connecting'?'연결 중…':'대기방 목록에 올라갔어요. 친구가 대기방 목록에서 입장하거나 초대 링크로 들어올 수 있어요. 둘 다 들어오면 칸수와 레벨을 정해요.'}</small><button type="button" class="ghost" data-act="copy">참여 링크 복사</button><button type="button" class="ghost" data-act="tolocal">한 기기로 둘이 하기</button></div>`;
-    }else board=`<div class="curtain"><p>방 ${esc(ON.code)}에 들어가는 중</p><small>잠시만 기다려 주세요</small></div>`;
+      board=`<div class="curtain"><p class="invite">악마들의 계획에서<br>당신을 초대합니다</p><div class="code" data-code="${esc(ON.code)}">${esc(ON.rn||ON.code)}</div><small>${ON.ph?'비밀번호 방 · ':''}${d.phase==='connecting'?'연결 중…':'대기방 목록에 올라갔어요. 친구가 대기방 목록에서 입장하거나 초대 링크로 들어올 수 있어요. 둘 다 들어오면 칸수와 레벨을 정해요.'}</small><button type="button" class="ghost" data-act="copy">초대 링크 보내기</button><button type="button" class="ghost" data-act="tolocal">한 기기로 둘이 하기</button></div>`;
+    }else if(d.phase==='wait')board=HOST_WAIT;
+    else board=`<div class="curtain"><p>방 ${esc(ON.code)}에 들어가는 중</p><small>잠시만 기다려 주세요</small></div>`;
   }else if(d.phase==='lobby'){
     const byRelay=!!ctlPeer(),iHost=me==='A'&&!byRelay;
     const tip=byRelay?'관전 화면에서 칸수와 레벨을 정하고 시작을 누르면 둘이 동시에 시작해요.'
@@ -2988,6 +3010,8 @@ function rcTimer(){
     // 3분이 지나 자리가 비는 순간에는 새 소식이 오지 않으므로 여기서도 명단을 본다
     const ok0=RC.ok.join();rcAdmit();if(RC.ok.join()!==ok0){rcPush();render()}
     const v=rcView();
+    // 자리를 받은 적이 없는데 방장이 3분 넘게 안 보이면(방이 이미 없어졌으면) 목록으로 돌아간다. 남은 사람은 끊긴 방장을 net.js 의 GONE_MS(15초)만큼 더 있는 사람으로 보아 그만큼 늦게 이어받으므로 20초를 더 준다
+    if(v.phase==='nohost'&&!RC.view&&!RC.left&&!RC.okSeen.includes(RC.pid)&&RC.R.clock()-RC.hSeenAt>AWAY_MS+20000){leaveRace().then(()=>{showList();say('방을 찾지 못했어요. 방장이 나갔을 수 있어요','bad')});return}
     if(rcSeal(v)||v.phase!==RC.lastPhase){rcSay(v);rcPush();render();return}
     if(v.phase!=='run')return;
     const st=rcSt(),now=rcNow(),cd=now<st;
@@ -3094,7 +3118,7 @@ function rcRankPop(v){
 function rcAct(act){
   if(act==='rcrank'){RC.rankShut=0;render();return true}
   if(act==='rcstart'||act==='rcnext'){rcHostStart();return true}
-  if(act==='rccopy'){navigator.clipboard.writeText(rcJoinUrl()).then(()=>say('참여 링크를 복사했어요')).catch(()=>say(rcJoinUrl()));return true}
+  if(act==='rccopy'){SSDUX.inviteFriend('수식신호등',rcJoinUrl(),say);return true}
   if(act==='rccopyw'){navigator.clipboard.writeText(rcWatchUrl()).then(()=>say('관전 화면 링크를 복사했어요')).catch(()=>say(rcWatchUrl()));return true}
   if(act==='rcreq'){const h=rcView().h;if(RC.view&&h){RC.vReq=h.round+1;rcPush();say('시작 신호를 보냈어요')}return true}
   if(act==='rcpause'){if(RC.view&&rcView().phase==='run'){RC.vPause=!RC.vPause;rcTick()}return true}
@@ -3118,21 +3142,21 @@ function renderRace(lastRow){
   }else if(v.phase==='connecting'){
     board=`<div class="curtain"><p>방 ${esc(RC.code)}에 연결 중…</p></div>`;
   }else if(v.phase==='nohost'){
-    board=`<div class="curtain"><p>방 ${esc(RC.code)}</p><small>방을 만든 화면을 기다리는 중…</small></div>`;
+    board=RC.view||RC.okSeen.includes(RC.pid)?`<div class="curtain"><p>방 ${esc(RC.code)}</p><small>방을 만든 화면을 기다리는 중…</small></div>`:HOST_WAIT;
   }else if(!RC.view&&!RC.host&&v.h&&!v.inMe){
     board=`<div class="curtain"><p>입장을 확인하는 중…</p><small>방장 기기가 자리를 확인하고 있어요</small></div>`;
   }else if(v.phase==='lobby'){
     if(RC.view){
 const n=v.all.length;
       if(RC.host){
-        board=`<div class="curtain"><p class="invite">악마들의 계획에서<br>당신을 초대합니다</p><div class="code">${esc(RC.code)}</div>${names(v.all)}<small>이 화면은 관전 화면이에요. 선수들이 대기방 목록에서 입장할 수 있어요.<br>${n<2?'2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요':`${n}명이 모였어요. 위에서 칸수·레벨·시간을 정하고 시작하세요`}</small><button type="button" class="go" data-act="rcstart"${n<2?' disabled':''}>시작</button><button type="button" class="ghost" data-act="rccopy">참여 링크 복사</button></div>`;
+        board=`<div class="curtain"><p class="invite">악마들의 계획에서<br>당신을 초대합니다</p><div class="code">${esc(RC.code)}</div>${names(v.all)}<small>이 화면은 관전 화면이에요. 선수들이 대기방 목록에서 입장할 수 있어요.<br>${n<2?'2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요':`${n}명이 모였어요. 위에서 칸수·레벨·시간을 정하고 시작하세요`}</small><button type="button" class="go" data-act="rcstart"${n<2?' disabled':''}>시작</button><button type="button" class="ghost" data-act="rccopy">초대 링크 보내기</button></div>`;
       }else board=`<div class="curtain"><p>선수를 모으는 중</p><div class="bigt">${n}명</div>${names(v.all)}<small>${L}칸 · ${lv}단계 · 단계마다 ${RC.limit}분 · 시작하면 시간만 보여요</small>${n>=2?'<button type="button" class="go" data-act="rcreq">시작</button>':'<small>2명 이상 모이면 여기서 시작할 수 있어요</small>'}</div>`;
     }else{
       const n=v.all.length;
       const img=RC.host?`<div class="code" data-code="${esc(RC.code)}">${esc(RC.rn||RC.code)}</div>`:(RC.rn?`<div class="code" data-code="${esc(RC.code)}">${esc(RC.rn)}</div>`:'');
       const tip=RC.host?(n<2?`대기방 목록에 올라갔어요 (${n}/${RC.max}명). 2명 이상 모이면 칸수·레벨·시간을 정하고 시작할 수 있어요`:`${n}/${RC.max}명이 모였어요. 위에서 칸수·레벨·시간을 정하세요. 다 차지 않아도 시작할 수 있어요`):(v.h&&v.h.relay?'관전 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요':'방장이나 관전 화면에서 시작을 누르면 3초 뒤에 모두 동시에 시작해요');
       const btn=RC.host?`<button type="button" class="go" data-act="rcstart"${n<2?' disabled':''}>시작</button>`:'';
-      const links=RC.host?`<button type="button" class="ghost" data-act="rccopy">참여 링크 복사</button>`:'';
+      const links=RC.host?`<button type="button" class="ghost" data-act="rccopy">초대 링크 보내기</button>`:'';
       board=`<div class="curtain"><p class="invite">${RC.host?'악마들의 계획에서<br>당신을 초대합니다':'초대받은 방에 들어왔어요'}</p>${img}<small>${rule}</small>${names(v.all)}<small>${tip}</small>${btn}${links}</div>`;
     }
   }else if(RC.view){
@@ -3301,7 +3325,8 @@ $('board').addEventListener('click',e=>{
   if(a.dataset.act==='copyw')copyWatch();
   if(a.dataset.act==='tolocal'){leaveAll().then(()=>{mode='local';newGame()});return}
   if(a.dataset.act==='towatch'){startOnline('S',ON.code);return}
-  if(a.dataset.act==='copy'){navigator.clipboard.writeText(joinUrl()).then(()=>say('참여 링크를 복사했어요')).catch(()=>say(joinUrl()))}
+  if(a.dataset.act==='tolist'){returnToLobby();return}
+  if(a.dataset.act==='copy')SSDUX.inviteFriend('수식신호등',joinUrl(),say);
 });
 $('ctrl').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;if(rcAct(b.dataset.act))return;if(b.dataset.act==='respop'){reopenResult();return}if(b.dataset.act==='sagain'){newGame();return}if(b.dataset.act==='wnew'){if(ON.role==='S'&&ON.ctl){ON.ng+=1;ON.wReq=-1;push();say('새 게임을 준비해요')}return}if(b.dataset.act==='copyw')copyWatch();if(b.dataset.act==='home'){await goHome();return}if(b.dataset.act==='next'){turn=1-turn;passTo='play';phase='pass';say('');render()}});
 $('newBtn').addEventListener('click',newGame);
