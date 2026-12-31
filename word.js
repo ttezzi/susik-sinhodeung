@@ -1,6 +1,6 @@
 /* 히든워드: 내 낱말은 숨기고 남의 낱말을 맞히는 2~7인 게임.
    - 앞부분 rules 는 화면 없이 도는 순수 함수다(tests/word-rules.js 가 node 로 검사한다)
-   - 낱말 사전은 tools/build-words.py·tools/build-word-semantic.py, 채점 벡터는 tools/build-word-mix.py 로 만든다.
+   - 낱말 사전은 words/semantic-mix-v3.txt 이고, 채점 벡터는 tools/build-word-mix.py 로 만든다.
    - 비밀 단어와 미제출 입력은 숨긴다. 제출한 힌트와 그 점수는 즉시 공개한다.
    - 각자 자기 기록(rec)만 올리고, 모든 기기가 rules.replay 로 같은 판을 만든다 */
 (function (root) {
@@ -82,21 +82,20 @@
   ];
   function setData(vocabTxt, buf, poolTxt) {
     var words = String(vocabTxt).split(/\r?\n/).filter(Boolean), n = words.length;
-    if (!n || buf.byteLength < 16) throw new Error('채점 자료가 맞지 않아요');
-    var header = new DataView(buf), D = header.getUint32(8, true), canonical = words.join('\n'), hash = 2166136261;
+    if (!n || buf.byteLength < 20) throw new Error('채점 자료가 맞지 않아요');
+    var header = new DataView(buf), D = header.getUint32(8, true), core = header.getUint32(16, true), canonical = words.join('\n'), hash = 2166136261;
     for (var k = 0; k < canonical.length; k++) hash = Math.imul(hash ^ canonical.charCodeAt(k), 16777619);
-    if (header.getUint32(0, false) !== 0x48574231 || header.getUint32(4, true) !== n
-        || D !== 192 || header.getUint32(12, true) !== (hash >>> 0) || buf.byteLength !== 16 + n * D) {
+    if (header.getUint32(0, false) !== 0x48574232 || header.getUint32(4, true) !== n
+        || D !== 192 || header.getUint32(12, true) !== (hash >>> 0) || buf.byteLength !== 20 + n * D || !core || core > n) {
       throw new Error('사전과 채점 자료 버전이 달라요');
     }
-    var vec = new Int8Array(buf, 16), ix = Object.create(null), unit = new Float32Array(n * D);
+    var vec = new Int8Array(buf, 20), ix = Object.create(null), inv = new Float64Array(n);
     for (var i = 0; i < n; i++) {
       ix[words[i]] = i;
       var offset = i * D, sum = 0;
       for (var j = 0; j < D; j++) sum += vec[offset + j] * vec[offset + j];
       if (!sum) throw new Error('채점 자료가 손상됐어요');
-      var inv = 1 / Math.sqrt(sum);
-      for (j = 0; j < D; j++) unit[offset + j] = vec[offset + j] * inv;
+      inv[i] = 1 / Math.sqrt(sum);
     }
     // 명명된 좁은 상황에만 약한 보정을 더한다. 이 보정으로 95%에 도달할 수는 없다.
     var sceneBits = Array.from({ length: n }, function () { return []; }), scene = 0;
@@ -106,7 +105,7 @@
       ss.forEach(function (w) { if (ix[w] !== undefined) sceneBits[ix[w]].push(scene); });
       scene++;
     });
-    DB = { words: words, ix: ix, unit: unit, D: D, n: n, sceneBits: sceneBits,
+    DB = { words: words, ix: ix, vec: vec, inv: inv, D: D, n: n, core: core, sceneBits: sceneBits,
       pool: String(poolTxt).split(/\r?\n/).filter(function (w) { return ix[w] !== undefined; }),
       prof: Object.create(null) };
   }
@@ -125,9 +124,9 @@
   }
   function scoreAt(a, b) {
     if (a === b) return 100;
-    var u = DB.unit, D = DB.D, x = a * D, y = b * D, raw = 0;
-    for (var j = 0; j < D; j++) raw += u[x + j] * u[y + j];
-    var s = scaleScore(raw), as = DB.sceneBits[a], bs = DB.sceneBits[b];
+    var v = DB.vec, D = DB.D, x = a * D, y = b * D, dot = 0;
+    for (var j = 0; j < D; j++) dot += v[x + j] * v[y + j];
+    var s = scaleScore(dot * (DB.inv[a] * DB.inv[b])), as = DB.sceneBits[a], bs = DB.sceneBits[b];
     if (s < 75 && as.some(function (i) { return bs.indexOf(i) >= 0; })) s = 75;
     return s;
   }
@@ -137,9 +136,9 @@
   }
   function profile(w) {
     if (DB.prof[w]) return DB.prof[w];
-    var a = DB.ix[w], v = new Int8Array(DB.n), ord = new Int32Array(DB.n - 1), at = 0;
-    for (var b = 0; b < DB.n; b++) if (a !== b) { v[b] = scoreAt(a, b); ord[at++] = b; }
-    ord.sort(function (i, j) { return v[j] - v[i] || i - j; });
+    var a = DB.ix[w], v = new Int8Array(DB.core), ord = new Int32Array(DB.core), at = 0;
+    for (var b = 0; b < DB.core; b++) if (a !== b) { v[b] = scoreAt(a, b); ord[at++] = b; }
+    ord = ord.subarray(0, at).sort(function (i, j) { return v[j] - v[i] || i - j; });
     // AI 출제에 필요한 상위 후보만 보관해 기기 메모리를 아낀다.
     return (DB.prof[w] = { ord: ord.slice(0, 100) });
   }
@@ -163,6 +162,7 @@
     if (!q) return [];
     var ex = {}, out = [], part = [], lim = max || 8, i, w;
     (exclude || []).forEach(function (x) { ex[x] = 1; });
+    if (has(q) && !ex[q]) { out.push(q); ex[q] = 1; } // 적은 말이 그대로 사전에 있으면 맨 앞에
     for (i = 0; i < DB.n; i++) {
       w = DB.words[i];
       if (ex[w]) continue;
@@ -352,7 +352,7 @@
     if (data === 'ok' || data === 'loading') return;
     data = 'loading';
     var get = function (u, bin) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return bin ? r.arrayBuffer() : r.text(); }); };
-    Promise.all([get('words/semantic-bge-v1.txt'), get('words/semantic-mix-v2.bin', true), get('words/pool.txt')]).then(function (x) {
+    Promise.all([get('words/semantic-mix-v3.txt'), get('words/semantic-mix-v3.bin', true), get('words/pool.txt')]).then(function (x) {
       setData(x[0], x[1], x[2]); data = 'ok';
       if (!on()) return;
       if (W.solo) soloReady(); else tick();
@@ -983,7 +983,7 @@
       var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === W.pid && !S ? ' me' : '') + '">' + avTag(s.a, s.n, 'sm') + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
       board = '<div class="curtain"><p class="invite">' + (W.role === 'A' ? '히든워드 방을 만들었어요' : '히든워드 방') + '</p><div class="code" data-code="' + e(W.code) + '">' + e(W.rn || W.code) + '</div><div class="pl" id="wdPl">' + pl + '</div>'
         + '<small>' + n + '/' + W.max + '명 · 힌트 시간 ' + W.lim + '분 · ' + (W.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (W.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
-        + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + copy + '<small class="wdsrc">채점: BGE-M3 (MIT) · fastText (CC BY-SA 3.0) · ConceptNet Numberbatch (CC BY-SA 4.0) · 사전: open-korean-text (Apache 2.0)</small></div>';
+        + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + copy + '<small class="wdsrc">채점: BGE-M3 (MIT) · fastText (CC BY-SA 3.0) · ConceptNet Numberbatch (CC BY-SA 4.0) · 사전: open-korean-text · mecab-ko-dic (Apache 2.0) · 국립국어원 한국어기초사전 (CC BY-SA 2.0 KR)</small></div>';
     }
     if (board) { frame('', board, back, info, 'c|' + board + back + info, null); return; }
 

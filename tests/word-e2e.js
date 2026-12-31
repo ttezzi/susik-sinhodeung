@@ -29,7 +29,7 @@ module.exports = async function (h) {
   await until(H, '#board', /대기방 목록에 올라갔어요/, 30000);
   const code = await codeOf(H);
   ok('방을 만들면 대기 화면이 나오고 키패드·설정은 숨겨진다 (혼자서는 시작할 수 없다)', /히든워드 방을 만들었어요/.test(await txt(H, '#board')) && await hasCls(H, 'word') && !(await shown(H, '#pad')) && !(await shown(H, '.set')) && await H.$eval('[data-wd="go"]', b => b.disabled));
-  ok('낱말 자료의 출처를 화면에 밝힌다', /fastText \(CC BY-SA 3\.0\)/.test(await txt(H, '#board')) && /open-korean-text/.test(await txt(H, '#board')));
+  ok('낱말 자료의 출처를 화면에 밝힌다', /fastText \(CC BY-SA 3\.0\)/.test(await txt(H, '#board')) && /open-korean-text/.test(await txt(H, '#board')) && /mecab-ko-dic/.test(await txt(H, '#board')) && /한국어기초사전/.test(await txt(H, '#board')));
   await W.goto(base); await toList(W, '낱말관전');
   const row1 = await rowUntil(W, code, /히든워드/, 30000).catch(() => '');
   ok('대기방에 히든워드의 인원과 힌트 시간이 보인다', /히든워드/.test(row1) && /1\/3/.test(row1) && /힌트 3분/.test(row1) && /대기 중/.test(row1), row1);
@@ -100,8 +100,9 @@ module.exports = async function (h) {
     && await K.$$eval('#wdLive .wdmisses em', els=>els.map(el=>el.textContent).join()==='회사,병원'));
   await send(G, 'hint', '계단');
   ok('앞 차에서 낸 힌트는 다시 낼 수 없다', /이미 낸 힌트/.test(await txt(G, '#msg')));
-  await send(G, 'hint', '교문'); await expire(G, '__wdHintMs', 'hint');
-  await at(H, 'guess', 1, 1); await at(K, 'guess', 1, 1);
+  await send(G, 'hint', '교무실'); await expire(G, '__wdHintMs', 'hint');
+  await at(H, 'guess', 1, 1); await at(K, 'guess', 1, 1); await at(W, 'guess', 1, 1);
+  ok('사전에 새로 넣은 낱말도 힌트로 받아 주고 다른 화면에 그대로 보인다', (await live(H)).includes('교무실') && (await live(K)).includes('교무실') && (await live(W)).includes('교무실'));
   await send(H, 'guess', '대문'); await send(K, 'guess', '성문');
   await at(G, 'hint', 1, 2); await at(H, 'hint', 1, 2);
   ok('2차에서도 못 맞히면 출제자가 2점을 더 얻는다', (await peek(H)).score.join() === '0,4,0');

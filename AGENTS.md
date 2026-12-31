@@ -26,8 +26,8 @@ npm test               # verify + Chrome 기반 전체 E2E (tests/e2e.js, Chrome
 
 - `vendor/mqtt.min.js`: 외부 번들 파일. **직접 수정 금지**.
 - `words/vocab.txt`, `words/vec.bin`, `words/pool.txt`: `tools/build-words.py` 생성물. **수동 편집 금지** (후보 수정은 `tools/pool.txt` 편집 후 재생성).
-- `words/semantic-mix-v2.bin`: `tools/build-word-mix.py` 생성물. **수동 편집 금지**.
-- `words/README.md` 및 `word.js` 내 출처 표기(`fastText (CC BY-SA 3.0)`, `ConceptNet Numberbatch (CC BY-SA 4.0)`, `open-korean-text (Apache 2.0)`): **삭제 금지**.
+- `words/semantic-mix-v3.bin`: `tools/build-word-mix.py` 생성물. **수동 편집 금지**. 사전 `words/semantic-mix-v3.txt`의 낱말을 더하거나 뺄 때는 `words/README.md`의 순서를 따른다(이미 올린 이름 그대로 고치지 않는다).
+- `words/README.md` 및 `word.js` 내 출처 표기(`fastText (CC BY-SA 3.0)`, `ConceptNet Numberbatch (CC BY-SA 4.0)`, `open-korean-text (Apache 2.0)`, `mecab-ko-dic (Apache 2.0)`, `한국어기초사전 (CC BY-SA 2.0 KR)`): **삭제 금지**.
 - `.github/workflows/`: 현재 GitHub OAuth 토큰에 `workflow` 스코프가 없으므로 워크플로 파일을 추가하지 않는다. 검증은 로컬 `npm run release`로 수행한다.
 
 ## 핵심 불변조건 (위반 금지)

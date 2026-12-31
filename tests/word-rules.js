@@ -2,8 +2,9 @@
 const fs = require('fs'), path = require('path');
 const R = require('../word.js').rules;
 const root = path.join(__dirname, '..');
-const bin = fs.readFileSync(path.join(root, 'words/semantic-mix-v2.bin'));
-const vocab = fs.readFileSync(path.join(root, 'words/semantic-bge-v1.txt'), 'utf8');
+const bin = fs.readFileSync(path.join(root, 'words/semantic-mix-v3.bin'));
+const vocab = fs.readFileSync(path.join(root, 'words/semantic-mix-v3.txt'), 'utf8');
+const oldVocab = fs.readFileSync(path.join(root, 'words/semantic-bge-v1.txt'), 'utf8');
 const bytes = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length);
 const poolText = fs.readFileSync(path.join(root, 'words/pool.txt'), 'utf8');
 R.setData(vocab, bytes, poolText);
@@ -14,10 +15,18 @@ function ok(name, cond) { if (cond) { pass++; console.log('  ✓ ' + name); } el
 console.log('[낱말 자료와 유사도 점수]');
 {
   const pool = R.pool();
-  ok('낱말 사전이 1만 개 이상이고 숨은 낱말 후보가 500개 이상이다', R.size() >= 10000 && pool.length >= 500);
+  ok('낱말 사전이 3만 5천 개 이상이고 숨은 낱말 후보가 500개 이상이다', R.size() >= 35000 && pool.length >= 500);
   ok('숨은 낱말 후보는 모두 사전에 있는 두 글자 이상 한글 낱말이다', pool.every(w => R.has(w) && /^[가-힣]{2,}$/.test(w)) && new Set(pool).size === pool.length);
   ok('숨은 낱말 자신은 100점, 사전에 없는 말은 -1점이다', R.score('바다', '바다') === 100 && R.score('바다', '쀍쀍') === -1 && R.score('쀍쀍', '바다') === -1);
+  ok('일상 낱말을 힌트로 낼 수 있다',
+    '요리 딸 빵 연 케이크 휴대폰 이메일 크리스마스 월요일 빨간색 미국 제주도 프라이팬 미끄럼틀 소방관 텐트 응급실 생일선물'.split(' ').every(R.has));
+  const oldWords = new Set(oldVocab.split(/\r?\n/));
+  ok('컴퓨터가 쓰는 낱말은 옛 사전에 있던 것뿐이다', pool.every(w => oldWords.has(w) && R.near(w, 100).every(x => oldWords.has(x))));
+  ok('비속어는 사전에 없다', !['창녀','강간','병신','포르노'].some(R.has));
   const f = (a,b) => R.score(a,b);
+  ok('새로 넣은 낱말도 자연스럽게 채점한다',
+    [['생일','케이크'],['겨울','크리스마스'],['부엌','프라이팬'],['병원','응급실']].every(([a,b]) => !oldWords.has(b) && f(a,b) >= 60)
+    && [['김치','이메일'],['거울','제주도'],['거울','소방관']].every(([a,b]) => !oldWords.has(b) && f(a,b) >= 0 && f(a,b) < 40));
   ok('바다에 가까운 힌트와 무관한 단어를 구분한다',
     f('바다','해양') >= R.CUT && f('바다','바닷물') >= 83 && f('바다','파도') >= 60
     && f('바다','신청') < 20 && f('바다','감기') < 20);
@@ -79,13 +88,20 @@ console.log('[낱말 자료와 유사도 점수]');
   ok('다른 낱말은 0~99점 정수이며, 특정 단어의 95% 도달을 강제하지 않는다',
     all && some > 0.6 && some < 0.9 && full < 0.15);
   console.log('  가까운 열 개 중 95% 이상이 하나 이상인 낱말 ' + some.toFixed(3) + ', 열 개 모두인 낱말 ' + full.toFixed(3));
-  let wrong = false, old = false;
+  let wrong = false;
   const lines = vocab.split('\n');
   [lines[0], lines[1]] = [lines[1], lines[0]];
   try { R.setData(lines.join('\n'), bytes, poolText); } catch { wrong = true; }
-  const oldBin = fs.readFileSync(path.join(root, 'words/semantic-bge-v1.bin'));
-  try { R.setData(vocab, oldBin.buffer.slice(oldBin.byteOffset, oldBin.byteOffset + oldBin.length), poolText); } catch { old = true; }
-  ok('벡터와 사전의 순서나 버전이 맞지 않으면 채점을 시작하지 않는다', wrong && old);
+  const old = ['words/semantic-bge-v1.bin', 'words/semantic-mix-v2.bin'].every(p => {
+    const b = fs.readFileSync(path.join(root, p));
+    try { R.setData(oldVocab, b.buffer.slice(b.byteOffset, b.byteOffset + b.length), poolText); return false; } catch { return true; }
+  });
+  const badCore = [0, lines.length + 1].every(core => {
+    const b = bytes.slice(0);
+    new DataView(b).setUint32(16, core, true);
+    try { R.setData(vocab, b, poolText); return false; } catch { return true; }
+  });
+  ok('벡터와 사전의 순서나 버전, 앞쪽 낱말 수가 맞지 않으면 채점을 시작하지 않는다', wrong && old && badCore);
   const d1 = R.deal(), d2 = R.deal(() => 0);
   ok('낱말 다섯 개를 겹치지 않게 나눠 준다', d1.length === 5 && new Set(d1).size === 5 && d1.every(w => pool.includes(w)) && d2.join() === pool.slice(0, 5).join());
   const a = R.autoHint('바다', ['파도']);
@@ -265,6 +281,7 @@ console.log('\n[시즌 3 규칙: 피스(추가 정답권) · 자동완성 · AI]
   // 자동완성
   const sg = R.suggest('바다', ['바다'], 5);
   ok('사전 자동완성은 입력어와 맞는 사전에 있는 명사를 돌려주며 제외어를 뺀다', sg.length > 0 && sg.every(w => R.has(w) && w !== '바다'));
+  ok('자동완성은 적은 낱말이 사전에 있으면 맨 앞에, 그다음은 옛 낱말부터 보여 준다', R.suggest('연', [], 3).join() === '연,연구,연결' && !R.suggest('연', ['연']).includes('연') && R.suggest('미끄럼').includes('미끄럼틀'));
 
   // AI 힌트 · 추리
   const ah = R.aiPickHint('바다', ['파도'], 'normal');
