@@ -34,11 +34,11 @@ module.exports = async function ({br, base, ok, errs}) {
   }
   try {
     const catalog=await lobby();
-    for (const [width,height,cols] of [[320,640,2],[360,740,2],[768,1024,2],[1280,800,4]]) {
+    for (const [width,height,cols] of [[320,640,3],[360,740,3],[768,1024,3],[1280,800,5]]) {
       await catalog.setViewport({width,height,hasTouch:true,isMobile:true});
-      ok(width+'px 빠른 시작에서 8개 게임을 모두 볼 수 있다',await catalog.evaluate(cols=>{
+      ok(width+'px 빠른 시작에서 9개 게임을 모두 볼 수 있다',await catalog.evaluate(cols=>{
         const tiles=[...document.querySelectorAll('[data-qai]')];
-        return tiles.length===8 && tiles.every(t=>t.querySelector('.game-art') && t.getBoundingClientRect().bottom<=innerHeight)
+        return tiles.length===9 && tiles.every(t=>t.querySelector('.game-art') && t.getBoundingClientRect().bottom<=innerHeight)
           && new Set(tiles.map(t=>t.offsetLeft)).size===cols && document.documentElement.scrollWidth<=innerWidth;
       },cols));
     }
@@ -49,11 +49,14 @@ module.exports = async function ({br, base, ok, errs}) {
       document.querySelector('[data-lflt=rect]').getAttribute('aria-pressed')==='true' &&
       document.querySelector('#lobbyRefreshBtn').offsetWidth>0 && !document.querySelector('[data-qai]')));
     await catalog.tap('[data-act=lmake]');
-    ok('방 만들기에서도 같은 8개 게임을 고른다',await catalog.evaluate(()=>
+    ok('방 만들기에서도 같은 9개 게임을 고른다',await catalog.evaluate(()=>
       [...document.querySelectorAll('[data-mkgame]')].map(t=>t.dataset.mkgame).join('|')===
       [...document.querySelectorAll('[data-rtab]')].map(t=>t.dataset.rtab).join('|')));
+    const most=async g=>{await catalog.tap('[data-mkgame='+g+']');const n=await catalog.$eval('[data-mk=max].on',e=>e.dataset.v);await catalog.tap('[data-act=mkstep1]');return n};
+    const seats=[await most('word'),await most('roulette'),await most('word')].join();
+    ok('러시안 룰렛의 인원이 다음에 고른 게임에 남지 않는다',seats==='4,6,4',seats);
     await catalog.close();
-    for (const [game,answer] of Object.entries({math:1,link:0,word:2,poker:1,wall:0,omok:2,cube:0,rect:1})) {
+    for (const [game,answer] of Object.entries({math:1,link:0,word:2,poker:1,wall:0,omok:2,cube:0,rect:1,roulette:1})) {
       const practice=await lobby();
       await practice.tap('[data-qai="'+game+'"]');
       await practice.tap('[data-practice="'+game+'"]');
@@ -122,7 +125,7 @@ module.exports = async function ({br, base, ok, errs}) {
       document.querySelector('#homeName').value==='검수자' && document.querySelector('#rulesBox').hidden &&
       /^update \d{8}-\d{4}$/.test(document.querySelector('.ver').innerText)));
     await mobile.tap('#ruleToggle');
-    for(const game of ['word','link','wall','omok','cube','rect','math','poker']){
+    for(const game of ['word','link','wall','omok','cube','rect','roulette','math','poker']){
       await mobile.tap('#tab-'+game);
       await mobile.waitForSelector('#rules-'+game,{visible:true});
     }
@@ -241,7 +244,7 @@ module.exports = async function ({br, base, ok, errs}) {
     await wide.close();
 
     for (const [game,key] of Object.entries({math:'ssd-solo',link:'ssd-lk-solo',word:'ssd-wd-solo',
-      poker:'ssd-pk-solo',wall:'ssd-wl-solo',omok:'ssd-om-solo',cube:'ssd-cb-solo',rect:'ssd-rt-solo'})) {
+      poker:'ssd-pk-solo',wall:'ssd-wl-solo',omok:'ssd-om-solo',cube:'ssd-cb-solo',rect:'ssd-rt-solo',roulette:'ssd-rr-solo'})) {
       const setup=await lobby();
       await setup.tap('[data-qai="'+game+'"]');
       if(game==='math'){
@@ -316,5 +319,34 @@ module.exports = async function ({br, base, ok, errs}) {
         await prev.$eval('#mkMax .chip.on',b=>+b.dataset.v>=2 && !b.hidden));
       await prev.close();
     }
+
+    const rr=await lobby();
+    await rr.evaluate(()=>{window.__rrStepMs=1});
+    await rr.tap('[data-qai=roulette]');
+    await rr.tap('#mkGoBtn');
+    await rr.waitForFunction(()=>{const d=SSDRoulette.peek();return d.phase==='play'&&d.mover===d.me});
+    for (const [width,height] of [[320,640],[360,640],[390,844],[1280,800]]) {
+      await rr.setViewport({width,height,hasTouch:true,isMobile:true});
+      const bad=[];
+      for (const [kind,n] of [['o',6],['h',6],['r',2],['t',3]]) {
+        await rr.tap('[data-rr=kind][data-k='+kind+']');
+        await rr.tap('[data-rr=opt][data-v="1"]');
+        bad.push(...await rr.evaluate((kind,n)=>{
+          const box=e=>e.getBoundingClientRect(), all=s=>[...document.querySelectorAll(s)], out=[];
+          // 화면 안에 있고, 가운데를 눌렀을 때 다른 것에 가리지 않아야 한다
+          const seen=e=>{const r=box(e);return !e.disabled && r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth && e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+          const acts=all('[data-rr=kind]'), opts=all('[data-rr=opt]'), panel=box(document.querySelector('.rrpanel'));
+          const parts=all('.rrtable .rrs,.rrtable .rrc').map(box), top=box(document.querySelector('#topGauge')).bottom;
+          if(acts.length!==4||!acts.every(seen)) out.push('행동 단추');
+          if(opts.length!==n||!opts.every(seen)) out.push('고르기');
+          if(!seen(document.querySelector('[data-rr=ok]'))) out.push('확정');
+          if(!parts.every(r=>r.top>=top && (r.bottom<=panel.top||r.right<=panel.left) && r.left>=0 && r.right<=innerWidth)) out.push('판');
+          if(scrollY||document.documentElement.scrollWidth>innerWidth) out.push('스크롤');
+          return out.map(x=>kind+' '+x);
+        },kind,n));
+      }
+      ok('러시안 룰렛 '+width+'×'+height+'에서 판·행동 단추·칸 고르기·확정이 가리지 않고 한 화면에 들어온다',!bad.length,bad.join(', '));
+    }
+    await rr.close();
   } finally { await ctx.close(); }
 };

@@ -197,7 +197,7 @@ module.exports = async function ({br, base, ok, errs}) {
       const r = el.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     }, {}, sel).then(() => true, () => false);
-    for (const [g, sel, kind] of [['math','[data-act=copy]','online'],['math','[data-act=rccopy]','race'],['link','[data-lk=copy]'],['word','[data-wd=copy]'],['poker','[data-pk=copy]'],['wall','[data-wl=copy]'],['omok','[data-om=copy]'],['cube','[data-cb=copy]'],['rect','[data-rt=copy]']]) {
+    for (const [g, sel, kind] of [['math','[data-act=copy]','online'],['math','[data-act=rccopy]','race'],['link','[data-lk=copy]'],['word','[data-wd=copy]'],['poker','[data-pk=copy]'],['wall','[data-wl=copy]'],['omok','[data-om=copy]'],['cube','[data-cb=copy]'],['rect','[data-rt=copy]'],['roulette','[data-rr=copy]']]) {
       const a = await player('초대한이'); tabs.push(a);
       await click(a, '[data-ltab=rooms]');
       await a.waitForSelector('[data-act=lmake]');
@@ -231,6 +231,19 @@ module.exports = async function ({br, base, ok, errs}) {
         if (g === 'omok') {
           await a.setViewport({ width: 740, height: 360, isMobile: true, hasTouch: true });
           ok('눕힌 작은 폰(740×360)에서는 배팅 칸을 화면에 붙이지 않아 판을 가리지 않는다', await a.$eval('.ombid', e => getComputedStyle(e).position !== 'sticky'));
+        }
+      }
+      if (g === 'roulette') {
+        await a.evaluate(() => { window.__rrStepMs = 1; });
+        await b.evaluate(() => { window.__rrStepMs = window.__rrLimitMs = 1; });   // 손님은 시간 초과로 바로 둔다
+        await a.waitForSelector('[data-rr=go]:enabled');
+        await click(a, '[data-rr=go]');
+        await a.waitForFunction(() => { const d = SSDRoulette.peek(); return d.phase === 'play' && d.mover === d.me; });
+        await click(a, '[data-rr=kind][data-k=o]');
+        await click(a, '[data-rr=opt][data-v="0"]');
+        for (const [width, height] of [[390,844],[360,740],[360,640],[320,640]]) {
+          await a.setViewport({ width, height, isMobile: true, hasTouch: true });
+          ok('폰(' + width + '×' + height + ')에서 꼭 눌러야 하는 단추가 화면 안에 있다: ' + g, await seen(a, '[data-rr=ok]'));
         }
       }
       for (const p of [a, b]) { tabs.splice(tabs.indexOf(p), 1); await p.close({ runBeforeUnload: false }); }

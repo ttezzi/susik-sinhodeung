@@ -1,6 +1,6 @@
 # AGENTS.md — 악마들의 계획 (`susik-sinhodeung`)
 
-빌드 도구 없이 정적 HTML/JS로 동작하는 8종 실시간 멀티플레이·AI 대전 웹 게임 저장소입니다.
+빌드 도구 없이 정적 HTML/JS로 동작하는 9종 실시간 멀티플레이·AI 대전 웹 게임 저장소입니다.
 - **수식신호등**: `index.html` (화면·로직), `net.js` (MQTT 기반 실시간 동기화)
 - **컬러링크**: `link.js` (`rules` 순수 함수 + UI/AI/퍼즐/온라인)
 - **히든워드**: `word.js` (`rules` 순수 함수 + UI/AI/온라인), `words/` (사전·벡터 데이터)
@@ -9,6 +9,7 @@
 - **포인트 오목**: `omok.js` (`rules` 순수 함수 + UI/AI/온라인, 15×15 한 줄 3칸 비밀 포인트 배팅 + 잔여 절반 이월 + 정확히 5목 대결)
 - **큐브 세기**: `cube.js` (`rules` 순수 함수 + 3D SVG 투영 + UI/AI/타임어택/온라인, 입체 큐브 총 개수 계산 + 오답 페널티 20초 대결)
 - **네모 세기**: `rect.js` (`rules` 순수 함수 + UI/AI/타임어택/온라인, 타깃 넘버 직사각형 개수 계산 + 빈칸 0 + 울퉁불퉁 판 + 오답 페널티 20초 대결)
+- **러시안 룰렛**: `roulette.js` (`rules` 순수 함수 + UI/AI/온라인, 약실 6칸 실탄 2발 + 크레딧 16 조사·회전·조작 + 빈자리·나간 자리는 AI가 이어받는 여섯 자리 생존 대결)
 
 상세 게임 규칙 이력은 [CLAUDE.md](./CLAUDE.md)를 참고하고, 이 파일은 모든 코딩 에이전트가 반드시 지켜야 하는 **운영 규칙·검증 명령·불변조건**의 기준 문서입니다.
 
@@ -36,6 +37,7 @@ npm test               # verify + Chrome 기반 전체 E2E (tests/e2e.js, Chrome
    - 수식신호등 둘이하기: 게임 종료 전까지 비밀 수식이 기기 밖으로 전송되지 않아야 한다.
    - 히든워드: `W.sec`(숨은 낱말)와 공개 전 `W.hw`(힌트 단어)는 `push()` 페이로드나 타인 DOM에 절대 노출하지 않는다.
    - 포인트 오목: 양쪽 모두 해당 라운드 커밋 해시(`c[r]`)를 올리기 전까지 실제 배팅(`b[r]`)·솔트(`s[r]`)는 `publicRec()`로 걸러 `push()` 페이로드에 절대 노출하지 않는다.
+   - 러시안 룰렛: 화면과 AI는 `rules.visible`이 돌려준 것만 쓴다. 진행 중에는 남의 비공개 행동 종류, 적립금, 남의 정확한 크레딧(범위로만 보여 준다)을 DOM에 넣지 않는다.
 2. **한글 IME 입력창 보호 (`word.js`)**
    - 게임 화면은 `frame()`과 `put()`으로 변경된 영역만 부분 갱신한다.
    - `#wdIn`이 포함된 `#wdForm`을 입력 도중 무조건 다시 그리지 않는다.
@@ -43,11 +45,12 @@ npm test               # verify + Chrome 기반 전체 E2E (tests/e2e.js, Chrome
    - 대기실·게임 중 연결 끊김(화면 꺼짐·앱 전환)으로 인한 탈락 기준은 **3분(`180000ms`) 미만으로 줄이지 않는다**.
    - 이탈 판정은 `Date.now()`가 아니라 `room.clock()`(내가 소식을 듣고 있던 시간만 흐르는 시계)으로만 한다. 0에서 시작하므로 참·거짓으로 검사하지 않는다.
 4. **결정론적 게임 상태**
-   - 수식신호등(`gen(seeded(seed))`), 컬러링크(`rules.replay`), 히든워드(`rules.replay`), 기억포커(`rules.dealRound`/`rules.replay`), 벽바둑(`rules.turnOrder`/`rules.replay`), 포인트 오목(`rules.firstSelector`/`rules.replay`), 큐브 세기(`rules.genPuzzle`/`rules.replay`), 네모 세기(`rules.genPuzzle`/`rules.findRects`/`rules.replay`)은 동일 입력에 대해 모든 기기에서 100% 동일한 결과를 생성해야 한다.
+   - 수식신호등(`gen(seeded(seed))`), 컬러링크(`rules.replay`), 히든워드(`rules.replay`), 기억포커(`rules.dealRound`/`rules.replay`), 벽바둑(`rules.turnOrder`/`rules.replay`), 포인트 오목(`rules.firstSelector`/`rules.replay`), 큐브 세기(`rules.genPuzzle`/`rules.replay`), 네모 세기(`rules.genPuzzle`/`rules.findRects`/`rules.replay`), 러시안 룰렛(`rules.deal`/`rules.aiMove`/`rules.replay`)은 동일 입력에 대해 모든 기기에서 100% 동일한 결과를 생성해야 한다.
+   - 러시안 룰렛은 AI의 수를 올리지 않고 기기마다 계산하므로 `rules` 안에서 `Math.random`·`Date`·`Math.exp`·`log`·`pow`·`sin`을 쓰지 않는다.
 5. **컬러링크 특수 맵 SVG 레이어 순서 (`link.js`)**
    - 증명 선 SVG(`.lks`)는 `z-index: 2`, 말(`.lkst`)은 `position: relative; z-index: 3`을 유지해 특수 맵 칸 배경에 가려지지 않게 한다.
 6. **스크립트 캐시 무효화 (`index.html`)**
-   - `net.js`, `ux.js`, `link.js`, `word.js`, `poker.js`, `wall.js`, `omok.js`, `cube.js`, `rect.js` 태그는 모두 동일한 `?v=` 쿼리를 가져야 하며, `npm run release`로 자동 갱신한다.
+   - `net.js`, `ux.js`, `link.js`, `word.js`, `poker.js`, `wall.js`, `omok.js`, `cube.js`, `rect.js`, `roulette.js` 태그는 모두 동일한 `?v=` 쿼리를 가져야 하며, `npm run release`로 자동 갱신한다.
 7. **캡처 금지 & 배포 게이트**
    - 스크린샷/캡처 파일은 생성하지 않는다.
    - 커밋과 푸시(`publish → origin/main`)는 **사용자가 명시적으로 요청했을 때만** 수행한다.
@@ -66,6 +69,7 @@ npm test               # verify + Chrome 기반 전체 E2E (tests/e2e.js, Chrome
 - `omok.js` 규칙·UI 수정 시: `tests/omok-rules.js` 및 `tools/verify.js` 검증 추가 후 `npm run release` 통과 확인.
 - `cube.js` 규칙·UI 수정 시: `tests/cube-rules.js` 및 `tools/verify.js` 검증 추가 후 `npm run release` 통과 확인.
 - `rect.js` 규칙·UI 수정 시: `tests/rect-rules.js` 및 `tools/verify.js` 검증 추가 후 `npm run release` 통과 확인.
+- `roulette.js` 규칙·UI 수정 시: `tests/roulette-rules.js` 및 `tools/verify.js` 검증 추가 후 `npm run release` 통과 확인.
 - 게임 파일이나 `net.js`의 온라인 로직 수정 시: `tests/online-sim.js`에 시나리오 추가 후 `npm run release` 통과 확인.
 - `index.html` / `net.js` 온라인·UI 흐름 수정 시: `tools/verify.js`와 `tests/e2e.js` 선택자 정합성 확인 후 `npm run release` 통과 확인.
 

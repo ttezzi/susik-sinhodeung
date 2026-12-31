@@ -383,7 +383,8 @@
         if (i < 0 || q.ep !== S.epoch) return;
         // 서로 상대가 빠졌다고 하면 앞자리 사람의 말을 따른다
         if (my >= 0 && my < i && S.lost[q.pid] && l[S.pid]) return;
-        if (q.left && seats.lose(S, q.pid, clean(q.rec))) changed = true;
+        // 이미 빠진 사람이 늦게 깨어나 나가면서 올린 수는 받지 않는다. 받으면 지나간 차례가 바뀐다
+        if (q.left && !S.lost[q.pid] && seats.lose(S, q.pid, clean(q.rec))) changed = true;
         Object.keys(l).forEach(function (p) { if (seats.lose(S, p, clean(l[p]))) changed = true; });
       });
       return changed;

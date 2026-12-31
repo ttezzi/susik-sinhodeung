@@ -87,6 +87,7 @@ const wallJs = fs.readFileSync(path.join(root, 'wall.js'), 'utf8');
 const omokJs = fs.readFileSync(path.join(root, 'omok.js'), 'utf8');
 const cubeJs = fs.readFileSync(path.join(root, 'cube.js'), 'utf8');
 const rectJs = fs.readFileSync(path.join(root, 'rect.js'), 'utf8');
+const rouletteJs = fs.readFileSync(path.join(root, 'roulette.js'), 'utf8');
 
 // 4a. 3분(180000ms) 이상 연결 끊김 유예 유지
 function awayValue(src) {
@@ -102,8 +103,9 @@ const aways = [
   ['omok.js', awayValue(omokJs)],
   ['cube.js', awayValue(cubeJs)],
   ['rect.js', awayValue(rectJs)],
+  ['roulette.js', awayValue(rouletteJs)],
 ];
-ok('8개 게임 모두 모바일 연결 끊김 유예(AWAY_MS)가 180000ms(3분) 이상이다',
+ok('9개 게임 모두 모바일 연결 끊김 유예(AWAY_MS)가 180000ms(3분) 이상이다',
   aways.every(([, v]) => v >= 180000),
   aways.map(([n, v]) => `${n}=${v}`).join(', '));
 

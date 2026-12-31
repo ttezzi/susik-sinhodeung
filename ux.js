@@ -16,7 +16,8 @@
     { id: 'wall', name: '벽바둑' },
     { id: 'omok', name: '포인트 오목' },
     { id: 'cube', name: '큐브 세기' },
-    { id: 'rect', name: '네모 세기' }
+    { id: 'rect', name: '네모 세기' },
+    { id: 'roulette', name: '러시안 룰렛' }
   ];
   var REACTS = ['👏', '🤔', '😱', '🔥', '😎', 'GG'];
   var STATS_KEY = 'ssd-stats-v1';
@@ -503,6 +504,12 @@
       var penRt = pickIn(+(c.penSec !== undefined ? c.penSec : c.rtPen), [10, 20], 20);
       return { game: 'rect', mode: mode, cfg: { max: maxRt, diff: diffRt, rounds: roundsRt, shapeMode: shapeRt, penSec: penRt } };
     }
+    if (game === 'roulette') {
+      if (mode !== 'ai') return null;
+      var diffRr = DIFF_LAB[c.diff] ? c.diff : 'normal';
+      var limRr = pickIn(+(c.lim !== undefined ? c.lim : c.rrLim), [30, 60, 90], 60);
+      return { game: 'roulette', mode: 'ai', cfg: { diff: diffRr, lim: limRr } };
+    }
     return null;
   }
   function loadPrefsStore() {
@@ -604,6 +611,13 @@
         name: '네모 세기', modeLabel: m === 'solo' ? '타임어택' : 'AI 대전',
         summary: (m === 'solo' ? '1인' : (c.max + '명')) + ' · ' + DIFF_LAB[c.diff] + ' · ' + smT + ' · ' + c.rounds + '라운드 · 오답 ' + c.penSec + '초',
         short: (m === 'solo' ? '솔로' : ('AI · ' + c.max + '명')) + ' · ' + DIFF_LAB[c.diff] + ' · ' + c.rounds + 'R'
+      };
+    }
+    if (g === 'roulette') {
+      return {
+        name: '러시안 룰렛', modeLabel: 'AI 대전',
+        summary: DIFF_LAB[c.diff] + ' · 차례 ' + c.lim + '초',
+        short: 'AI · ' + DIFF_LAB[c.diff] + ' · ' + c.lim + '초'
       };
     }
     return null;
@@ -1406,7 +1420,7 @@
     cf.className = 'pop ux-cfpop';
     cf.innerHTML = '<div class="popin ux-pop" role="dialog" aria-modal="true" aria-label="전적 초기화 확인">'
       + '<p class="rttl">전적을 초기화할까요?</p>'
-      + '<small style="text-align:center;line-height:1.5">저장된 8개 게임의 승·무·패, 연승, AI 격파 기록이 모두 삭제되며 되돌릴 수 없어요.</small>'
+      + '<small style="text-align:center;line-height:1.5">저장된 9개 게임의 승·무·패, 연승, AI 격파 기록이 모두 삭제되며 되돌릴 수 없어요.</small>'
       + '<div class="popacts">'
       + '<button type="button" class="go ux-danger" data-uxcf="yes">초기화하기</button>'
       + '<button type="button" class="ghost" data-uxcf="no">취소</button>'

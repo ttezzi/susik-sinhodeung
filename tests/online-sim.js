@@ -7,7 +7,7 @@ const { execFile } = require('child_process');
 const root = path.join(__dirname, '..');
 const GAMES = {
   link: ['SSDLink', 'lk'], word: ['SSDWord', 'wd'], poker: ['SSDPoker', 'pk'], wall: ['SSDWall', 'wl'],
-  omok: ['SSDOmok', 'om'], cube: ['SSDCube', 'cb'], rect: ['SSDRect', 'rt']
+  omok: ['SSDOmok', 'om'], cube: ['SSDCube', 'cb'], rect: ['SSDRect', 'rt'], roulette: ['SSDRoulette', 'rr']
 };
 const MIN = 60000;
 let pass = 0, fail = 0;
@@ -165,17 +165,17 @@ function device(w, game, name, store, hash) {
 async function reload(w, game, old) {
   old.shut();
   const d = device(w, game, old.name, old.ss, old.hash());
-  d.g.__wdDeal = old.g.__wdDeal;
+  ['__wdDeal', '__rrSeed', '__rrLimitMs', '__rrStepMs'].forEach(k => { d.g[k] = old.g[k]; });
   if (!(d.hash() && d.mod.fromHash())) d.mod.boot();
   await w.run(1500);
   return d;
 }
 
-const NAMES = ['가나', '다라', '마바', '사아'];
+const NAMES = ['가나', '다라', '마바', '사아', '자차', '카타'];
 const DEALS = [['바다', '하늘', '사랑', '김치', '시계'], ['학교', '의사', '겨울', '우산', '나무'], ['거울', '약속', '자동차', '고양이', '커피']];
 const OPTS = {
   link: { lim: 3, bn: 7, nb: 4, sh: 'sq' }, word: { lim: 3 }, poker: { rounds: 3, memSec: 15 }, wall: { lim: 1 }, omok: { lim: 1 },
-  cube: { rounds: 3, diff: 'easy' }, rect: { rounds: 3, diff: 'easy' }
+  cube: { rounds: 3, diff: 'easy' }, rect: { rounds: 3, diff: 'easy' }, roulette: { lim: 60, diff: 'normal' }
 };
 async function lobby(game, n, opt, seed) {
   const w = new World(seed), ds = NAMES.slice(0, n).map(s => device(w, game, s));
@@ -249,7 +249,7 @@ async function common(game) {
   ok(t + '방장이 다른 앱에 가 있어도 비밀번호가 필요하다는 안내가 그대로다', locked.lists === 0 && /비밀번호가 필요한 방/.test(locked.text()), locked.see().phase + ' ' + locked.text());
   ds[0].wake(); await w.run(15000);
   locked.click(game === 'wall' || game === 'omok' ? 'watch' : 'towatch'); await w.run(4000);
-  ok(t + '비밀번호가 없어도 구경할 수 있다', /^#[xmqkzyt]-/.test(locked.hash()) && !/full|오류/.test(locked.see().phase) && !/비밀번호가 필요한 방/.test(locked.text()) && noErr([ds[0], locked]), locked.hash() + ' ' + locked.see().phase + ' ' + errOf([ds[0], locked]));
+  ok(t + '비밀번호가 없어도 구경할 수 있다', /^#[xmqkzyte]-/.test(locked.hash()) && !/full|오류/.test(locked.see().phase) && !/비밀번호가 필요한 방/.test(locked.text()) && noErr([ds[0], locked]), locked.hash() + ' ' + locked.see().phase + ' ' + errOf([ds[0], locked]));
 }
 
 /* 둘이 하는 판: 한쪽이 3분 넘게 끊겼다 돌아와도 이긴 사람은 한 명이고 두 화면이 같다 */
@@ -463,6 +463,20 @@ T.wall = async () => {
   ok('wall 3인: 남은 두 사람이 끝까지 두고 결과가 같다', rest[0].see().phase === 'end' && rest[0].see().winners.join() === rest[1].see().winners.join(), rest.map(d => d.see().phase + d.see().winners));
   ok('wall 3인: 나간 사람은 승자가 되지 않는다', rest[0].see().winners.length > 0 && !rest[0].see().winners.includes(q), rest[0].see().winners + ' / 나간 자리 ' + q);
   ok('wall: 오류가 없다', noErr(ds), errOf(ds));
+
+  // 3인: 자기 차례에 3분 넘게 잠들어 빠진 사람이 깨어나 나가도, 남은 두 사람이 이어 둔 판은 되감기지 않는다
+  for (const wait of [30, 250]) {
+    const { w, ds } = await play('wall', 3, {}, 5), [a, b, c] = ds, at = d => d.see().phase + d.see().turn + ':' + walls(d);
+    fast(ds);
+    for (let i = 0; i < 300 && a.see().turn < 9; i++) await w.run(200);
+    ds.forEach(d => { d.g.__wlLimitMs = 60000; });
+    for (let i = 0; i < 400 && a.see().mover !== 1; i++) await w.run(1000);
+    b.sleep(); await w.run(5 * MIN);
+    const turn = a.see().turn, lost = JSON.stringify(a.sent().lost);
+    b.wake(); await w.run(wait);
+    b.mod.leave(); await w.run(2500);
+    ok('wall 3인: 잠들어 빠진 사람이 깨어나 ' + wait + 'ms 뒤 나가도 되감기지 않는다', lost !== '{}' && JSON.stringify(a.sent().lost) === lost && a.see().turn >= turn && at(a) === at(c) && noErr(ds), turn + ' → ' + at(a) + ' ' + at(c) + ' ' + errOf(ds));
+  }
 };
 
 T.omok = async () => {
@@ -556,11 +570,286 @@ for (const game of ['cube', 'rect']) T[game] = async () => {
   }
 };
 
+T.roulette = async () => {
+  const set = (ds, o) => ds.forEach(d => Object.assign(d.g, o));
+  const LONG = { __rrLimitMs: 60 * MIN, __rrStepMs: 1 };
+  const strip = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const log = d => strip(/<div class="rrlog"[^>]*>.*?<\/table>/.exec(d.painted.board)[0]);   // 기록표. 못 찾으면 멈춘다
+  const say = d => strip((/<p class="rrsay">.*?<\/p>/.exec(d.painted.board) || [''])[0]);
+  const at = d => { const p = d.see(); return p.phase + ' ' + p.turn + ' ' + JSON.stringify(p.score); };
+  const same = ds => ds.every(d => at(d) === at(ds[0]) && (ds[0].see().phase !== 'end' || log(d) === log(ds[0])));
+  const mine = d => { const p = d.see(); return p.phase === 'play' && p.mover >= 0 && p.mover === p.me && !p.left[p.me]; };
+  const move = (d, k, v) => { d.click('kind', { k }); d.click('opt', { v: String(v) }); d.click('ok'); };
+  const rec = d => JSON.stringify(d.sent().rec);
+  // 누군가의 차례가 될 때까지 기다린다
+  const turnOf = async (w, ds) => { for (let i = 0; i < 400; i++) { const d = ds.find(mine); if (d || ds[0].see().phase === 'end') return d; await w.run(250); } };
+  const until = async (w, ds, f, k, v) => { for (let i = 0; i < 120; i++) { const d = await turnOf(w, ds); if (!d || f(d)) return d; move(d, k || 'o', v || 0); await w.run(500); } };
+  const toEnd = async (w, ds) => { set(ds, { __rrLimitMs: 150 }); for (let i = 0; i < 300 && ds.some(d => d.see().phase !== 'end'); i++) await w.run(1000); await w.run(3000); };
+  const open = async (n, seed, o) => { const r = await play('roulette', n, {}, seed); set(r.ds, o || LONG); await r.w.run(4000); return r; };
+  const outs = d => (d.res ? (d.res.list.match(/<b>나감<\/b>/g) || []).length : -1);
+  const prefix = (d, n) => d.see().phase === 'end' ? JSON.stringify(cells(d).slice(0, n)) : '';
+  // 끝난 판의 기록표를 차례 순서로 편다
+  const cells = d => [...d.painted.board.matchAll(/<tr><th scope="row">(\d+)<\/th>(.*?)<\/tr>/g)].reverse().flatMap(m => {
+    const td = [...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(x => strip(x[1])), r = m[1] - 1;
+    return [0, 1, 2, 3, 4, 5].map(i => td[(r + i) % 6]);
+  });
+
+  // 6명 모두 시작한다(2명은 공통 검사가 본다)
+  {
+    const { w, ds } = await open(6, 3);
+    ok('roulette 6인: 모두 같은 판에서 시작하고 자리가 서로 다르다', same(ds) && ds.every(d => d.see().phase === 'play' && d.see().n === 6) && new Set(ds.map(d => d.see().mySeat)).size === 6, ds.map(at));
+    await toEnd(w, ds);
+    ok('roulette 6인: AI 없이 끝까지 가고 두 명만 진다', same(ds) && ds.map(d => d.outcome()).sort().join() === 'lose,lose,win,win,win,win' && noErr(ds), ds.map(d => at(d) + d.outcome()) + errOf(ds));
+  }
+
+  // 한 명이 나가면 AI가 잇고, 관전까지 같은 판을 본다
+  {
+    const { w, ds } = await open(3), s = await watcher(w, 'roulette'), [a, b, c] = ds;
+    set([s], LONG);
+    await until(w, ds, d => d === b && a.see().turn > 8);
+    const t = a.see().turn;
+    b.mod.leave(); await w.run(2500);
+    ok('roulette 3인: 한 명이 나가면 그 차례부터 AI가 둔다', a.see().turn > t && a.see().left.filter(Boolean).length === 1 && at(a) === at(c), [t, at(a), at(c)]);
+    ok('roulette 3인: 나간 뒤에도 관전 화면이 같은 판을 본다', at(s) === at(a), [at(s), at(a)]);
+    await toEnd(w, [a, c]); await w.run(5000);
+    ok('roulette 3인: 남은 사람과 관전이 같은 기록으로 끝난다', a.see().phase === 'end' && same([a, c, s]), [a, c, s].map(at));
+    ok('roulette 3인: 나간 사람은 맨 아래 "나감"이다', outs(a) === 1 && outs(c) === 1 && /<b>나감<\/b>(?!.*<li)/.test(a.res.list), a.res && a.res.list);
+    ok('roulette 3인: 관전 화면에는 결과 팝업·전적이 없다', !s.res && noErr([...ds, s]), errOf([...ds, s]));
+  }
+
+  // 3분 넘게 잠들었거나 끊긴 사람이 돌아와 바로 나가도, 이미 지나간 수가 바뀌지 않는다
+  for (const [how, back, wait] of [['sleep', 'wake', 30], ['sleep', 'wake', 250], ['lose', 'regain', 300], ['lose', 'regain', 4200]]) {
+    const { w, ds } = await open(3, 5), [a, b, c] = ds, t = 'roulette 3인: ' + (how === 'sleep' ? '잠들었다' : '끊겼다') + ' 돌아와 ' + wait + 'ms 뒤 나가도 ';
+    await until(w, ds, d => d === b && a.see().turn > 8);
+    set([b], { __rrLimitMs: 60000 });
+    b[how](); await w.run(4 * MIN);
+    await until(w, [a, c], d => d.see().turn > 26);
+    const lost = () => JSON.stringify(a.sent().lost), before = lost(), turn = a.see().turn;
+    b[back](); await w.run(wait);
+    b.mod.leave(); await w.run(6000);
+    ok(t + '이미 둔 수가 바뀌지 않는다', before !== '{}' && lost() === before && JSON.stringify(c.sent().lost) === before && a.see().turn >= turn, before + ' → ' + lost());
+    await toEnd(w, [a, c]);
+    ok(t + '남은 두 화면이 같다', a.see().phase === 'end' && same([a, c]) && noErr(ds), [at(a), at(c), errOf(ds)]);
+  }
+
+  // 마지막 수를 한 기기만 받은 채로 사라져도 하나로 모인다
+  {
+    const { w, ds } = await open(3, 9), s = await watcher(w, 'roulette'), [a, b, c] = ds;
+    set([s], LONG);
+    await until(w, ds, d => d === b && a.see().turn > 6);
+    a.lose(); await w.run(300);
+    move(b, 'r', 1); await w.run(300);
+    const v = JSON.parse(rec(b)).v;
+    b.shut(); await w.run(5000);
+    a.regain(); await w.run(4 * MIN);
+    const got = d => Object.values(d.sent().lost).map(r => r.v).join();
+    ok('roulette 3인: 기기마다 다르게 받은 마지막 기록이 큰 쪽으로 모인다', got(a) === String(v) && got(c) === String(v) && at(a) === at(c), [v, got(a), got(c), at(a), at(c)]);
+    await toEnd(w, [a, c]); await w.run(5000);
+    ok('roulette 3인: 모인 뒤 끝까지 같은 판이다', a.see().phase === 'end' && same([a, c, s]) && noErr([a, c, s]), [a, c, s].map(at) + errOf([a, c, s]));
+  }
+
+  // 빠진 사람이 돌아오면 공개된 것만 구경하고, 진 것으로 끝난다
+  {
+    const { w, ds } = await open(3, 4), s = await watcher(w, 'roulette'), [a, b, c] = ds;
+    set([s], LONG);
+    await until(w, ds, d => d === b && a.see().turn > 6, 'h');
+    b.lose(); await w.run(4 * MIN);
+    await until(w, [a, c], d => d.see().turn > 20, 'h');
+    b.regain(); await w.run(9000);
+    ok('roulette 3인: 빠졌다 돌아온 사람은 구경만 한다', /이번 판에서 빠졌어요/.test(b.text()) && !mine(b) && at(b) === at(a), at(b) + ' ' + at(a) + ' ' + b.text().slice(0, 60));
+    ok('roulette 3인: 빠진 사람은 관전과 같은 기록만 본다', log(b) === log(s) && !/몰래|조작 \d|패스 /.test(log(b).replace(/비공개 조사·조작·패스는/, '')), log(b));
+    await toEnd(w, [a, c]); await w.run(5000);
+    ok('roulette 3인: 빠진 사람의 결과는 "나감"이고 진 것이다', b.see().phase === 'end' && b.outcome() === 'lose' && outs(b) === 1 && same([a, b, c, s]), b.outcome() + ' ' + [a, b, c, s].map(at));
+    ok('roulette 3인: 구경한 뒤에도 오류가 없다', noErr([...ds, s]), errOf([...ds, s]));
+  }
+
+  // 방장이 탭을 닫아도 남은 한 명이 끝까지 간다
+  {
+    const { w, ds: [a, b] } = await open(2, 6);
+    await until(w, [a, b], d => d === a && a.see().turn > 6);
+    a.shut(); await w.run(2 * MIN);
+    ok('roulette 2인: 3분이 되기 전에는 끊긴 사람을 기다린다', b.see().mover === 0 && !b.see().left[0], at(b));
+    await w.run(1.5 * MIN);
+    ok('roulette 2인: 방장이 사라져도 이기지 않고 판이 이어진다', b.see().phase === 'play' && b.see().left[0] && b.outcome() === '', at(b));
+    await toEnd(w, [b]);
+    ok('roulette 2인: 남은 한 명이 끝까지 가고 방장은 "나감"이다', b.see().phase === 'end' && outs(b) === 1 && /win|lose/.test(b.outcome()) && noErr([b]), at(b) + errOf([b]));
+  }
+
+  // 둘이 서로 다른 때에 끊겨도 남은 기기와 관전이 같은 판으로 끝난다
+  {
+    const { w, ds } = await open(4, 11), s = await watcher(w, 'roulette'), [a, b, c, d4] = ds;
+    set([s], LONG);
+    await until(w, ds, d => d === b && a.see().turn > 6);
+    b.shut(); await w.run(1.5 * MIN); c.lose(); await w.run(2 * MIN);
+    ok('roulette 4인: 먼저 끊긴 사람만 빠진다', a.see().left.join() === 'false,true,false,false' && d4.see().left.join() === a.see().left.join(), [a.see().left, d4.see().left]);
+    await until(w, [a, d4], () => a.see().mover === 2); await w.run(2.5 * MIN);
+    ok('roulette 4인: 나중에 끊긴 사람도 빠진다', a.see().left.join() === 'false,true,true,false', a.see().left);
+    await toEnd(w, [a, d4]); await w.run(5000);
+    ok('roulette 4인: 둘이 끊겨도 남은 기기와 관전이 같은 판으로 끝난다', a.see().phase === 'end' && same([a, d4, s]) && outs(a) === 2 && noErr([a, d4, s]), [a, d4, s].map(at) + errOf([a, d4, s]));
+  }
+
+  // 숨은 정보: 비공개 조사 · 적립 · 맞바꿈 · 다른 양의 조작 가운데 무엇을 해도 남의 화면은 글자 하나 다르지 않다
+  {
+    const shot = async (k, v) => {
+      const { w, ds } = await open(3, 8), s = await watcher(w, 'roulette'); set([s], LONG);
+      const d = await until(w, ds, () => ds[0].see().turn > 9);
+      s.says.length = 0; ds.forEach(x => { x.says.length = 0; });
+      move(d, k, v); if (d.painted.board.includes('적립금 6이 찼어요')) { d.click('opt', { v: '2' }); d.click('ok'); }
+      await w.run(1500);
+      const o = [s, ...ds.filter(x => x !== d)];
+      return { out: JSON.stringify(o.map(x => [x.painted, x.says, Object.assign(x.see(), { need: 0 })])), own: log(d), spec: log(s), err: errOf([...ds, s]) };
+    };
+    const r = [await shot('h', 0), await shot('t', 1), await shot('t', 2), await shot('t', 3)];
+    ok('roulette: 비공개 행동을 무엇으로 하든 남과 관전 화면이 똑같다', r.every(x => x.out === r[0].out && !x.err) && new Set(r.map(x => x.own)).size > 2, r.map(x => x.spec));
+    ok('roulette: 관전 화면에 비공개 행동의 종류가 없다', r.every(x => !/몰래|교체|쌓음|패스 /.test(x.spec.replace(/비공개 조사·조작·패스는/, ''))), r[1].spec);
+  }
+
+  // 크레딧이 바닥난 사람이 넘어가는 것도 비공개 행동으로만 보인다. 시계도 켜져 있다
+  {
+    const { w, ds } = await open(2, 12), s = await watcher(w, 'roulette'); set([s], LONG);
+    const [a, b] = ds, credit = d => +/내 크레딧 (\d+)/.exec(d.text())[1];
+    for (let i = 0; i < 30 && credit(a) > 0; i++) { const d = await turnOf(w, ds); if (!d) break; if (d === a) move(a, credit(a) >= 4 ? 'r' : 'o', credit(a) >= 4 ? 2 : 0); else move(b, 'o', 0); await w.run(400); }
+    // 넘어가는 순간을 보려고 원래 속도로 돌린다
+    set([a, b, s], { __rrStepMs: 0 }); s.says.length = b.says.length = a.says.length = 0;
+    const seat = a.see().mySeat + 1; let clocks = 0;
+    for (let i = 0; i < 400 && a.see().phase === 'play' && !a.says.some(x => /크레딧이 없어/.test(x)); i++) { const d = [b].find(mine); if (d) move(d, 'o', 0); await w.run(200); }
+    for (let i = 0; i < 40 && s.see().phase === 'play' && !s.says.some(x => x.includes(seat + '번 ')); i++) { if (s.see().seat === a.see().mySeat && JSON.parse(b.ss['ssd-rr']).gKey) clocks++; await w.run(200); }
+    const seen = [...s.says, ...b.says].filter(x => x.includes(seat + '번 '));
+    ok('roulette: 바닥난 사람이 넘어가도 남에게는 비공개 행동으로 보인다', a.says.some(x => /크레딧이 없어/.test(x)) && seen.length > 0 && seen.every(x => /비공개 행동/.test(x)) && !/패스 /.test(log(s).replace(/·패스는/, '')), a.says.slice(-1) + ' / ' + seen + ' / ' + at(a));
+    ok('roulette: 바닥난 사람의 차례에도 남의 화면에 시계가 간다', clocks > 0, clocks);
+    ok('roulette: 바닥난 뒤에도 오류가 없다', noErr([a, b, s]), errOf([a, b, s]));
+  }
+
+  // 6이 찬 뒤 새로고침해도 다른 행동으로 바꿀 수 없다. 맞바꿀 칸만 고르고, 시간이 끝나면 저절로 고른다
+  for (const auto of [false, true]) {
+    const { w, ds } = await open(2, 13), t = 'roulette: 6이 찬 뒤 ' + (auto ? '시간이 끝나면 ' : '새로고침해도 ');
+    const full = d => d.painted.board.includes('적립금 6이 찼어요!');
+    let d = null;
+    for (let i = 0; i < 30; i++) { d = await turnOf(w, ds); if (!d) break; move(d, 't', 3); if (full(d)) break; await w.run(500); }
+    const other = ds.find(x => x !== d), i = ds.indexOf(d), turn = other.see().turn, was = rec(d);
+    const r = ds[i] = await reload(w, 'roulette', d);
+    r.click('kind', { k: 'r' }); r.click('opt', { v: '1' }); await w.run(300);
+    if (!auto) {
+      ok(t + '맞바꿀 칸 고르기가 그대로다', full(r) && mine(r) && rec(r) === was && other.see().turn === turn, r.text().slice(0, 200));
+      r.click('opt', { v: '4' }); r.click('ok');
+    } else r.g.__rrLimitMs = 1000;
+    await w.run(1500);
+    r.g.__rrLimitMs = 60 * MIN;
+    const m = JSON.parse(rec(r)).m[turn] || [];
+    ok(t + (auto ? '맞바꿀 칸을 저절로 고른다' : '고른 칸으로 조작이 끝난다'), m[0] === 't' && m[1] === 3 && (auto ? m.length === 3 : m[2] === 4) && other.see().turn > turn && noErr([r, other]), JSON.stringify(m) + errOf([r, other]));
+  }
+
+  // 새로고침한 사람과 늦게 온 관전은 곧바로 지금 판을 본다(보여 주는 속도는 원래대로). 내 시간은 이어진다
+  {
+    const { w, ds } = await open(4, 14), [a, b, c] = ds;
+    // 방장은 아직 한 번도 두지 않은 때
+    const early = await until(w, ds, d => d === a);
+    set(ds, { __rrStepMs: 0, __rrLimitMs: 60000 });
+    const s0 = await watcher(w, 'roulette');
+    ok('roulette: 방장이 아직 안 뒀어도 늦게 온 관전이 바로 지금 판을 본다', !!early && a.see().turn > 0 && at(s0) === at(a), [at(s0), at(a)]);
+    set(ds, LONG);
+    await until(w, ds, d => d === c && a.see().turn > 20);
+    set(ds, { __rrStepMs: 0, __rrLimitMs: 60000 }); await w.run(20000);
+    const gAt = JSON.parse(c.ss['ssd-rr']).gAt, c2 = await reload(w, 'roulette', c), s = await watcher(w, 'roulette');
+    ok('roulette: 새로고침한 사람이 바로 지금 판을 본다', at(c2) === at(a) && mine(c2), [at(c2), at(a)]);
+    ok('roulette: 새로고침해도 내 차례 시간이 이어진다', JSON.parse(c2.ss['ssd-rr']).gAt === gAt, [gAt, JSON.parse(c2.ss['ssd-rr']).gAt]);
+    ok('roulette: 늦게 온 관전이 바로 지금 판을 본다', at(s) === at(a), [at(s), at(a)]);
+    // 나간 사람이 있는 판에 늦게 온 관전
+    set([a, b, c2, ds[3]], LONG);
+    b.mod.leave(); await w.run(3000);
+    await until(w, [a, c2, ds[3]], d => d === a && a.see().turn > 36);
+    set([a, c2, ds[3]], { __rrStepMs: 0 });
+    const s2 = await watcher(w, 'roulette');
+    ok('roulette: 나간 사람이 있어도 늦게 온 관전이 바로 지금 판을 본다', a.see().phase === 'play' && at(s2) === at(a), [at(s2), at(a)]);
+    ok('roulette: 늦게 온 뒤에도 오류가 없다', noErr([a, b, c2, s, s0, s2]), errOf([a, b, c2, s, s0, s2]));
+  }
+
+  // 자리에 앉지 않은 사람이 진행 중인 방에 들어와도, 두던 사람 화면이 AI의 수를 건너뛰지 않는다
+  {
+    const go = async stranger => {
+      const { w, ds } = await open(2, 21), [a] = ds, { seatOf } = a.mod.rules, seats = ds.map(d => d.see().mySeat);
+      const d = await until(w, ds, () => [1, 2, 3, 4].every(i => !seats.includes(seatOf(a.see().turn + i))));
+      const t = a.see().turn;
+      set(ds, { __rrStepMs: 0 }); move(d, 'o', 0);
+      if (stranger) device(w, 'roulette', '낯선').mod.start('B', 'abcd', {});
+      await w.run(2700);
+      return [t, ...ds.map(x => x.see().turn)].join();
+    };
+    const alone = await go(false), joined = await go(true);
+    ok('roulette: 낯선 사람이 들어와도 AI의 수를 한 걸음씩 그대로 보여 준다', alone === joined && +alone.split(',')[1] < +alone.split(',')[0] + 4, alone + ' / ' + joined);
+  }
+
+  // 새 게임: 모두 새 판으로 넘어가고 나간 사람은 없다
+  {
+    const { w, ds } = await open(3, 15), s = await watcher(w, 'roulette'), [a, b, c] = ds; set([s], LONG);
+    await until(w, ds, d => d === c);
+    b.mod.leave(); await w.run(2500);
+    await toEnd(w, [a, c]); await w.run(5000);
+    const seed = a.sent().seed;
+    a.click('again'); await w.run(1500);
+    ok('roulette 새 게임: 나간 사람은 새 대기실에 없다', a.see().phase === 'lobby' && !a.text().includes(NAMES[1]) && !c.text().includes(NAMES[1]), a.text());
+    a.click('go'); set([a, c, s], LONG); await w.run(3000);
+    ok('roulette 새 게임: 모든 기기가 같은 새 판을 본다', [a, c, s].every(d => d.see().phase === 'play' && d.see().n === 2 && !d.see().left.some(Boolean) && at(d) === at(a)) && a.sent().seed !== seed && !a.text().includes(NAMES[1]) && noErr([a, c, s]), [a, c, s].map(at) + errOf([a, c, s]));
+  }
+
+  // 먼저 다 본 사람이 결과를 보고 나가도, 아직 보고 있는 사람 화면에서 "나감"이 되지 않는다
+  {
+    const { w, ds } = await open(2, 16), [a, b] = ds;
+    set([a], { __rrStepMs: 1500 }); set([b], { __rrStepMs: 1 });
+    for (let i = 0; i < 900 && b.see().phase !== 'end'; i++) { const d = ds.find(mine); if (d) move(d, 'r', 1), move(d, 'o', 0); await w.run(500); }
+    const early = a.see().phase, res = b.outcome();
+    b.mod.leave(); await w.run(2 * MIN);
+    ok('roulette 2인: 먼저 결과를 보고 나간 사람은 "나감"이 아니다', b.sent && early !== 'end' && /win|lose/.test(res) && a.see().phase === 'end' && outs(a) === 0, early + ' ' + at(a) + ' ' + outs(a));
+    const s = await watcher(w, 'roulette');
+    ok('roulette 2인: 그 뒤에 온 관전도 같은 결과를 본다', same([a, s]) && noErr([a, s]), [at(a), at(s), errOf([a, s])]);
+  }
+
+  // 격발을 보는 중에는 승패가 이미 정해져 있다. 그때 나간 사람은 "나감"이 아니고, 먼저 본 사람과 나중에 본 사람의 결과가 같다
+  {
+    const { w, ds } = await open(3, 17), [a, b, c] = ds;
+    set([a], { __rrStepMs: 1500 }); set([b], { __rrStepMs: 700 });
+    for (let i = 0; i < 900 && b.see().phase !== 'fire'; i++) { const d = ds.find(mine); if (d) move(d, 'r', 1), move(d, 'o', 0); await w.run(200); }
+    await w.run(1500);
+    const was = [a, b, c].map(d => d.see().phase);
+    b.mod.leave(); await w.run(MIN);
+    const list = d => (d.res ? strip(d.res.list) : '');
+    ok('roulette 3인: 격발 중에 나간 사람도 모두에게 같은 결과로 남는다', was[1] === 'fire' && was[2] === 'end' && a.see().phase === 'end' && outs(a) === 0 && outs(c) === 0 && same([a, c]) && noErr([a, c]), was + ' ' + list(a) + ' / ' + list(c));
+  }
+
+  // 잠든 사이 판이 끝나고 다른 사람이 나갔어도, 깨어난 사람이 같은 결과를 본다
+  {
+    const { w, ds } = await open(3, 18), [a, b, c] = ds;
+    const credit = () => +/내 크레딧 (\d+)/.exec(c.text())[1];
+    for (let i = 0; i < 90 && credit() > 0; i++) { const d = await turnOf(w, ds); if (!d) break; if (d === c && credit() >= 4) move(d, 'r', 2); else move(d, 'o', 0); await w.run(400); }
+    c.sleep();
+    for (let i = 0; i < 90 && a.see().phase !== 'end' && !a.see().left[2]; i++) { const d = await turnOf(w, [a, b]); if (d) move(d, 'o', 0); await w.run(400); }
+    const early = a.see().phase, left = a.see().left[2];
+    b.mod.leave(); await w.run(5000);
+    c.wake(); await w.run(4 * MIN);
+    ok('roulette 3인: 잠든 사이 끝난 판도 깨어나면 같은 결과다', early === 'end' && !left && same([a, c]) && outs(c) === 0 && noErr(ds), [early, left, at(a), at(c), errOf(ds)]);
+  }
+
+  // 잠시 멈춤: 멈춘 동안 판이 나아가지 않고, 다시 시작하면 바로 이어진다
+  {
+    const { w, ds } = await open(2, 17), [a, b] = ds;
+    await until(w, ds, d => d === a && a.see().turn > 3);
+    set(ds, { __rrStepMs: 5000 });
+    // 사람 차례가 아닌 때(AI가 둘 때)를 찾아 멈춘다
+    for (let i = 0; i < 40; i++) { const d = ds.find(mine); if (!d) break; move(d, 'o', 0); await w.run(300); }
+    const t = ds.map(d => d.see().turn); let on = true;
+    ds.forEach(d => { d.g.SSDUX.isPaused = () => on; });
+    b.lose(); await w.run(20000); b.regain(); await w.run(30000);
+    ok('roulette 잠시 멈춤: 멈춘 동안 AI가 두지 않는다', ds.every((d, i) => d.see().turn === t[i] && d.see().mover < 0), [t, ds.map(at)]);
+    on = false; ds.forEach(d => d.mod.shiftTime(50000)); await w.run(6000);
+    ok('roulette 잠시 멈춤: 다시 시작하면 바로 이어진다', ds.every((d, i) => d.see().turn > t[i]) && noErr(ds), [t, ds.map(at)] + errOf(ds));
+  }
+};
+
 /* 재대국: 시간 초과만으로 끝난 판과 누가 나간 판 뒤에 방장이 새 게임을 열면 모든 화면이 같은 새 판으로 넘어간다 */
 async function rematch(game) {
   const n = game === 'link' || game === 'omok' ? 2 : 3, t = game + ' 재대국: ';
   const { w, ds } = await play(game, n), s = await watcher(w, game), last = ds[n - 1], all = [...ds, s];
-  const quick = { __pkMemMs: 300, __pkPickMs: 300, __wdPickMs: 900, __wdHintMs: 900, __wdGuessMs: 900, __wlLimitMs: 150, __omLimitMs: 300, __ssdLimitMs: 900, __ssdProofMs: 900 };
+  const quick = { __pkMemMs: 300, __pkPickMs: 300, __wdPickMs: 900, __wdHintMs: 900, __wdGuessMs: 900, __wlLimitMs: 150, __omLimitMs: 300, __ssdLimitMs: 900, __ssdProofMs: 900, __rrLimitMs: 150, __rrStepMs: 1 };
   const phases = () => all.map(d => d.see().phase) + ' ' + (errOf(all) || '');
   const finish = async devs => {
     all.forEach(d => Object.assign(d.g, quick));
@@ -603,10 +892,10 @@ async function rematch(game) {
 
 /* 판에서 빠져 구경하는 사람과 관전 화면: 남은 사람이 말없이 사라져도 끝없이 기다리지 않고, 다시 보이면 이어서 구경한다 */
 async function onlooker(game) {
-  if (!/poker|wall|cube|rect/.test(game)) return;
+  if (!/poker|wall|cube|rect|roulette/.test(game)) return;
   const t = game + ' 3인, 빠져서 구경하는 사람: ', { w, ds } = await play(game, 3), s = await watcher(w, game), [a, b, c] = ds;
   // 큐브·네모는 라운드 시간만으로도 판이 끝나므로 길게 잡아 둔다
-  [...ds, s].forEach(d => Object.assign(d.g, { __cbTimeMs: 60 * MIN, __rtTimeMs: 60 * MIN, __pkPickMs: 60 * MIN, __wlLimitMs: 60 * MIN }));
+  [...ds, s].forEach(d => Object.assign(d.g, { __cbTimeMs: 60 * MIN, __rtTimeMs: 60 * MIN, __pkPickMs: 60 * MIN, __wlLimitMs: 60 * MIN, __rrLimitMs: 60 * MIN, __rrStepMs: 1 }));
   c.lose(); await w.run(4 * MIN); c.regain(); await w.run(9000);
   const playing = d => !/end|lobby|wait|full|오류/.test(d.see().phase);
   ok(t + '남은 두 사람의 판을 본다', [a, b, c, s].every(playing), [a, b, c, s].map(d => d.see().phase));
@@ -648,6 +937,7 @@ async function stale(game) {
   }
   const { w, ds: [a0, b] } = await lobby(game, 2);
   w.kept = {};
+  a0.g.__rrLimitMs = b.g.__rrLimitMs = 60 * MIN;   // 기본 60초면 끊긴 사이 자동으로 둔 수로 판이 바뀐다
   a0.click(game === 'cube' || game === 'rect' ? 'start' : 'go');
   await w.run(5000);
   b.shut(); await w.run(4 * MIN);

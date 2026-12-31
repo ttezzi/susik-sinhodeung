@@ -114,10 +114,10 @@ function ok(name, cond, detail) {
   await setVal(S, '#homeName', '혼자'); await S.focus('#homeName'); await S.keyboard.press('Enter');
   await S.waitForSelector('.list', { timeout: 20000 });
   await until(S, '.list', /방 만들기/);
-  ok('게임 아이디를 적으면 빠른 시작과 "방 만들기"가 나온다', (await S.$$('[data-qai]')).length === 8 && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));
+  ok('게임 아이디를 적으면 빠른 시작과 "방 만들기"가 나온다', (await S.$$('[data-qai]')).length === 9 && /혼자 님/.test(await txt(S, '.list')) && !!(await S.$('[data-act="lmake"]')));
   await click(S, '[data-act="lmake"]');
   await S.waitForSelector('[data-mkgame="math"]', { timeout: 20000 });
-  ok('방 만들기 첫 화면에서 8개 게임을 고를 수 있다', (await S.$$eval('[data-mkgame]', cs => cs.map(c => c.dataset.mkgame).join('|'))) === 'math|link|word|poker|wall|omok|cube|rect');
+  ok('방 만들기 첫 화면에서 9개 게임을 고를 수 있다', (await S.$$eval('[data-mkgame]', cs => cs.map(c => c.dataset.mkgame).join('|'))) === 'math|link|word|poker|wall|omok|cube|rect|roulette');
   await click(S, '[data-mkgame="math"]');
   await S.waitForSelector('[data-act="mkgo"]', { timeout: 20000 });
   await click(S, '[data-mk="kind"][data-v="race"]');

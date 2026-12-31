@@ -62,7 +62,7 @@ function checkTimerWarning() {
   t(null);g('test',.1,7000);
   const match=(name,needle)=>fs.readFileSync(path.join(root,name),'utf8').includes(needle);
   return alerts.length===11&&top.hidden&&!top.innerHTML&&!classes.size&&!bodyClasses.size
-    && ['link','word','poker','wall','omok','cube','rect'].every((g,i)=>match(g+'.js',"id: '"+['lk','wd','pk','wl','om','cb','rt'][i]+"Gauge', clock:"))
+    && ['link','word','poker','wall','omok','cube','rect','roulette'].every((g,i)=>match(g+'.js',"id: '"+['lk','wd','pk','wl','om','cb','rt','rr'][i]+"Gauge', clock:"))
     && html.includes('@media (prefers-reduced-motion:reduce)')&&html.includes('@keyframes tg-page-pulse');
 }
 ok('공통 타이머: 20초 게이지, 10초부터 매초 경고음과 상단바·배경 점멸, 일시정지 및 해제',checkTimerWarning());
@@ -107,7 +107,7 @@ ok('index.html 인라인 스크립트 추출 및 문법 검사', (() => {
   try { new Function(scriptMatch[1]); return true; } catch (e) { console.error(e); return false; }
 })());
 
-for (const f of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js', 'cube.js', 'rect.js']) {
+for (const f of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js', 'omok.js', 'cube.js', 'rect.js', 'roulette.js']) {
   const full = path.join(root, f);
   const exists = fs.existsSync(full);
   let synOk = false;
@@ -118,11 +118,11 @@ for (const f of ['net.js', 'ux.js', 'link.js', 'word.js', 'poker.js', 'wall.js',
   ok(`${f} 파일 존재 · JS 문법 · 캐시 버전 쿼리 확인`, exists && synOk && !!tagMatch, tagMatch ? 'v=' + tagMatch[1] : '버전 쿼리 없음');
 }
 
-const versions = [...html.matchAll(/<script\s+src="(?:net|ux|link|word|poker|wall|omok|cube|rect)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
-ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 9 && new Set(versions).size === 1, versions[0] || '');
+const versions = [...html.matchAll(/<script\s+src="(?:net|ux|link|word|poker|wall|omok|cube|rect|roulette)\.js\?v=([^"]+)"><\/script>/g)].map(m => m[1]);
+ok('모든 로컬 스크립트의 캐시 버전이 동일하다', versions.length === 10 && new Set(versions).size === 1, versions[0] || '');
 ok('하단 update 시각은 스크립트 버전과 일치한다', html.includes('>update ' + versions[0] + '</time>'));
-ok('게임규칙은 처음에 접혀 있고 8종 탭과 기억포커 족보가 있다', html.includes('id="ruleToggle" aria-expanded="false"')
-  && (html.match(/class="rtab" role="tab"/g)||[]).length === 8 && html.includes('class="poker-ranks"'));
+ok('게임규칙은 처음에 접혀 있고 9종 탭과 기억포커 족보가 있다', html.includes('id="ruleToggle" aria-expanded="false"')
+  && (html.match(/class="rtab" role="tab"/g)||[]).length === 9 && html.includes('class="poker-ranks"'));
 
 ok('상단 고정 시간 게이지(#topGauge) 요소가 존재한다', /<div class="topgauge" id="topGauge" hidden><\/div>/.test(html));
 const manifestObj = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
@@ -130,20 +130,22 @@ const uxSrc0 = fs.readFileSync(path.join(root, 'ux.js'), 'utf8');
 const omokSrc0 = fs.readFileSync(path.join(root, 'omok.js'), 'utf8');
 const cubeSrc0 = fs.readFileSync(path.join(root, 'cube.js'), 'utf8');
 const rectSrc0 = fs.readFileSync(path.join(root, 'rect.js'), 'utf8');
-ok('8종 게임 URL 해시 접두사 충돌이 없고 큐브 세기는 #u/#y를 사용한다',
+const rouletteSrc0 = fs.readFileSync(path.join(root, 'roulette.js'), 'utf8');
+ok('9종 게임 URL 해시 접두사 충돌이 없고 큐브 세기는 #u/#y를 사용한다',
   omokSrc0.includes("'z-' : 'o-'")
   && cubeSrc0.includes("'y-' : 'u-'")
   && cubeSrc0.includes('#([uy])-')
   && !cubeSrc0.includes("'z-'")
   && !cubeSrc0.includes('[uz]')
-  && rectSrc0.includes("'t-' : 's-'"));
-ok('매니페스트·전적 초기화 문구·수식 규칙 안내가 8종 최신 상태와 일치한다',
-  manifestObj.description.includes('8종') && manifestObj.description.includes('히든워드')
-  && manifestObj.description.includes('큐브 세기') && manifestObj.description.includes('네모 세기')
-  && uxSrc0.includes('저장된 8개 게임의') && !html.includes('초록 ✓'));
+  && rectSrc0.includes("'t-' : 's-'")
+  && rouletteSrc0.includes("'e-' : 'd-'") && rouletteSrc0.includes('#([de])-'));
+ok('매니페스트·전적 초기화 문구·수식 규칙 안내가 9종 최신 상태와 일치한다',
+  manifestObj.description.includes('9종') && manifestObj.description.includes('히든워드')
+  && manifestObj.description.includes('큐브 세기') && manifestObj.description.includes('네모 세기') && manifestObj.description.includes('러시안 룰렛')
+  && uxSrc0.includes('저장된 9개 게임의') && !html.includes('초록 ✓'));
 
 console.log('\n=== 2단계: 게임 규칙 단위 검수 ===');
-for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js', 'tests/omok-rules.js', 'tests/cube-rules.js', 'tests/rect-rules.js', 'tests/online-sim.js']) {
+for (const testFile of ['tests/link-rules.js', 'tests/word-rules.js', 'tests/poker-rules.js', 'tests/wall-rules.js', 'tests/omok-rules.js', 'tests/cube-rules.js', 'tests/rect-rules.js', 'tests/roulette-rules.js', 'tests/online-sim.js']) {
   let ran = false, summary = '';
   try {
     const out = execFileSync(process.execPath, [path.join(root, testFile)], { encoding: 'utf8' });
@@ -1086,19 +1088,90 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   rtMockRoom = null;
   ok('네모 세기 온라인 재경기 시 이탈자는 제외되고 2인 미만이면 대기실로 복귀한다', rtActiveKeepOk && rtFallbackLobbyOk);
 
+  // 러시안 룰렛 AI 대전 모듈 로드 및 실전 진행(시작 → 한 수 → 새로고침 복구 → 끝까지)과 숨은 정보 검증
+  let rrClick = null;
+  const origAdd7 = global.document.addEventListener;
+  global.document.addEventListener = (ev, fn) => { if (ev === 'click') rrClick = fn; };
+  delete require.cache[require.resolve(path.join(root, 'roulette.js'))];
+  const SSDRoulette = require(path.join(root, 'roulette.js'));
+  global.document.addEventListener = origAdd7;
+  let rrPaint = null, rrResult = null;
+  const rrShots = [], rrSaid = [];
+  SSDRoulette.init({
+    paint: (who, board, ctrl, info, on, extra, topG) => { rrPaint = { who, board, ctrl, info, topG }; const p = SSDRoulette.peek(); rrShots.push({ who, board, phase: p.phase, shown: p.shown, mySeat: p.mySeat, score: p.score.length }); },
+    say: t => { const p = SSDRoulette.peek(); if (p.phase !== 'end') rrSaid.push(t); },
+    esc: s => String(s),
+    getRoom: async () => null,
+    newCode: () => 'rrcd',
+    setGauge: () => {},
+    dclock: () => '01:00',
+    showList: () => {},
+    askName: () => {},
+    showResult: r => { rrResult = r; },
+    reopenResult: () => {},
+    openMake: () => {},
+    confirmNav: () => {},
+    getMode: () => mode,
+    setMode: m => { mode = m; },
+    myName: () => '검수자',
+    leaveOthers: async () => {}
+  });
+  const fireRr = (a, ds = {}) => rrClick({ target: { closest: () => ({ dataset: Object.assign({ rr: a }, ds), disabled: false }) } });
+  const rrUntil = async (fn, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { if (fn()) return true; await new Promise(r => setTimeout(r, 20)); } return !!fn(); };
+  const rrMyTurn = () => { const p = SSDRoulette.peek(); return p.phase === 'play' && p.mover === p.me; };
+  window.__rrSeed = 7; window.__rrStepMs = 1;
+  await SSDRoulette.startSolo({ diff: 'normal', lim: 30 });
+  ok('러시안 룰렛 AI 대전: 약실 6칸 · 여섯 자리 · 행동 단추 4개가 그려지고 내 차례가 온다',
+    (rrPaint.board.match(/class="rrc[ "]/g) || []).length === 6 && (rrPaint.board.match(/data-rr="kind"/g) || []).length === 4
+    && [0, 1, 2, 3, 4, 5].every(s => rrPaint.board.includes((s + 1) + '번 자리')) && rrPaint.ctrl.includes('그만하기')
+    && rrPaint.topG.id === 'rrGauge' && await rrUntil(rrMyTurn, 3000));
+  const rrTurn0 = SSDRoulette.peek().turn;
+  fireRr('kind', { k: 'r' }); fireRr('opt', { v: '1' }); fireRr('ok');
+  const rrSaved1 = JSON.parse(store['ssd-rr-solo'] || '{}');
+  const rrMoved = SSDRoulette.peek().turn > rrTurn0 && JSON.stringify(rrSaved1.rec && rrSaved1.rec.m) === JSON.stringify({ [rrTurn0]: ['r', 1] }) && rrPaint.who.includes('내 크레딧 <b>13</b>');
+  ok('러시안 룰렛 AI 대전: 행동 → 칸 수 → 확정으로 한 수를 두면 크레딧이 줄고 다음 차례로 넘어간다', rrMoved);
+  mode = 'home';
+  const rrBooted = SSDRoulette.boot() && mode === 'roulette' && SSDRoulette.peek().phase === 'play' && SSDRoulette.peek().turn > rrTurn0 && rrPaint.who.includes('내 크레딧 <b>13</b>');
+  const rrSaved2 = JSON.parse(store['ssd-rr-solo'] || '{}');
+  ok('러시안 룰렛 혼자하기(AI 대전) 새로고침 시 같은 판 · 같은 기록으로 복구된다', rrBooted && rrSaved2.seed === 7 && rrSaved2.lim === 30 && JSON.stringify(rrSaved2.rec) === JSON.stringify(rrSaved1.rec));
+  window.__rrLimitMs = 1; // 이제부터 내 차례도 시간 초과로 컴퓨터가 고른다
+  const rrEnded = await rrUntil(() => SSDRoulette.peek().phase === 'end', 30000), rrEnd = SSDRoulette.peek();
+  ok('러시안 룰렛 AI 대전: 시간이 지나면 대신 고르며 끝까지 가고 2명 탈락 · 4명 생존 결과가 나온다',
+    rrEnded && rrEnd.score.length === 6 && rrEnd.score.filter(x => x[1]).length === 2 && !!rrResult && rrResult.stat.game === 'roulette'
+    && (rrResult.list.match(/<b>생존<\/b>/g) || []).length === 4 && (rrResult.list.match(/<b>탈락<\/b>/g) || []).length === 2, rrEnd.phase + ' ' + rrEnd.turn);
+  // 그린 화면마다 그때까지의 판을 다시 계산해, 남의 비공개 행동이 모두 똑같이 보였는지 센다
+  const rrRec = JSON.parse(store['ssd-rr-solo']).rec;
+  let rrHid = 0, rrLeak = '';
+  rrShots.filter(x => x.phase !== 'end').forEach(x => {
+    const d = SSDRoulette.rules.replay(7, 1, [rrRec], [false], 'normal', x.shown);
+    const hid = SSDRoulette.rules.visible(d, x.mySeat, true).filter(e => e.s !== x.mySeat && (!e.a || e.a[0] === 'h' || e.a[0] === 't')).length;
+    const rows = x.board.slice(x.board.indexOf('<tbody>')).split('<tr>').slice(1).map(r => r.split(/<td[^>]*>/).slice(1));
+    const cells = rows.flatMap(r => r.length === 6 ? r.filter((c, s) => s !== x.mySeat) : []).map(c => c.split('</td>')[0]);
+    if (cells.filter(c => c === '비공개').length !== hid) rrLeak = rrLeak || '비공개 수 ' + x.shown;
+    if (cells.some(c => c && c !== '비공개' && !/^<b>(공개 |회전)/.test(c))) rrLeak = rrLeak || '행동 종류 ' + x.shown;
+    if (/적립/.test(x.who + x.board) || x.score) rrLeak = rrLeak || '적립금·결과 ' + x.shown;
+    rrHid = Math.max(rrHid, hid);
+  });
+  if (rrSaid.some(t => /\d번 .*의 (비공개 조사|조작|패스)|적립/.test(t))) rrLeak = rrLeak || '안내 문구';
+  ok('러시안 룰렛 진행 중 화면·안내에 남의 비공개 행동 종류와 적립금이 없고, 끝난 뒤에만 공개된다',
+    !rrLeak && rrHid > 0 && rrShots.length > 10 && rrPaint.board.includes('class="rrsec"'), rrLeak || '화면 ' + rrShots.length + '개, 비공개 ' + rrHid + '번');
+  await SSDRoulette.leave();
+  delete window.__rrSeed; delete window.__rrStepMs; delete window.__rrLimitMs;
+
   const wordSrc = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
   const pokerSrc = fs.readFileSync(path.join(root, 'poker.js'), 'utf8');
   const wallSrc = fs.readFileSync(path.join(root, 'wall.js'), 'utf8');
   const omokSrc = fs.readFileSync(path.join(root, 'omok.js'), 'utf8');
   const cubeSrc = fs.readFileSync(path.join(root, 'cube.js'), 'utf8');
   const rectSrc = fs.readFileSync(path.join(root, 'rect.js'), 'utf8');
+  const rouletteSrc = fs.readFileSync(path.join(root, 'roulette.js'), 'utf8');
   ok('벽바둑 판 확대(640px) 및 확대·축소(scale/wlpulse) 애니메이션 제거가 유지되어 있다',
     wallSrc.includes('.wlwrap{width:100%;max-width:640px') && !wallSrc.includes('scale(') && !wallSrc.includes('wlpulse'));
-  ok('전 게임(8종) 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
-    html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo') && omokSrc.includes('ssd-om-solo') && cubeSrc.includes('ssd-cb-solo') && rectSrc.includes('ssd-rt-solo'));
-  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(8종 게임 선택 → 인원·옵션)가 구현되어 있다',
-    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"') && html.includes('data-rtab="cube"') && html.includes('data-rtab="rect"')
-    && html.includes('const GAME_META=') && html.includes("['math','link','word','poker','wall','omok','cube','rect']") && html.includes('data-mkgame="${id}"') && html.includes('STEP 2 / 2'));
+  ok('전 게임(9종) 혼자하기 모두 새로고침 복구(sessionStorage)가 구현되어 있다',
+    html.includes('ssd-solo') && linkSrc.includes('ssd-lk-solo') && wordSrc.includes('ssd-wd-solo') && pokerSrc.includes('ssd-pk-solo') && wallSrc.includes('ssd-wl-solo') && omokSrc.includes('ssd-om-solo') && cubeSrc.includes('ssd-cb-solo') && rectSrc.includes('ssd-rt-solo') && rouletteSrc.includes('ssd-rr-solo'));
+  ok('하단 규칙 컴팩트 탭(#rulesBox)과 2단계 방 만들기(9종 게임 선택 → 인원·옵션)가 구현되어 있다',
+    html.includes('id="rulesBox"') && html.includes('data-rtab="poker"') && html.includes('data-rtab="wall"') && html.includes('data-rtab="omok"') && html.includes('data-rtab="cube"') && html.includes('data-rtab="rect"') && html.includes('data-rtab="roulette"')
+    && html.includes('const GAME_META=') && html.includes("['math','link','word','poker','wall','omok','cube','rect','roulette']") && html.includes('data-mkgame="${id}"') && html.includes('STEP 2 / 2'));
   ok('모바일 · 태블릿(768px) · PC(1080px) 3단계 반응형 2열 무스크롤 레이아웃이 전 게임에 적용되어 있다',
     html.includes('@media (min-width:768px)') && html.includes('@media (min-width:1080px)')
     && omokSrc.includes('.omlayout') && omokSrc.includes('100dvh')
@@ -1107,7 +1180,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && linkSrc.includes('.lklayout') && linkSrc.includes('100dvh')
     && wordSrc.includes('.wdlayout') && wordSrc.includes('100dvh')
     && cubeSrc.includes('.cblayout') && cubeSrc.includes('100dvh')
-    && rectSrc.includes('.rtlayout') && rectSrc.includes('100dvh'));
+    && rectSrc.includes('.rtlayout') && rectSrc.includes('100dvh')
+    && rouletteSrc.includes('.rrlayout') && rouletteSrc.includes('100dvh'));
 
   // 공용 UX 모듈(ux.js: 효과음·탭 알림·리액션·데일리 시드·전적 기록·결과 공유) 및 딜링/리플레이 검수
   const lstore = {};
@@ -1182,7 +1256,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && html.includes('id="mathStage"') && html.includes('body.mathplay .math-stage'));
   const homeDevilPath = path.join(root, 'icons/home-devil.svg');
   const homeDevilSrc = fs.existsSync(homeDevilPath) ? fs.readFileSync(homeDevilPath, 'utf8') : '';
-  ok('대기실 상단 새로고침 버튼 · 첫 화면 전용 메인 QR · 첫 화면 투명 악마 SVG · 8종 공통 상단 고정 타이머 및 레이아웃이 적용되어 있다',
+  ok('대기실 상단 새로고침 버튼 · 첫 화면 전용 메인 QR · 첫 화면 투명 악마 SVG · 9종 공통 상단 고정 타이머 및 레이아웃이 적용되어 있다',
     html.includes('data-act="lrefresh"') && html.includes('function refreshLobby(') && netSrc.includes('refresh: function')
     && html.includes('id="homeQrBox"') && html.includes('function renderHomeQr(') && html.includes('body.home .topgauge{display:none}')
     && homeDevilSrc.includes('<svg') && !homeDevilSrc.includes('<rect') && html.includes('src="icons/home-devil.svg"')
@@ -1195,8 +1269,9 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && omokSrc.includes("A.setGauge('omGauge', leftFrac(), msLeft())") && !omokSrc.includes("A.gauge('omGauge'")
     && cubeSrc.includes("A.setGauge('cbGauge', leftFrac(d), msLeft(d))") && !cubeSrc.includes("A.gauge('cbGauge'")
     && rectSrc.includes("A.setGauge('rtGauge', leftFrac(d), msLeft(d))") && !rectSrc.includes("A.gauge('rtGauge'")
+    && rouletteSrc.includes("A.setGauge('rrGauge', leftFrac(), msLeft())") && !rouletteSrc.includes("A.gauge('rrGauge'")
     && html.includes('body.inplay .wrap{') && html.includes('body.inplay .ctrl{'));
-  ok('전 게임(8종) 새로고침 시 타이머 보존(connecting/wait 구간 gAt 유지 · sessionStorage 독립 저장) 및 수식 1:1 타이머 전환(syncOnlineTimer · scoreOppGuesses)이 적용되어 있다',
+  ok('전 게임(9종) 새로고침 시 타이머 보존(connecting/wait 구간 gAt 유지 · sessionStorage 독립 저장) 및 수식 1:1 타이머 전환(syncOnlineTimer · scoreOppGuesses)이 적용되어 있다',
     html.includes('function syncOnlineTimer(') && html.includes('function saveOnlineSession(') && html.includes('function scoreOppGuesses(')
     && linkSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
     && wordSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
@@ -1204,12 +1279,13 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && wallSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
     && omokSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
     && cubeSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
-    && rectSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;"));
+    && rectSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;")
+    && rouletteSrc.includes("if (d.phase === 'connecting' || d.phase === 'wait') return d;"));
   ok('수식신호등 순차 타일 오픈(170ms 간격 · holdMathReveal) 후 "정답입니다!" 안내 및 결과 팝업 지연 표시가 적용되어 있다',
     html.includes('function holdMathReveal(') && html.includes('function playRowFlip(')
     && html.includes('animation-delay:${i*170}ms') && html.includes('정답입니다!'));
 
-  // 전 게임(8종) 잠시 멈춤(1회 · 최대 1분 · 양쪽 조작 차단 및 화면 가림) 검증
+  // 전 게임(9종) 잠시 멈춤(1회 · 최대 1분 · 양쪽 조작 차단 및 화면 가림) 검증
   const uxSrc = fs.readFileSync(path.join(root, 'ux.js'), 'utf8');
   let shiftedDt = 0;
   SSDUX.resetPauseState();
@@ -1225,7 +1301,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   const pNewGame = SSDUX.requestPause(); // 새 게임에서는 다시 1회 가능
   SSDUX.resumePause();
   SSDUX.resetPauseState();
-  ok('전 게임(8종) 잠시 멈춤(1회 · 최대 1분 · 화면 가림 · 양쪽 조작 차단 · 타이머 보정)이 적용되어 있다',
+  ok('전 게임(9종) 잠시 멈춤(1회 · 최대 1분 · 화면 가림 · 양쪽 조작 차단 · 타이머 보정)이 적용되어 있다',
     pReq1 === true && pActive === true && pDupWhile === false && pResume === true && pAfter === false && pReq2 === false && pNewGame === true
     && SSDUX.PAUSE_MAX_MS === 60000
     && uxSrc.includes('body.ux-paused .wrap') && uxSrc.includes('uxPauseMask') && uxSrc.includes('blockPausedKey')
@@ -1237,7 +1313,8 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && wallSrc.includes('api.pauseInfo =') && wallSrc.includes('api.shiftTime =')
     && omokSrc.includes('api.pauseInfo =') && omokSrc.includes('api.shiftTime =')
     && cubeSrc.includes('api.pauseInfo =') && cubeSrc.includes('api.shiftTime =')
-    && rectSrc.includes('api.pauseInfo =') && rectSrc.includes('api.shiftTime ='));
+    && rectSrc.includes('api.pauseInfo =') && rectSrc.includes('api.shiftTime =')
+    && rouletteSrc.includes('api.pauseInfo =') && rouletteSrc.includes('api.shiftTime ='));
 
   // 온라인 채팅·리액션(1분당 3회 제한 · 접힘 토글 · 아이디 유지 + 내용 강조 스타일) 검증
   const emittedEvs = [];
@@ -1267,7 +1344,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && uxSrc.includes('if (e.stopPropagation) e.stopPropagation();')
     && !uxSrc.includes('tg.innerHTML ='));
 
-  // 테두리 없는 새 로고 · 24종 데빌 캐릭터 아바타 선택 및 전 게임(8종) 표시 검증
+  // 테두리 없는 새 로고 · 24종 데빌 캐릭터 아바타 선택 및 전 게임(9종) 표시 검증
   const avList = SSDUX.AVATARS || [];
   const avTags = new Set(avList.map(a => a.tag));
   const avGenders = new Set(avList.map(a => a.g));
@@ -1275,7 +1352,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   SSDUX.setAvatar('d13');
   const avSaved = SSDUX.getAvatar() === 'd13';
   const pickerHtml = SSDUX.avatarPickerHtml('d13', 'all');
-  ok('테두리 없는 새 데빌 로고 · 24종 데빌 캐릭터(남/여 · 귀여운/무서운/웃긴/시크) 선택 및 전 게임(8종) 표시가 적용되어 있다',
+  ok('테두리 없는 새 데빌 로고 · 24종 데빌 캐릭터(남/여 · 귀여운/무서운/웃긴/시크) 선택 및 전 게임(9종) 표시가 적용되어 있다',
     avList.length >= 24 && avGenders.has('남') && avGenders.has('여')
     && avTags.has('귀여운') && avTags.has('무서운') && avTags.has('웃긴') && avTags.has('시크')
     && avAllSvgs && avSaved && pickerHtml.includes('data-avpick="d24"') && pickerHtml.includes('data-avflt="웃긴"')
@@ -1283,7 +1360,7 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && html.includes('body.inplay .brand .ttl{display:none}') && uxSrc.includes('.hbtn[hidden]{display:none!important}')
     && html.includes('id="avPickBox"') && html.includes('data-avpick')
     && linkSrc.includes('avTag(') && wordSrc.includes('avTag(')
-    && pokerSrc.includes('avTag(') && wallSrc.includes('avTag(') && omokSrc.includes('avTag(') && cubeSrc.includes('avTag(') && rectSrc.includes('avTag('));
+    && pokerSrc.includes('avTag(') && wallSrc.includes('avTag(') && omokSrc.includes('avTag(') && cubeSrc.includes('avTag(') && rectSrc.includes('avTag(') && rouletteSrc.includes('avTag('));
 
   // PWA 바로가기 아이콘 만들기(manifest · sw · PNG/SVG 앱 아이콘 · 설치 버튼/가이드) 검증
   let mfOk = false;
@@ -1304,13 +1381,13 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
     && html.includes('rel="apple-touch-icon"')
     && html.includes('data-act="install"') && html.includes("act==='install'")
     && typeof SSDUX.promptInstall === 'function' && uxSrc.includes('beforeinstallprompt'));
-  ok('전 게임(8종) 공용 기기 차례 알림(#alertBtn · ssd-turn)이 연결되어 있다',
+  ok('전 게임(9종) 공용 기기 차례 알림(#alertBtn · ssd-turn)이 연결되어 있다',
     typeof SSDUX.turnAlertsSupported === 'function' && typeof SSDUX.toggleTurnAlerts === 'function'
     && uxSrc.includes("tag: 'ssd-turn'") && html.includes('id="alertBtn"') && uxSrc.includes('body:not(.inplay) #alertBtn')
     && html.includes("'math:'+ON.code+':'+ON.gKey") && wordSrc.includes("'wd:' + W.code + ':' + W.gKey")
     && pokerSrc.includes("'pk:' + P.code + ':' + P.gKey") && wallSrc.includes("'wl:' + W.code + ':' + W.gKey")
     && omokSrc.includes("'om:' + O.code + ':' + O.gKey") && cubeSrc.includes("'cb:' + CB.code + ':' + CB.gKey")
-    && rectSrc.includes("'rt:' + RT.code + ':' + RT.gKey"));
+    && rectSrc.includes("'rt:' + RT.code + ':' + RT.gKey") && rouletteSrc.includes("'rr:' + W.code + ':' + W.gKey"));
   ok('모바일 겹침·조작성(3×3 필터 · 신규 배지 · 채팅 여백 · 오목 40px 버튼 · 큐브/네모 오답 중복 제거 및 .who 정렬)이 적용되어 있다',
     html.includes('grid-template-columns:repeat(3,minmax(0,1fr))')
     && html.includes('--chat-space:52px;padding-bottom:46px')
@@ -1414,20 +1491,20 @@ console.log('\n=== 4단계: 컬러링크 혼자하기(AI 대전 · 퍼즐) 통�
   ok('초대 링크는 폰에서 공유 창, 그 밖에는 복사로 보내고, 둘 다 안 되면 주소를 보여 준다',
     invited.join(' / ') === [SHARED, SHARED, SHARED + '|복사:U', '복사:U', '화면:U'].join(' / '), invited.join(' / '));
   ok('모든 온라인 대기실에 "초대 링크 보내기"가 있고 게임마다 자기 입장 주소를 보낸다',
-    [html, linkSrc, wordSrc, pokerSrc, wallSrc, omokSrc, cubeSrc, rectSrc].every(s => s.includes('>초대 링크 보내기</button>') && s.includes('SSDUX.inviteFriend(') && !s.includes('참여 링크 복사'))
-    && [[linkSrc, 'c'], [wordSrc, 'n'], [pokerSrc, 'p'], [wallSrc, 'b'], [omokSrc, 'o'], [cubeSrc, 'u'], [rectSrc, 's']].every(([s, c]) => s.includes("split('#')[0] + '#" + c + "-' + ")));
+    [html, linkSrc, wordSrc, pokerSrc, wallSrc, omokSrc, cubeSrc, rectSrc, rouletteSrc].every(s => s.includes('>초대 링크 보내기</button>') && s.includes('SSDUX.inviteFriend(') && !s.includes('참여 링크 복사'))
+    && [[linkSrc, 'c'], [wordSrc, 'n'], [pokerSrc, 'p'], [wallSrc, 'b'], [omokSrc, 'o'], [cubeSrc, 'u'], [rectSrc, 's'], [rouletteSrc, 'd']].every(([s, c]) => s.includes("split('#')[0] + '#" + c + "-' + ")));
   ok('방장이 아직 안 보이는 손님은 모든 게임에서 이유를 보며 3분 기다린다',
-    [html, linkSrc, wordSrc, pokerSrc, wallSrc, omokSrc, cubeSrc, rectSrc].every(s => s.includes('방장이 다른 앱을 보고 있으면 조금 걸려요') && !/clock\(\)\s*>\s*25000/.test(s)));
+    [html, linkSrc, wordSrc, pokerSrc, wallSrc, omokSrc, cubeSrc, rectSrc, rouletteSrc].every(s => s.includes('방장이 다른 앱을 보고 있으면 조금 걸려요') && !/clock\(\)\s*>\s*25000/.test(s)));
   ok('여러 명이 하기에서 손님은 남은 사람이 방장을 이어받을 때까지 기다린다',
     +/AWAY_MS\+(\d+)/.exec(html)?.[1] > +/GONE_MS = (\d+)/.exec(netSrc)[1]);
   ok('비밀번호 없이 비밀번호 방에 들어온 손님은 모든 게임에서 이유를 본다(방장이 잠깐 안 보여도)',
-    [html, linkSrc, wordSrc, pokerSrc, wallSrc, omokSrc, cubeSrc, rectSrc].every(s => s.includes('비밀번호가 필요한 방이에요')) && html.includes("const a=peerOf('A')||ON.lastOpp;"));
+    [html, linkSrc, wordSrc, pokerSrc, wallSrc, omokSrc, cubeSrc, rectSrc, rouletteSrc].every(s => s.includes('비밀번호가 필요한 방이에요')) && html.includes("const a=peerOf('A')||ON.lastOpp;"));
   ok('첫 화면은 외부 서버(글꼴·QR)를 기다리지 않는다',
     [...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="https?:[^>]*>/g)].every(([t]) => t.startsWith('<script') ? /\basync\b/.test(t) : /rel="(?:preconnect|canonical)"/.test(t) || /media="print" onload="this\.media='all'"/.test(t)));
   ok('주소를 보내면 미리보기(제목·설명·그림)가 나온다',
     ['og:title', 'og:description', 'og:url', 'og:image'].every(k => html.includes('property="' + k + '" content="')) && html.includes('content="https://ttezzi.github.io/susik-sinhodeung/icons/icon-512.png"'));
-  ok('하단 규칙에 8종 모두 나감·끊김 기준이 있고, 오목에는 동시 5목 규칙이 있다',
-    (/id="rulesBox"[^]*?<script/.exec(html)[0].match(/3분 넘게 끊기면/g) || []).length === 8 && html.includes('<b>5목 줄이 더 많은 쪽</b>이 이기고'));
+  ok('하단 규칙에 9종 모두 나감·끊김 기준이 있고, 오목에는 동시 5목 규칙이 있다',
+    (/id="rulesBox"[^]*?<script/.exec(html)[0].match(/3분 넘게 끊기면/g) || []).length === 9 && html.includes('<b>5목 줄이 더 많은 쪽</b>이 이기고'));
 
   ok('첫 화면 대화명에서 Enter를 누르면 폼 제출에 맡긴다', html.includes("if(e.key==='Enter'){if(e.target.form)return;") && html.includes('id="homeForm"'));
   ok('낱말 자료(/words/)는 네트워크 우선으로 받고 옛 캐시(ssd-assets-v1)는 쓰지 않는다',
