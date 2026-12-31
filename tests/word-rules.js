@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 const R = require('../word.js').rules;
 const root = path.join(__dirname, '..');
-const bin = fs.readFileSync(path.join(root, 'words/semantic-bge-v1.bin'));
+const bin = fs.readFileSync(path.join(root, 'words/semantic-mix-v2.bin'));
 const vocab = fs.readFileSync(path.join(root, 'words/semantic-bge-v1.txt'), 'utf8');
 const bytes = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length);
 const poolText = fs.readFileSync(path.join(root, 'words/pool.txt'), 'utf8');
@@ -23,38 +23,81 @@ console.log('[낱말 자료와 유사도 점수]');
     && f('바다','신청') < 20 && f('바다','감기') < 20);
   ok('일상 연상어를 살리되 서로 무관한 단어는 낮다',
     [['우산','비'],['토끼','당근'],['소풍','김밥'],['여름','모기'],['고양이','생선'],
-      ['도서관','책'],['비행기','공항'],['학교','선생님'],['병원','의사'],['겨울','눈']].every(([a,b]) => f(a,b) >= 60)
+      ['도서관','책'],['비행기','공항'],['학교','선생님'],['병원','의사'],['겨울','눈']].every(([a,b]) => f(a,b) >= 60 && f(a,b) < R.CUT)
     && f('강아지','냉면') < 20 && f('도서관','김밥') < 20);
   ok('손님–고객과 나무–소나무가 무관한 단어보다 높게 나온다',
-    f('손님','고객') >= 88 && f('손님','고객') > f('손님','생일') + 35
+    f('손님','고객') >= 85 && f('손님','고객') > f('손님','생일') + 25
     && f('나무','소나무') > f('나무','도토리') && f('나무','질책') < 25);
   ok('다의어, 어형 유사 단어와 확실한 관계를 가려낸다',
-    f('배','선박') > f('배','사과') + 25 && f('은행','예금') > f('은행','나무') + 25
-    && f('사과','다과') < R.CUT && f('대학','대학교') >= R.CUT && f('겨울','겨울철') >= R.CUT);
+    f('배','선박') > f('배','사과') + 15 && f('은행','예금') > f('은행','나무') + 25
+    && f('사과','다과') < 60 && f('대학','대학교') >= R.CUT && f('겨울','겨울철') >= R.CUT);
+  const at = (list, q) => list.slice().sort((a, b) => a - b)[Math.floor(list.length * q)];
+  const human = [
+    '제비 봄 새 놀부 처마 둥지 까치 참새 날개 다리 강남',
+    '고속도로 자동차 도로 운전 버스 명절 속도 트럭 터널',
+    '지하실 계단 창고 어둠 집 지하 건물 공포 귀신 곰팡이 주차장 비밀 감옥',
+    '선수 운동 축구 경기 감독 올림픽 야구 메달 훈련 코치 농구 유니폼',
+    '굴뚝 연기 공장 지붕 벽난로 집 불 아궁이 벽돌',
+    '칫솔 치약 이빨 치과 화장실 치아 세면대 아침 컵 비누',
+    '감기 기침 독감 병원 약 열 겨울 재채기 마스크 바이러스 환자 두통',
+    '막걸리 술 소주 쌀 맥주 농부 비 주전자 안주 누룩 전통 잔치',
+    '오리 닭 거위 백조 새 호수 부리 연못 고기 동물 농장 달걀',
+    '대통령 선거 국회의원 정치 나라 국민 투표 총리 정부 연설',
+    '요가 운동 명상 자세 다이어트 인도 매트 호흡 몸매 건강 체조',
+    '전화 통화 번호 친구 공중전화 메시지 목소리 편지 스마트폰 약속 배터리',
+    '상금 돈 우승 대회 복권 경품 퀴즈 메달 승리 도박 세금 선수',
+    '수박 여름 과일 씨 참외 줄무늬 더위 바다 멜론 호박 물',
+    '시소 놀이터 그네 아이 균형 어린이 무게 친구 공원 저울'
+  ].flatMap(line => { const [w, ...hints] = line.split(' '); return hints.map(h => f(w, h)); });
+  const apart = [101, 257, 389].flatMap(d => pool.map((w, i) => f(w, pool[(i + d) % pool.length])));
+  ok('사람이 떠올릴 힌트는 낮게 나오지 않고 상관없는 낱말은 낮다',
+    human.length === 150 && at(human, 0.5) >= 68 && human.filter(s => s < 30).length <= 18
+    && at(apart, 0.5) <= 5 && at(apart, 0.9) <= 41);
+  console.log('  사람 힌트 가운데 ' + at(human, 0.5) + '점, 30점 미만 ' + human.filter(s => s < 30).length + '/150 · 상관없는 쌍 가운데 ' + at(apart, 0.5) + '점, 위 10% ' + at(apart, 0.9) + '점');
+  ok('글자만 닮은 말이 95%로 판을 끝내지 않는다',
+    [['거울','저울'],['로켓','라켓'],['커튼','코튼'],['고릴라','게릴라'],['굴뚝','굴곡'],['마늘','바늘']].every(([a,b]) => R.has(a) && R.has(b) && f(a,b) < 85)
+    && f('냉면','냉장') < 90 && f('택시','택배') < 90 && f('보조개','보조배터리') < 60 && f('땅콩','콩') >= R.CUT);
+  ok('사물의 관계로 떠올리는 말도 낮지 않다',
+    [['선풍기','부채'],['굴뚝','연기'],['시소','놀이터'],['미용사','가위'],['제비','둥지'],['갑옷','칼']].every(([a,b]) => f(a,b) >= 50));
+  ok('영어로만 같은 낱말(spring, groom)이 판을 끝낼 만큼 높지 않다',
+    [['용수철','봄'],['신랑','마부'],['화살','좌회전'],['얼굴','안도']].every(([a,b]) => R.has(a) && R.has(b) && f(a,b) < 90));
+  ok('사전에 나중에 넣은 낱말이 아무 데나 붙지 않는다',
+    f('양동이','물티슈') < 80 && [['강아지','이어버드'],['김치','블루투스'],['바다','키보드']].every(([a,b]) => R.has(a) && R.has(b) && f(a,b) < 30));
   ok('추가한 생활어를 채점한다', ['테슬라','전기차','키보드','콩','질책','뇌'].every(R.has)
     && f('컴퓨터','키보드') > f('컴퓨터','김치') && f('사고','테슬라') >= 0);
   ok('점수는 순서나 다시 읽는 시점과 무관하다',
     f('학교','학원') === f('학원','학교') && f('거울','창문') === f('창문','거울'));
-  let all = true, cnt = [0, 0, 0, 0];
+  let all = true, some = 0, full = 0;
   for (const w of pool) {
     const near = R.near(w, 10);
     for (const x of near) { const s = f(w,x); if (s < 0 || s > 99 || s !== Math.round(s)) all = false; }
     const n = near.filter(x => f(w,x) >= R.CUT).length;
-    cnt[Math.min(3, n)]++;
+    if (n) some++;
+    if (n === 10) full++;
   }
-  const withCut = 1 - cnt[0] / pool.length;
+  some /= pool.length; full /= pool.length;
   ok('다른 낱말은 0~99점 정수이며, 특정 단어의 95% 도달을 강제하지 않는다',
-    all && withCut > 0.15 && withCut < 0.85 && cnt[3] / pool.length < 0.1);
-  console.log('  95% 이상 후보 수 (0개/1개/2개/3개 이상): ' + cnt.join('/'));
-  let wrong = false;
+    all && some > 0.6 && some < 0.9 && full < 0.15);
+  console.log('  가까운 열 개 중 95% 이상이 하나 이상인 낱말 ' + some.toFixed(3) + ', 열 개 모두인 낱말 ' + full.toFixed(3));
+  let wrong = false, old = false;
   const lines = vocab.split('\n');
   [lines[0], lines[1]] = [lines[1], lines[0]];
   try { R.setData(lines.join('\n'), bytes, poolText); } catch { wrong = true; }
-  ok('벡터와 사전의 순서나 버전이 맞지 않으면 채점을 시작하지 않는다', wrong);
+  const oldBin = fs.readFileSync(path.join(root, 'words/semantic-bge-v1.bin'));
+  try { R.setData(vocab, oldBin.buffer.slice(oldBin.byteOffset, oldBin.byteOffset + oldBin.length), poolText); } catch { old = true; }
+  ok('벡터와 사전의 순서나 버전이 맞지 않으면 채점을 시작하지 않는다', wrong && old);
   const d1 = R.deal(), d2 = R.deal(() => 0);
   ok('낱말 다섯 개를 겹치지 않게 나눠 준다', d1.length === 5 && new Set(d1).size === 5 && d1.every(w => pool.includes(w)) && d2.join() === pool.slice(0, 5).join());
   const a = R.autoHint('바다', ['파도']);
   ok('컴퓨터가 대신 내는 힌트는 사전에 있고, 숨은 낱말도 이미 낸 힌트도 아니며 95점 미만이다', R.has(a) && a !== '바다' && a !== '파도' && R.score('바다', a) < R.CUT);
+  ok('컴퓨터가 대신 내는 힌트는 어떤 숨은 낱말에서도 엉뚱하지 않다(가족 낱말 포함)',
+    pool.every(w => {
+      const near = R.near(w, 100).slice(14).filter(x => f(w, x) < R.CUT).slice(0, 9);
+      return [[], near].every(used => [0, 0.5, 0.99].every(r => {
+        const x = R.autoHint(w, used, () => r), s = f(w, x);
+        return s >= 50 && s < R.CUT && !used.includes(x);
+      }));
+    }));
   ok('낱말 다듬기: 빈칸을 없애고 12자까지만 본다', R.norm(' 바 다 ') === '바다' && R.norm(null) === '' && R.norm('가'.repeat(20)).length === 12);
 }
 

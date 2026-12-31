@@ -63,7 +63,9 @@ const requiredAssets = [
   'words/vec.bin',
   'words/semantic-bge-v1.bin',
   'words/semantic-bge-v1.txt',
+  'words/semantic-mix-v2.bin',
   'tools/build-word-semantic.py',
+  'tools/build-word-mix.py',
   'words/pool.txt',
   'words/README.md',
 ];
@@ -72,8 +74,9 @@ ok('외부 번들(vendor/) 및 낱말 생성물(words/)이 모두 존재한다',
 
 const wordJs = fs.readFileSync(path.join(root, 'word.js'), 'utf8');
 const wordsReadme = fs.existsSync(path.join(root, 'words/README.md')) ? fs.readFileSync(path.join(root, 'words/README.md'), 'utf8') : '';
-ok('낱말 자료 라이선스 출처 표기(fastText · open-korean-text)가 유지되어 있다',
-  wordJs.includes('fastText (CC BY-SA 3.0)') && wordJs.includes('open-korean-text') && wordsReadme.includes('fastText') && wordsReadme.includes('open-korean-text'));
+ok('낱말 자료 라이선스 출처 표기(fastText · ConceptNet Numberbatch · open-korean-text)가 유지되어 있다',
+  wordJs.includes('fastText (CC BY-SA 3.0)') && wordJs.includes('ConceptNet Numberbatch (CC BY-SA 4.0)') && wordJs.includes('open-korean-text')
+  && wordsReadme.includes('fastText') && wordsReadme.includes('ConceptNet Numberbatch, by Luminoso') && wordsReadme.includes('open-korean-text'));
 
 // 4. 핵심 아키텍처 불변조건 검사
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

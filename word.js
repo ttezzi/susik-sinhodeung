@@ -1,13 +1,13 @@
 /* 히든워드: 내 낱말은 숨기고 남의 낱말을 맞히는 2~7인 게임.
    - 앞부분 rules 는 화면 없이 도는 순수 함수다(tests/word-rules.js 가 node 로 검사한다)
-   - 낱말 사전과 BGE-M3 벡터는 tools/build-words.py, tools/build-word-semantic.py 로 만든다.
+   - 낱말 사전은 tools/build-words.py·tools/build-word-semantic.py, 채점 벡터는 tools/build-word-mix.py 로 만든다.
    - 비밀 단어와 미제출 입력은 숨긴다. 제출한 힌트와 그 점수는 즉시 공개한다.
    - 각자 자기 기록(rec)만 올리고, 모든 기기가 rules.replay 로 같은 판을 만든다 */
 (function (root) {
   'use strict';
   var HMAX = 10, STAGES = 3, CUT = 95, ROUNDS = 2, DEAL = 5, MAXP = 7, PIECES = 2;
 
-  /* ---------- 낱말 자료와 BGE-M3 연관도 엔진 ---------- */
+  /* ---------- 낱말 자료와 연관도 엔진 ---------- */
   var DB = null;
   var SCENES = [
     // 좁은 상황별 묶음으로 다의어와 일상적인 사물의 쓰임새를 보완한다.
@@ -86,7 +86,7 @@
     var header = new DataView(buf), D = header.getUint32(8, true), canonical = words.join('\n'), hash = 2166136261;
     for (var k = 0; k < canonical.length; k++) hash = Math.imul(hash ^ canonical.charCodeAt(k), 16777619);
     if (header.getUint32(0, false) !== 0x48574231 || header.getUint32(4, true) !== n
-        || D !== 256 || header.getUint32(12, true) !== (hash >>> 0) || buf.byteLength !== 16 + n * D) {
+        || D !== 192 || header.getUint32(12, true) !== (hash >>> 0) || buf.byteLength !== 16 + n * D) {
       throw new Error('사전과 채점 자료 버전이 달라요');
     }
     var vec = new Int8Array(buf, 16), ix = Object.create(null), unit = new Float32Array(n * D);
@@ -113,15 +113,13 @@
   function norm(w) { return String(w == null ? '' : w).replace(/\s+/g, '').slice(0, 12); }
   function has(w) { return !!DB && DB.ix[w] !== undefined; }
 
-  // 동일한 모델과 공통 환산표를 모든 정답에 사용한다(정답별 강제 상위 95% 없음).
-  var SCALE = [[0.00, 0], [0.08, 10], [0.15, 25], [0.24, 48], [0.34, 72], [0.43, 85], [0.49, 91], [0.62, 95], [0.77, 99]];
+  // 채점 벡터는 뜻이 닮은 정도(BGE-M3)·함께 쓰이는 정도(fastText)·사물의 관계(ConceptNet Numberbatch)를 미리 섞어 둔 것이다.
+  // 모든 정답에 같은 환산표를 쓴다(정답별 강제 상위 95% 없음).
+  var SCALE = [[0.00, 0], [0.05, 15], [0.12, 35], [0.20, 55], [0.33, 73], [0.48, 86], [0.60, CUT], [0.80, 99]];
   function scaleScore(raw) {
     for (var k = 1; k < SCALE.length; k++) {
-      if (raw <= SCALE[k][0]) {
-        var a = SCALE[k - 1], b = SCALE[k];
-        var rounded = Math.round(a[1] + (b[1] - a[1]) * Math.max(0, raw - a[0]) / (b[0] - a[0]));
-        return raw < 0.62 ? Math.min(CUT - 1, rounded) : rounded;
-      }
+      var a = SCALE[k - 1], b = SCALE[k];
+      if (raw <= b[0]) return Math.floor(a[1] + (b[1] - a[1]) * Math.max(0, raw - a[0]) / (b[0] - a[0]));
     }
     return 99;
   }
@@ -130,10 +128,7 @@
     var u = DB.unit, D = DB.D, x = a * D, y = b * D, raw = 0;
     for (var j = 0; j < D; j++) raw += u[x + j] * u[y + j];
     var s = scaleScore(raw), as = DB.sceneBits[a], bs = DB.sceneBits[b];
-    var wa = DB.words[a], wb = DB.words[b];
-    // 두 글자 낱말이 같은 끝 글자만 갖는 경우(사과/다과 등), 중간 확신으로 즉시 종료하지 않는다.
-    if (s >= CUT && raw < 0.77 && wa.length === 2 && wb.length === 2 && wa[1] === wb[1]) s = CUT - 1;
-    if (s < 67 && as.some(function (i) { return bs.indexOf(i) >= 0; })) s = 67;
+    if (s < 75 && as.some(function (i) { return bs.indexOf(i) >= 0; })) s = 75;
     return s;
   }
   function score(secret, hint) {
@@ -148,10 +143,11 @@
     // AI 출제에 필요한 상위 후보만 보관해 기기 메모리를 아낀다.
     return (DB.prof[w] = { ord: ord.slice(0, 100) });
   }
-  /* 시간이 끝났는데 힌트를 하나도 안 냈을 때 컴퓨터가 대신 내는 힌트: 15~40번째로 가까운 낱말 */
+  /* 시간이 끝났는데 힌트를 하나도 안 냈을 때 컴퓨터가 대신 내는 힌트: 15번째로 가까운 낱말부터 95점 미만인 26개 가운데 하나.
+     가족 낱말(할머니)은 95점 이상이 서른 개가 넘으므로 순위로 끊지 않는다 */
   function autoHint(secret, used, rnd) {
     var p = profile(secret), c = [];
-    for (var i = 14; i < 40 && i < p.ord.length; i++) { var w = DB.words[p.ord[i]]; if (used.indexOf(w) < 0 && score(secret, w) < CUT) c.push(w); }
+    for (var i = 14; c.length < 26 && i < p.ord.length; i++) { var w = DB.words[p.ord[i]]; if (used.indexOf(w) < 0 && score(secret, w) < CUT) c.push(w); }
     if (!c.length) c = DB.pool.filter(function (w) { return w !== secret && used.indexOf(w) < 0 && score(secret, w) < CUT; });
     return c[Math.floor((rnd || Math.random)() * c.length)] || '';
   }
@@ -182,7 +178,7 @@
     var p = profile(secret), ex = {};
     (used || []).forEach(function (x) { ex[x] = 1; });
     ex[secret] = 1;
-    // 어려움: 60~87점(안정 방어), 보통: 50~91점(가끔 95점 실수), 쉬움: 45~96점
+    // 힌트 점수는 대략 어려움 68~90점, 보통 69~94점, 쉬움 71~95점. 쉬울수록 95점을 자주 내 일찍 끝난다
     var slip = diff === 'easy' ? 0.22 : diff === 'hard' ? 0.04 : 0.12;
     var lo = diff === 'hard' ? 12 : diff === 'easy' ? 3 : 7;
     var hi = diff === 'hard' ? 65 : diff === 'easy' ? 40 : 55;
@@ -356,7 +352,7 @@
     if (data === 'ok' || data === 'loading') return;
     data = 'loading';
     var get = function (u, bin) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return bin ? r.arrayBuffer() : r.text(); }); };
-    Promise.all([get('words/semantic-bge-v1.txt'), get('words/semantic-bge-v1.bin', true), get('words/pool.txt')]).then(function (x) {
+    Promise.all([get('words/semantic-bge-v1.txt'), get('words/semantic-mix-v2.bin', true), get('words/pool.txt')]).then(function (x) {
       setData(x[0], x[1], x[2]); data = 'ok';
       if (!on()) return;
       if (W.solo) soloReady(); else tick();
@@ -987,7 +983,7 @@
       var pl = d.list.map(function (s) { return '<span class="pn' + (s.p === W.pid && !S ? ' me' : '') + '">' + avTag(s.a, s.n, 'sm') + e(s.n) + (s.p === hostPid ? ' (방장)' : '') + '</span>'; }).join('');
       board = '<div class="curtain"><p class="invite">' + (W.role === 'A' ? '히든워드 방을 만들었어요' : '히든워드 방') + '</p><div class="code" data-code="' + e(W.code) + '">' + e(W.rn || W.code) + '</div><div class="pl" id="wdPl">' + pl + '</div>'
         + '<small>' + n + '/' + W.max + '명 · 힌트 시간 ' + W.lim + '분 · ' + (W.role === 'A' ? (n >= 2 ? '시작을 누르면 모두 함께 시작해요.' : (W.ph ? '비밀번호 방 · ' : '') + '대기방 목록에 올라갔어요. 한 명 더 들어오면 시작할 수 있어요.') : '방장이 시작을 누르면 시작해요.') + '</small>'
-        + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + copy + '<small class="wdsrc">채점: BGE-M3 (MIT) · 사전: fastText (CC BY-SA 3.0) · open-korean-text (Apache 2.0)</small></div>';
+        + (W.role === 'A' ? '<button type="button" class="go" data-wd="go"' + (n >= 2 ? '' : ' disabled') + '>시작</button>' : '') + copy + '<small class="wdsrc">채점: BGE-M3 (MIT) · fastText (CC BY-SA 3.0) · ConceptNet Numberbatch (CC BY-SA 4.0) · 사전: open-korean-text (Apache 2.0)</small></div>';
     }
     if (board) { frame('', board, back, info, 'c|' + board + back + info, null); return; }
 
